@@ -2,9 +2,9 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Forms;
-using iTextSharp.text.pdf;
 using MuPDF;
 using PDFPatcher.Common;
+using PDFPatcher.Services;
 
 namespace PDFPatcher.Functions
 {
@@ -21,6 +21,7 @@ namespace PDFPatcher.Functions
 		}
 
 		public string DocumentPath => _SourceFileControl.Text;
+		internal OperationRunner Runner { get; set; }
 
 		void OnLoad() {
 			_SourceFileControl.BrowseSelectedFiles += (object sender, EventArgs e) => {
@@ -47,7 +48,7 @@ namespace PDFPatcher.Functions
 
 			ShowFileMaskPreview();
 			AppContext.MainForm.SetTooltip(_SourceFileControl.FileList, "包含图片的 PDF 文件路径");
-			AppContext.MainForm.SetTooltip(_TargetBox, "放置输出图片的文件夹路径");
+			AppContext.MainForm.SetTooltip(_TargetBox, "逐页转换请选择文件夹；合并时可指定 PDF 文件，选择文件夹则使用首份源文件名。");
 			AppContext.MainForm.SetTooltip(_ExtractPageRangeBox, "需要提取图片的页码范围，不指定页码范围时提取所有页面的图片");
 			AppContext.MainForm.SetTooltip(_FileNameMaskBox, "提取的图片文件名按其所在页码数字命名，可在此修改命名规则\n“0000”：不足四位用0补足四位\n“0”：文件名按实际页码，不用0补位\n可用英文双引号将文本括起来（如“\"相约2000\"0”，前面的“2000”不会被解释为占位符）");
 			AppContext.MainForm.SetTooltip(_VerticalFlipImageBox, "某些 PDF 文件导出的图片上下颠倒，可用此选项将其还原");
@@ -103,10 +104,10 @@ namespace PDFPatcher.Functions
 
 		void _BrowseTargetPdfButton_Click(object sender, EventArgs e) {
 			var sourceFile = _SourceFileControl.Text;
-			if (_TargetBox.Text.Length > 0) {
+			if (FileHelper.IsPathValid(_TargetBox.Text)) {
 				_SaveImageBox.SelectedPath = Path.GetDirectoryName(_TargetBox.Text);
 			}
-			else if (sourceFile.Length > 0) {
+			else if (FileHelper.IsPathValid(sourceFile)) {
 				_SaveImageBox.SelectedPath = Path.GetDirectoryName(sourceFile);
 			}
 			if (_SaveImageBox.ShowDialog() == DialogResult.OK) {
@@ -115,8 +116,12 @@ namespace PDFPatcher.Functions
 		}
 
 		void _ExtractButton_Click(object sender, EventArgs e) {
+			if (Runner?.IsBusy == true || AppContext.MainForm.IsWorkerBusy) {
+				Dialogs.ShowInfo("已有任务正在运行。");
+				return;
+			}
 			if (!File.Exists(_SourceFileControl.FirstFile)) {
-				Common.FormHelper.ErrorBox(Messages.SourceFileNotFound);
+				Dialogs.ShowError(Messages.SourceFileNotFound);
 				return;
 			}
 			if (_TargetBox.Text.IsNullOrWhiteSpace()) {
@@ -126,61 +131,43 @@ namespace PDFPatcher.Functions
 				}
 			}
 
-			AppContext.SourceFiles = _SourceFileControl.Files;
-			if (_SourceFileControl.Files.Length == 1) {
-				_SourceFileControl.FileList.AddHistoryItem();
-				_TargetBox.AddHistoryItem();
+			var files = _SourceFileControl.Files;
+			var settings = ReadOptions();
+			// 渲染器会修改输出路径和染色，给后台独立副本。
+			var batch = new RenderImageBatch(ReadOptions(), _RenderToPdfBox.Checked);
+			void SaveSettings(string target) {
+				settings.ExtractImagePath = target;
+				AppContext.ImageRenderer = settings;
+				AppContext.SourceFiles = files;
+				if (files.Length == 1) {
+					_SourceFileControl.FileList.AddHistoryItem();
+					_TargetBox.AddHistoryItem();
+				}
 			}
+			void Run() => batch.Run(files, target => Invoke(new Action(() => SaveSettings(target))));
+			if (Runner != null) {
+				Runner.Run(Run, batch.ShowMessage);
+			}
+			else {
+				AppContext.MainForm.ResetWorker();
+				var worker = AppContext.MainForm.GetWorker();
+				worker.DoWork += (s, args) => Run();
+				worker.RunWorkerAsync();
+			}
+		}
 
-			AppContext.MainForm.ResetWorker();
-			var worker = AppContext.MainForm.GetWorker();
-			worker.DoWork += (dummy, arg) => {
-				var a = arg.Argument as object[];
-				var files = a[0] as string[];
-				var options = a[1] as ImageRendererOptions;
-				FilePath target = new FilePath(options.ExtractImagePath).Normalize();
-				options.ExtractImagePath = target;
-				if (target.HasExtension(Constants.FileExtensions.Pdf)) {
-					using (var f = target.OpenFileWriter(true)) {
-						var doc = new iTextSharp.text.Document();
-						using (var w = PdfWriter.GetInstance(doc, f)) {
-							doc.Open();
-							doc.AddCreator(Application.ProductName + " " + Application.ProductVersion);
-							doc.SetMargins(0, 0, 0, 0);
-							foreach (var file in files) {
-								Processor.Worker.RenderPagesToPdf(file, options, doc);
-								Tracker.IncrementTotalProgress();
-								if (AppContext.Abort) {
-									return;
-								}
-							}
-							doc.Close();
-						}
-					}
-					return;
-				}
-				if (files.Length > 1) {
-					var ep = options.ExtractImagePath;
-					foreach (var file in files) {
-						options.ExtractImagePath = new FilePath(ep).Combine(new FilePath(file).FileNameWithoutExtension).Normalize();
-						Processor.Worker.RenderPages(file, options);
-						Tracker.IncrementTotalProgress();
-						if (AppContext.Abort) {
-							return;
-						}
-					}
-				}
-				else {
-					Processor.Worker.RenderPages(files[0], options);
-				}
+		ImageRendererOptions ReadOptions() {
+			var saved = AppContext.ImageRenderer;
+			var option = new ImageRendererOptions {
+				AutoOutputFolder = _AutoOutputDirBox.Checked,
+				FitArea = saved.FitArea,
+				Gamma = saved.Gamma,
+				LowQuality = saved.LowQuality,
+				TintColor = saved.TintColor
 			};
-			worker.RunWorkerCompleted += (dummy, arg) => { AppContext.ImageExtracter.OutputPath = _ExtractPageRangeBox.Text; };
-			var option = AppContext.ImageRenderer;
 			option.ColorSpace = (ColorSpace)(_ColorSpaceRgbBox.Checked ? ColorspaceKind.RGB : ColorspaceKind.Gray);
 			option.ExtractPageRange = _ExtractPageRangeBox.Text;
-			option.ExtractImagePath = _RenderToPdfBox.Checked
-				? GetRenderedPdfFileName(_TargetBox.Text)
-				: _TargetBox.Text;
+			option.ExtractImagePath = _TargetBox.Text;
 			option.FileMask = _FileNameMaskBox.Text;
 			option.HideAnnotations = _HideAnnotationsBox.Checked;
 			option.HorizontalFlipImages = _HorizontalFlipImageBox.Checked;
@@ -196,25 +183,7 @@ namespace PDFPatcher.Functions
 			option.ScaleRatio = (float)_ExtractPageRatioBox.Value;
 			option.UseSpecificWidth = _SpecificWidthBox.Checked;
 			option.VerticalFlipImages = _VerticalFlipImageBox.Checked;
-			worker.RunWorkerAsync(
-				new object[] {
-				AppContext.SourceFiles, option
-			});
-			option = null;
-
-		}
-
-		static string GetRenderedPdfFileName(string target) {
-			var p = new FilePath(target).Normalize();
-			if (!p.HasExtension(Constants.FileExtensions.Pdf)) {
-				target = p.Combine(new FilePath(AppContext.SourceFiles[0]).FileName);
-			}
-			foreach (var f in AppContext.SourceFiles) {
-				if (new FilePath(f).Equals(target)) {
-					return FileHelper.GetNewFileNameFromSourceFile(target, Constants.FileExtensions.Pdf);
-				}
-			}
-			return target;
+			return option;
 		}
 
 		#region IDefaultButtonControl 成员

@@ -165,6 +165,9 @@ namespace PDFPatcher.Views
 			}
 			if (page == null) {
 				var legacy = FunctionControlFactory.Create(item.Function);
+				if (legacy is RenderImageControl render) {
+					render.Runner = _Runner;
+				}
 				if (legacy != null) {
 					page = new Views.Controls.LegacyPageHost(legacy);
 				}

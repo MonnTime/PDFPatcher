@@ -17,10 +17,10 @@ using PDFPatcher.Views.Pages;
 
 class ExtractPageTests : IDialogService
 {
-	const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+	protected const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 	static ExtractPagesPage _Page;
-	static object _Runner;
-	static string _Error;
+	protected static object _Runner;
+	protected static string _Error;
 	static int _Reply, _Prompts;
 
 	public void ShowError(string message) { _Error = message; }
@@ -30,13 +30,13 @@ class ExtractPageTests : IDialogService
 	public bool ConfirmOkCancel(string message) { throw new Exception(message); }
 	public bool? ConfirmYesNoCancel(string message) { throw new Exception(message); }
 
-	static void Require(bool ok, string message) {
+	protected static void Require(bool ok, string message) {
 		if (!ok) throw new Exception(message + " " + _Error);
 	}
-	static string Hash(string file) {
+	protected static string Hash(string file) {
 		using (var hash = SHA256.Create()) return Convert.ToBase64String(hash.ComputeHash(File.ReadAllBytes(file)));
 	}
-	static string Sample(string file, string author, int pages, bool duplicate = false) {
+	protected static string Sample(string file, string author, int pages, bool duplicate = false) {
 		var doc = new iTextSharp.text.Document();
 		var writer = PdfWriter.GetInstance(doc, File.Open(file, FileMode.CreateNew));
 		doc.AddAuthor(author);
@@ -101,6 +101,14 @@ class ExtractPageTests : IDialogService
 		((CheckBox)_Page.FindName("_Number")).SetCurrentValue(CheckBox.IsCheckedProperty, (bool?)number);
 		var pages = _Page.FindName("_Pages");
 		pages.GetType().GetProperty("Value").SetValue(pages, 5d, null);
+		var messages = Execute(scenario, error, reply, delegate {
+			((Button)_Page.FindName("_Extract")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		});
+		if (scenario == "S03") Require(messages.Contains("成功提取文件内容到 <<" + Path.GetFullPath(target)), "Success log: " + messages);
+		if (scenario == "late cancel") Require(messages.Contains("已经取消操作") && messages.Contains("提取完成 1 份"), "Cancel log");
+	}
+
+	protected static string Execute(string scenario, bool error, int reply, Action click) {
 		Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
 		_Error = null;
 		_Prompts = 0;
@@ -108,7 +116,7 @@ class ExtractPageTests : IDialogService
 		var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
 		timer.Tick += delegate { Answer(); };
 		timer.Start();
-		((Button)_Page.FindName("_Extract")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		click();
 		var deadline = DateTime.UtcNow.AddSeconds(20);
 		do {
 			Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
@@ -119,10 +127,9 @@ class ExtractPageTests : IDialogService
 		var messages = String.Join("\n", log.Items.OfType<TextBlock>().Select(t => t.Text));
 		Require((_Error != null) == error && (reply == 0 ? _Prompts == 0 : _Prompts > 0), scenario + ": " + messages);
 		Require(!messages.Contains(".pdfpatcher-"), "Temporary output in log");
-		if (scenario == "S03") Require(messages.Contains("成功提取文件内容到 <<" + Path.GetFullPath(target)), "Success log: " + messages);
-		if (scenario == "late cancel") Require(messages.Contains("已经取消操作") && messages.Contains("提取完成 1 份"), "Cancel log");
-		Require(!Directory.EnumerateDirectories(".", ".pdfpatcher-*", SearchOption.AllDirectories).Any(), "Temporary directory");
+		Require(!Directory.EnumerateFileSystemEntries(".", ".pdfpatcher-*", SearchOption.AllDirectories).Any(), "Temporary output");
 		Console.WriteLine("Checked " + scenario);
+		return messages;
 	}
 
 	static void Test() {
