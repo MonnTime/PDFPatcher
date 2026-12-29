@@ -264,6 +264,24 @@ namespace PDFPatcher.Views
 			Dispatcher.Invoke(new Action(() => OpenFileInEditor(path)));
 		}
 
+		string[] IShellBridge.OtherDocumentPaths(IDocumentEditor owner) {
+			var paths = new List<string>();
+			foreach (ComboBoxItem entry in _Documents.Items) {
+				var editor = (EditorControl)((Controls.LegacyPageHost)entry.Tag).Page;
+				if (editor != owner) {
+					paths.Add(editor.DocumentPath);
+					paths.Add(editor.PdfPath);
+				}
+			}
+			if (_Pages.TryGetValue(Function.Inspector, out var page)
+				&& page is Controls.LegacyPageHost { Page: DocumentInspectorControl inspector } && inspector != owner) {
+				paths.Add(inspector.DocumentPath);
+				paths.Add(inspector.PendingPath);
+			}
+			paths.RemoveAll(String.IsNullOrEmpty);
+			return paths.ToArray();
+		}
+
 		void IShellBridge.SetStatusText(string text) {
 			Dispatcher.Invoke(new Action(() => _StatusText.Text = text ?? String.Empty));
 		}
@@ -310,6 +328,10 @@ namespace PDFPatcher.Views
 			catch (Exception ex) {
 				Common.Dialogs.ShowError("加载信息文件时出现错误", ex);
 			}
+		}
+
+		void IShellBridge.ReportSave(Tracker.Category category, string message) {
+			_Log.Append(category, message);
 		}
 
 		Controls.LegacyPageHost CurrentHost => (Controls.LegacyPageHost)(_Documents.SelectedItem as ComboBoxItem)?.Tag;

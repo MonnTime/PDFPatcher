@@ -13,6 +13,8 @@ namespace PDFPatcher.Services
 		/// <summary>在书签编辑器中打开 PDF 文件。</summary>
 		/// <param name="path">文件路径。</param>
 		void OpenFileInEditor(FilePath path);
+		string[] OtherDocumentPaths(Functions.IDocumentEditor owner);
+		void ReportSave(Tracker.Category category, string message);
 		/// <summary>设置状态栏文字。</summary>
 		/// <param name="text">文字内容。</param>
 		void SetStatusText(string text);

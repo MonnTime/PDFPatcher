@@ -15,6 +15,7 @@ using PDFPatcher.Common;
 using PDFPatcher.Model;
 using PDFPatcher.Processor;
 using PDFPatcher.Processor.ContentParser;
+using PDFPatcher.Services;
 
 namespace PDFPatcher.Functions;
 
@@ -61,6 +62,8 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	PdfPathDocument _pdf;
 	ImageExtractor _imgExp;
 	string _fileName;
+	string _RecoveryPath;
+	internal string PendingPath { get; private set; }
 	ToolStripItem[] _addPdfObjectMenuItems;
 	Kind[] _pdfTypeForAddObjectMenuItems;
 
@@ -258,7 +261,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 			args.ClickedItem.Owner.Hide();
 			LoadDocument(args.ClickedItem.ToolTipText);
 		};
-		Disposed += (s, args) => _pdf?.Document.Dispose();
+		Disposed += (s, args) => ReleaseDocument();
 	}
 
 	static object MakeImageKeyForPageCommand(DocumentObject d) {
@@ -507,6 +510,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	}
 
 	void LoadDocument(string path) {
+		PendingPath = path;
 		_MainToolbar.Enabled = _ObjectDetailBox.Enabled = false;
 		_DescriptionBox.Text = "正在打开文档：" + path;
 		_LoadDocumentWorker.RunWorkerAsync(path);
@@ -786,11 +790,15 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	}
 
 	void SaveDocument() {
+		if (_pdf == null || IsBusy) {
+			return;
+		}
 		string path;
 		using (var d = new SaveFileDialog() {
 			DefaultExt = Constants.FileExtensions.Pdf,
 			Filter = Constants.FileExtensions.PdfFilter,
 			AddExtension = true,
+			OverwritePrompt = false,
 			FileName = FileHelper.GetNewFileNameFromSourceFile(_fileName, Constants.FileExtensions.Pdf),
 			InitialDirectory = Path.GetDirectoryName(_fileName)
 		}) {
@@ -800,47 +808,72 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 			path = d.FileName;
 		}
 
-		bool o = false;
-		var n = String.Empty;
-		if (FileHelper.ComparePath(path, _fileName) && FormHelper.YesNoBox("是否覆盖原始文件？") == DialogResult.Yes) {
-			o = true;
-		}
-		_ObjectDetailBox.ClearObjects();
+		SaveTo(path);
+	}
+
+	internal bool SaveTo(string path) {
 		try {
-			n = o ? FileHelper.GetTempNameFromFileDirectory(path, Constants.FileExtensions.Pdf) : path;
-			_pdf.Document.Save(n, new WriterOptions {
+			using var save = DocumentSave.Confirm(this, _fileName, path, true);
+			if (save == null) {
+				return false;
+			}
+			save.Generate(n => _pdf.Document.Save(n, new WriterOptions {
 				UseObjectStreams = AppContext.Patcher.FullCompression,
 				CompressImages = true,
 				CompressFonts = true,
 				CompressionMode = CompressionMode.ZLib
-			});
-			_pdf.Close();
-			if (o) {
-				File.Delete(path);
-				File.Move(n, path);
+			}), _pdf.PageCount, () => false);
+			if (save.InPlace && _RecoveryPath == null) {
+				_ObjectDetailBox.ClearObjects();
+				ReleaseDocument();
+				try {
+					save.Commit();
+				}
+				catch {
+					var recovery = save.TakeTemporary();
+					try {
+						_pdf = new PdfPathDocument(recovery);
+					}
+					catch (Exception ex) {
+						throw new IOException("替换失败，无法重新载入修改。请保留并检查恢复文件：" + recovery, ex);
+					}
+					_RecoveryPath = recovery;
+					ReloadPdf();
+					throw;
+				}
 			}
+			else {
+				save.Commit();
+				_ObjectDetailBox.ClearObjects();
+			}
+			LoadDocument(save.Target);
+			return true;
 		}
 		catch (Exception ex) {
-			AppContext.MainForm.ErrorBox("保存文件时出错", ex);
-			if (o && File.Exists(n)) {
-				try {
-					File.Delete(n);
-				}
-				catch (Exception e2) {
-					AppContext.MainForm.ErrorBox("无法删除临时文件：" + n, e2);
-				}
-			}
-			LoadDocument(_fileName);
-			return;
+			Dialogs.ShowError("保存文件时出错", ex);
+			return false;
 		}
-		LoadDocument(path);
+	}
+
+	void ReleaseDocument() {
+		_pdf?.Close();
+		_pdf = null;
+		if (_RecoveryPath != null) {
+			try {
+				File.Delete(_RecoveryPath);
+			}
+			catch (Exception ex) {
+				Dialogs.ShowError("无法删除临时文件：" + _RecoveryPath, ex);
+			}
+			_RecoveryPath = null;
+		}
 	}
 
 	void _LoadDocumentWorker_DoWork(object sender, DoWorkEventArgs e) {
 		var path = e.Argument as string;
 		try {
 			var d = new PdfPathDocument(path);
-			_pdf?.Close();
+			ReleaseDocument();
 			_pdf = d;
 			e.Result = path;
 		}
@@ -853,6 +886,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	}
 
 	void _LoadDocumentWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
+		PendingPath = null;
 		_DescriptionBox.Text = String.Empty;
 		if (e.Result is string path) {
 			AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, path);

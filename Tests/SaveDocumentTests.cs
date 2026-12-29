@@ -1,0 +1,244 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PDFPatcher.Common;
+using PDFPatcher.Functions;
+using WF = System.Windows.Forms;
+using iTextSharp.text.pdf;
+
+class SaveDocumentTests : ExtractPageTests, IDialogService
+{
+	static Window Window;
+	static bool Reply;
+	static string Prompt;
+	bool IDialogService.ConfirmYesNo(string message) {
+		Require(Prompt == null,"Repeated prompt");
+		Prompt=message;
+		return Reply;
+	}
+	static object Field(object o, string name) { return o.GetType().GetField(name, Instance).GetValue(o); }
+	static object Prop(object o, string name) { return o.GetType().GetProperty(name, Instance).GetValue(o, null); }
+	static object Page() { return Prop(((ContentControl)Window.FindName("_ContentHost")).Content, "Page"); }
+	static void Until(Func<bool> done) {
+		var timer = Stopwatch.StartNew();
+		do {
+			Window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate {}));
+			Require(timer.ElapsedMilliseconds < 15000, "Timeout");
+		} while (!done());
+	}
+	delegate bool Callback(IntPtr h, IntPtr p);
+	[DllImport("user32.dll")] static extern bool EnumThreadWindows(int id, Callback cb, IntPtr p);
+	[DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
+	[DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Callback cb, IntPtr p);
+	[DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+	[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+	[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder b, int size);
+	[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,string l);
+	[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+	static string Class(IntPtr h) {
+		var b = new StringBuilder(100);
+		GetClassName(h,b,100);
+		return b.ToString();
+	}
+	static void Choose(string path, Action open) {
+		int ticks=0;
+		bool filled=false;
+		using(var t = new WF.Timer { Interval=200 }) {
+			t.Tick += delegate {
+				if (++ticks>60) Environment.Exit(2);
+				EnumThreadWindows(GetCurrentThreadId(),delegate(IntPtr h,IntPtr p) {
+					if(Class(h)!="#32770" || !IsWindowVisible(h)) return true;
+					if (!filled && GetDlgItem(h,1)!=IntPtr.Zero) EnumChildWindows(h,delegate(IntPtr c,IntPtr data) {
+						if(Class(c)!="Edit" || !IsWindowVisible(c)) return true;
+						SendMessage(c,12,IntPtr.Zero,path);
+						Console.WriteLine("Filled "+path);
+						filled=true;
+						PostMessage(GetDlgItem(h,1),0xf5,p,p);
+						return false;
+					},p);
+					return true;
+				},IntPtr.Zero);
+			};
+			t.Start();
+			open();
+		}
+		Require(filled,"File dialog");
+	}
+	static object Child(object node,string key) {
+		return ((System.Collections.IEnumerable)Prop(node,"Children")).Cast<object>().First(o=>(string)Prop(o,"Name")==key);
+	}
+	static void EditInspector(DocumentInspectorControl page) {
+		var author=Child(Child(Prop(Field(page,"_pdf"),"Trailer"),"Info"),"Author");
+		var col=Field(page,"_ValueColumn");
+		col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{author,"Edited"});
+	}
+	static void InspectSave(DocumentInspectorControl page,string path,bool yes,bool error) {
+		Reply=yes;
+		Prompt=_Error=null;
+		Choose(path,()=>page.GetType().GetMethod("SaveDocument",Instance).Invoke(page,null));
+		Until(()=>!page.IsBusy);
+		Require((_Error!=null)==error,"Inspector error");
+	}
+	static void Verify(string path,int pages,string author) {
+		using(var pdf=new PdfReader(path)) {
+			Require(pdf.NumberOfPages==pages && !pdf.IsRebuilt() && pdf.Info["Author"]==author,"Verify "+path);
+		}
+	}
+	static string Last(EditorControl e) {
+		return (string)Prop(Prop(Field(e,"_controller"),"Model"),"LastSavedPdfPath");
+	}
+	static void Edit(EditorControl e,string text) {
+		var list=(WF.ListView)Field(e,"_BookmarkBox");
+		list.Focus();
+		list.Items[0].Selected=true;
+		list.FocusedItem=list.Items[0];
+		var col=Prop(list,"BookmarkNameColumn");
+		col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{Prop(list.Items[0],"RowObject"),text});
+		Require(e.IsDirty,"Dirty");
+	}
+	static void Save(EditorControl e,string target,bool yes=false,bool error=false,bool browse=false,bool inPlace=false,bool cancel=false) {
+		Reply=yes;
+		_Error=Prompt=null;
+		string before=Last(e), initial=null;
+		bool pending=false,started=false;
+		using(var t=new WF.Timer { Interval=70 }) {
+			t.Tick+=delegate {
+				foreach(WF.Form form in WF.Application.OpenForms) {
+					if(form.GetType().Name!="SavePdfForm") continue;
+					t.Stop();
+					var box=(WF.Control)Field(form,"_TargetFileBox");
+					initial=box.Text;
+					((WF.CheckBox)Field(form,"_OverwriteBox")).Checked=inPlace;
+					if(browse) Choose(target,()=>box.GetType().GetMethod("BrowseTargetFile").Invoke(box,null));
+					else box.Text=target;
+					((WF.Button)Field(form,"_OkButton")).PerformClick();
+					started=!form.Visible;
+					if(form.Visible) form.Close();
+					pending=Last(e)==before && e.IsDirty;
+					return;
+				}
+			};
+			t.Start();
+			e.ExecuteCommand("_SavePDF");
+		}
+		Require(pending && initial==(before??""),"Default or premature update: "+initial);
+		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Until(()=>!(bool)Prop(Field(Window,"_LegacyMainForm"),"IsWorkerBusy"));
+		Require((_Error!=null)==error,"Error: "+target);
+		if(started) {
+			var lines=((ListBox)Field(Window.FindName("_Log"),"_List")).Items.Cast<TextBlock>().Select(x=>x.Text).ToArray();
+			Require(!lines.Any(x=>x.Contains(".pdfpatcher-")),string.Join("\n",lines));
+			Require(lines.Any(x=>x.Contains("已保存 PDF 文件"))==(!error && !cancel),"Commit log");
+			if(cancel) Require(lines.Any(x=>x.Contains("已取消保存")),"Cancel log");
+		}
+		if(error || cancel || !yes && Prompt!=null) Require(e.IsDirty && Last(e)==before,"Lost changes");
+		else Require(!e.IsDirty && Last(e)==(inPlace?e.DocumentPath:target),"Save "+target);
+		Console.WriteLine("Checked "+target);
+	}
+	static void Editor(string inspectorPath) {
+		string a=Sample("Book.pdf","existing",12), b=Sample("D.pdf","D",5);
+		string hash=Hash(a), other=Hash(inspectorPath);
+		var target=Path.GetFullPath("existing.pdf");
+		File.Copy(b,target);
+		var old=Hash(target);
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
+		var e=(EditorControl)Page();
+		e.ExecuteCommand("OpenFile",a);
+		Until(()=>!e.IsBusy);
+		Edit(e,"New title");
+		Save(e,target);
+		Require(Prompt.Contains(target),"Typed");
+		Save(e,"<作者>");
+		Require(Prompt.Contains(target),"Macro");
+		Save(e,target,browse:true);
+		Require(Prompt.Contains(target) && Hash(target)==old,"Browse");
+		Save(e,inspectorPath,error:true);
+		Require(Prompt==null && Hash(inspectorPath)==other,"Inspector conflict");
+		Save(e,a,error:true);
+		Require(Prompt==null,"Unchecked");
+		Save(e,a,inPlace:true);
+		Require(Prompt.Contains("原始") && Hash(a)==hash,"Decline original");
+		using(File.Open(target,FileMode.Open,FileAccess.Read,FileShare.None)) Save(e,target,true,true);
+		Require(Hash(target)==old,"Lock");
+		Save(e,target,true,cancel:true);
+		Require(Hash(target)==old,"Cancel");
+		Save(e,target,true);
+		Verify(target,12,"existing");
+		Require(Hash(a)==hash,"Original");
+		using(var p=Process.Start(Path.GetFullPath("PDFPatcher.exe"),"\""+b+"\"")) {
+			Until(()=>p.HasExited && Page()!=e && !((EditorControl)Page()).IsBusy);
+		}
+		var d=(EditorControl)Page();
+		Require(Last(d)==null,"D inherited");
+		d.ExecuteCommand("_InsertBookmark");
+		Until(()=>d.IsDirty);
+		Save(d,a,error:true);
+		Require(Prompt==null && Hash(a)==hash,"Editor conflict");
+		Save(d,Path.GetFullPath("D-output.pdf"));
+		Verify(target,12,"existing");
+		Verify("D-output.pdf",5,"D");
+		d.ExecuteCommand("OpenFile",a);
+		Edit(e,"In place");
+		using(File.Open(a,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) Save(e,a,true,true,inPlace:true);
+		Require(Hash(a)==hash,"Locked original");
+		Save(e,a,true,inPlace:true);
+		Verify(a,12,"existing");
+		Require(Hash(a)!=hash && !Directory.GetFiles(".",".pdfpatcher-*").Any(),"Commit");
+		var saved=Hash(a);
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=10;
+		Until(()=>true);
+		InspectSave((DocumentInspectorControl)Page(),a,true,true);
+		Require(Prompt==null && Hash(a)==saved,"Inspector overwrote open editor");
+		Console.WriteLine("PASS editor saves");
+	}
+	static void Test() {
+		string a=Sample("A.pdf","A",12), hash=Hash(a);
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=10;
+		Until(()=>true);
+		var page=(DocumentInspectorControl)Page();
+		page.ExecuteCommand("OpenFile",a);
+		Until(()=>!page.IsBusy);
+		EditInspector(page);
+		InspectSave(page,a,false,false);
+		Require(Prompt.Contains("原始") && Hash(a)==hash
+			&& (string)Prop(Child(Child(Prop(Field(page,"_pdf"),"Trailer"),"Info"),"Author"),"LiteralValue")=="Edited","Decline");
+		using(File.Open(a,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) {
+			InspectSave(page,a,true,true);
+		}
+		Require(Hash(a)==hash,"Locked");
+		var dest=Path.GetFullPath("retry.pdf");
+		InspectSave(page,dest,true,false);
+		Require(Prompt==null && Hash(a)==hash,"Retry");
+		Verify(dest,12,"Edited");
+		page.ExecuteCommand("OpenFile",a);
+		Until(()=>!page.IsBusy);
+		EditInspector(page);
+		InspectSave(page,a,true,false);
+		Require(Prompt.Contains("原始"),"In place");
+		Verify(a,12,"Edited");
+		Require(!Directory.GetFiles(".",".pdfpatcher-*").Any(),"Cleanup");
+		Console.WriteLine("PASS inspector");
+		Editor(a);
+	}
+	[STAThread]
+	static int Main() {
+		var app=new PDFPatcher.App();
+		app.InitializeComponent();
+		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
+			try {
+				Dialogs.Current=new SaveDocumentTests();
+				Window=app.MainWindow;
+				Test();
+				Window.Close();
+			}
+			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
+		}));
+		return app.Run();
+	}
+}

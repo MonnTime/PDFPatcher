@@ -44,6 +44,7 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 	}
 	public bool IsBusy => _controller.IsBusy;
 	public bool IsDirty => _controller.Model.Undo.IsDirty;
+	internal string PdfPath => _controller.Model.PdfDocument?.FilePath;
 
 	public event EventHandler<DocumentChangedEventArgs> DocumentChanged;
 

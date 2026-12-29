@@ -21,6 +21,8 @@ namespace PDFPatcher
 		// 旧处理器会自行捕获异常；在工作线程同步观察结果，避免等待界面消息队列。
 		[field: ThreadStatic]
 		internal static event Action<Category, string> MessageObserver;
+		[ThreadStatic]
+		internal static string TemporaryOutput;
 
 		///<summary>指定后台工作进程。</summary>
 		internal static void SetWorker(BackgroundWorker value) {
@@ -53,7 +55,7 @@ namespace PDFPatcher
 			Trace.Write(DateTime.Now.ToString("HH:mm:ss.fff "));
 			Trace.WriteLine(message);
 			var worker = __Worker;
-			if (worker?.IsBusy == true) {
+			if (worker?.IsBusy == true && (TemporaryOutput == null || !message.Contains(TemporaryOutput))) {
 				worker.ReportProgress((int)level, message);
 			}
 		}

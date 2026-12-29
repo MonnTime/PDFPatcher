@@ -1327,6 +1327,18 @@ internal sealed class ViewerControl : ImageBoxEx
 		}
 	}
 
+	internal void ReplaceFile(Action commit) {
+		lock (_cache.SyncObj) {
+			CloseFile();
+			try {
+				commit();
+			}
+			finally {
+				Reopen();
+			}
+		}
+	}
+
 	protected override void Dispose(bool disposing) {
 		base.Dispose(disposing);
 		Tracker.DebugMessage("PDF Viewer control destroyed.");

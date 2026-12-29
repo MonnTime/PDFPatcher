@@ -2,17 +2,19 @@
 using System.Windows.Forms;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
+using PDFPatcher.Processor;
+using PDFPatcher.Services;
 
 namespace PDFPatcher.Functions
 {
 	sealed partial class SavePdfForm : Form
 	{
 		readonly PdfInfoXmlDocument _bookmarkDocument;
-		public EventHandler DoWork;
-		public Action<bool> Finished;
+		readonly IDocumentEditor _Owner;
+		internal DocumentSave Save { get; private set; }
+		internal PdfInfoXmlDocument Bookmarks => _bookmarkDocument;
 
 		public string SourceFilePath => _SourceFileBox.Text;
-		public string TargetFilePath => _TargetFileBox.Text;
 
 		SavePdfForm() {
 			InitializeComponent();
@@ -20,7 +22,8 @@ namespace PDFPatcher.Functions
 			_OptionsBox.ForEditor = true;
 		}
 
-		public SavePdfForm(string sourcePath, string targetPath, PdfInfoXmlDocument bookmarkDocument) : this() {
+		public SavePdfForm(IDocumentEditor owner, string sourcePath, string targetPath, PdfInfoXmlDocument bookmarkDocument) : this() {
+			_Owner = owner;
 			if (!String.IsNullOrEmpty(sourcePath)) {
 				_SourceFileBox.Text = sourcePath;
 				_SourceFileBox.Enabled = false;
@@ -53,9 +56,6 @@ namespace PDFPatcher.Functions
 		}
 
 		void _OkButton_Click(object source, EventArgs args) {
-			_OptionsBox.Apply();
-			AppContext.MainForm.ResetWorker();
-			var doc = _bookmarkDocument;
 			var s = _SourceFileBox.Text;
 			var t = _OverwriteBox.Checked ? _SourceFileBox.Text : _TargetFileBox.Text;
 			if (String.IsNullOrEmpty(s)) {
@@ -66,16 +66,30 @@ namespace PDFPatcher.Functions
 				FormHelper.ErrorBox(Messages.TargetFileNotSpecified);
 				return;
 			}
-			_SourceFileBox.FileList.AddHistoryItem();
-			_TargetFileBox.FileList.AddHistoryItem();
-
-			var worker = AppContext.MainForm.GetWorker();
-			worker.DoWork += (dummy, arg) => {
-				DoWork?.Invoke(this, null);
-				arg.Result = Processor.Worker.PatchDocument(new SourceItem.Pdf(s), t, _bookmarkDocument, AppContext.Importer, AppContext.Editor, true);
-			};
-			worker.RunWorkerCompleted += (dummy, arg) => Finished?.Invoke(arg.Result.CastOrDefault<bool>());
-			worker.RunWorkerAsync();
+			try {
+				_OptionsBox.Apply();
+				if (FileHelper.HasFileNameMacro(t)) {
+					using var pdf = PdfHelper.OpenPdfFile(s, true, false);
+					if (pdf == null) {
+						return;
+					}
+					// 与 Worker.PatchDocument 一致，先应用导入的文档属性，再展开替代符。
+					var info = AppContext.Editor.MetaData.SpecifyMetaData ? AppContext.Editor.MetaData
+						: new DocInfoImporter(AppContext.Importer, _bookmarkDocument).ImportDocumentInformation()
+							?? DocInfoExporter.RewriteDocInfoWithEncoding(pdf, AppContext.Encodings.DocInfoEncoding);
+					DocInfoImporter.ImportDocumentInformation(info, pdf, s);
+					t = Worker.ReplaceTargetFileNameMacros(s, t, pdf);
+				}
+				t = FileHelper.MakePathRootedAndWithExtension(t, s, Constants.FileExtensions.Pdf, true);
+				Save = DocumentSave.Confirm(_Owner, s, t, _OverwriteBox.Checked);
+				if (Save == null) {
+					return;
+				}
+			}
+			catch (Exception ex) {
+				Dialogs.ShowError("无法保存 PDF 文件", ex);
+				return;
+			}
 
 			DialogResult = DialogResult.OK;
 			Close();

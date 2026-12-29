@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using System.Xml;
 using PDFPatcher.Common;
 using PDFPatcher.Processor;
+using PDFPatcher.Model;
 
 namespace PDFPatcher.Functions.Editor
 {
@@ -92,20 +93,71 @@ namespace PDFPatcher.Functions.Editor
 		static void SavePdf(Controller controller) {
 			var m = controller.Model;
 			var vv = controller.View.Viewer;
-			using (var f = new SavePdfForm(m.GetPdfFilePath(), m.LastSavedPdfPath, m.Document)) {
-				f.DoWork = (s, args) => vv.CloseFile();
-				f.Finished = (success) => {
-					vv.Reopen();
-					vv.Enabled = true;
-					if (success) { m.Undo.MarkClean(); }
-				};
-
-				if (f.ShowDialog() == DialogResult.OK) {
-					vv.Enabled = false;
-					m.Document.PdfDocumentPath = f.SourceFilePath;
-					m.LastSavedPdfPath = f.TargetFilePath;
+			if (controller.IsBusy || AppContext.MainForm.IsWorkerBusy) {
+				return;
+			}
+			using var f = new SavePdfForm((IDocumentEditor)controller.View, m.GetPdfFilePath(), m.LastSavedPdfPath, m.Document);
+			if (f.ShowDialog() != DialogResult.OK) {
+				return;
+			}
+			var save = f.Save;
+			var source = f.SourceFilePath;
+			var bookmarks = f.Bookmarks;
+			var shell = AppContext.MainForm.ShellBridge;
+			AppContext.MainForm.ResetWorker();
+			var worker = AppContext.MainForm.GetWorker();
+			void Generate(object sender, System.ComponentModel.DoWorkEventArgs args) {
+				var input = new SourceItem.Pdf(source);
+				save.Generate(temp => {
+					Tracker.TemporaryOutput = temp;
+					try {
+						if (!Worker.PatchDocument(input, temp, bookmarks, AppContext.Importer, AppContext.Editor, true)) {
+							if (worker.CancellationPending) {
+								throw new OperationCanceledException();
+							}
+							throw new IOException("生成 PDF 文件失败。");
+						}
+					}
+					finally {
+						Tracker.TemporaryOutput = null;
+					}
+				}, input.PageCount, () => worker.CancellationPending);
+			}
+			void Complete(object sender, System.ComponentModel.RunWorkerCompletedEventArgs args) {
+				worker.DoWork -= Generate;
+				worker.RunWorkerCompleted -= Complete;
+				try {
+					using (save) {
+						if (args.Cancelled || args.Error is OperationCanceledException || AppContext.Abort) {
+							shell?.ReportSave(Tracker.Category.Notice, "已取消保存，未替换目标文件。");
+							return;
+						}
+						if (args.Error != null) {
+							Dialogs.ShowError("保存 PDF 文件失败", args.Error);
+							return;
+						}
+						if (save.InPlace && vv.Document != null) {
+							vv.ReplaceFile(save.Commit);
+						}
+						else {
+							save.Commit();
+						}
+						m.Document.PdfDocumentPath = source;
+						m.LastSavedPdfPath = save.Target;
+						m.Undo.MarkClean();
+						shell?.ReportSave(Tracker.Category.Alert, $"已保存 PDF 文件：<<{save.Target}>>。");
+						AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, source);
+						AppContext.RecentItems.AddHistoryItem(AppContext.Recent.TargetPdfFiles, save.Target);
+					}
+				}
+				catch (Exception ex) {
+					shell?.ReportSave(Tracker.Category.Error, "保存 PDF 文件失败：" + ex.Message);
+					Dialogs.ShowError("保存 PDF 文件失败", ex);
 				}
 			}
+			worker.DoWork += Generate;
+			worker.RunWorkerCompleted += Complete;
+			worker.RunWorkerAsync();
 		}
 
 	}
