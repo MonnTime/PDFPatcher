@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Windows.Forms;
 using System.Xml;
 using iTextSharp.text;
 using iTextSharp.text.pdf;
@@ -25,16 +24,16 @@ namespace PDFPatcher.Processor
 				return PdfHelper.OpenPdfFile(sourceFile, loadPartial, removeUnusedObjects);
 			}
 			catch (FileNotFoundException) {
-				FormHelper.ErrorBox($"找不到文件：“{sourceFile}”。");
+				Dialogs.ShowError($"找不到文件：“{sourceFile}”。");
 				return null;
 			}
 			catch (iTextSharp.text.exceptions.BadPasswordException) {
 				Tracker.TraceMessage(Tracker.Category.Error, Messages.PasswordInvalid);
-				FormHelper.ErrorBox(Messages.PasswordInvalid);
+				Dialogs.ShowError(Messages.PasswordInvalid);
 				return null;
 			}
 			catch (Exception ex) {
-				AppContext.MainForm.ErrorBox("打开 PDF 文件时遇到错误", ex);
+				Dialogs.ShowError("打开 PDF 文件时遇到错误", ex);
 #if DEBUG
 				Tracker.TraceMessage(ex);
 #endif
@@ -86,7 +85,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("导出图片时遇到错误", ex);
+				Dialogs.ShowError("导出图片时遇到错误", ex);
 			}
 			finally {
 				options.OutputPath = op;
@@ -156,7 +155,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("转换图片时遇到错误", ex);
+				Dialogs.ShowError("转换图片时遇到错误", ex);
 			}
 			finally {
 				mupdf?.Dispose();
@@ -235,7 +234,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("转换图片时遇到错误", ex);
+				Dialogs.ShowError("转换图片时遇到错误", ex);
 			}
 			finally {
 				mupdf?.Dispose();
@@ -251,7 +250,7 @@ namespace PDFPatcher.Processor
 			}
 			if (!targetFile.IsValidPath || targetFile.FileName.Length == 0) {
 				Tracker.TraceMessage(Tracker.Category.Error, Messages.InfoFileNameInvalid);
-				FormHelper.ErrorBox(Messages.InfoFileNameInvalid);
+				Dialogs.ShowError(Messages.InfoFileNameInvalid);
 				return;
 			}
 			targetFile = FileHelper.MakePathRootedAndWithExtension(targetFile, sourceFile, Ext.Xml, false);
@@ -301,11 +300,11 @@ namespace PDFPatcher.Processor
 			}
 			catch (System.Text.EncoderFallbackException ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
+				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox("在导出信息文件时遇到错误：\n" + ex.Message);
+				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message);
 			}
 			finally {
 				r?.Close();
@@ -328,7 +327,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("转换书签文件时发生错误", ex);
+				Dialogs.ShowError("转换书签文件时发生错误", ex);
 			}
 		}
 
@@ -416,7 +415,7 @@ namespace PDFPatcher.Processor
 
 				using (Stream s = new FileStream(targetFile, FileMode.Create)) {
 					var st = new PdfStamper(pdf, s);
-					pdf.Catalog.Put(new PdfName(Application.ProductName), Application.ProductVersion);
+					pdf.Catalog.Put(new PdfName(System.Windows.Forms.Application.ProductName), System.Windows.Forms.Application.ProductVersion);
 					if (!String.IsNullOrWhiteSpace(info.CreationDate)) {
 						st.Writer.Info.Put(PdfName.CREATIONDATE, new PdfString(info.CreationDate));
 					}
@@ -526,7 +525,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("导入信息时发生错误", ex);
+				Dialogs.ShowError("导入信息时发生错误", ex);
 				return false;
 			}
 			finally {
@@ -549,7 +548,7 @@ namespace PDFPatcher.Processor
 					targetFile.ToFileInfo().CreationTime = sourceCreationTime;
 				}
 				catch (Exception) {
-					FormHelper.ErrorBox($"无法覆盖输入文件。\n请手工将“{Ext.Tmp}”后缀的临时文件更名为输入文件。");
+					Dialogs.ShowError($"无法覆盖输入文件。\n请手工将“{Ext.Tmp}”后缀的临时文件更名为输入文件。");
 					return false;
 				}
 			}
@@ -610,12 +609,12 @@ namespace PDFPatcher.Processor
 					// 使用中文的书签
 					var v = root.GetAttribute(Constants.Info.ProductVersion);
 					if (v != Constants.InfoDocVersion
-						&& FormHelper.YesNoBox($"信息文件不是用这个版本的程序生成的，可能会导入不成功，是否继续？\n当前程序的版本是：{Application.ProductVersion}\n信息文件的导出程序版本是：{v}") == DialogResult.No) {
+						&& Dialogs.ConfirmYesNo($"信息文件不是用这个版本的程序生成的，可能会导入不成功，是否继续？\n当前程序的版本是：{System.Windows.Forms.Application.ProductVersion}\n信息文件的导出程序版本是：{v}") == false) {
 						return false;
 					}
 					break;
 				default:
-					FormHelper.ErrorBox("信息文件格式有误，根元素不是“" + Constants.PdfInfo + "”。");
+					Dialogs.ShowError("信息文件格式有误，根元素不是“" + Constants.PdfInfo + "”。");
 					return false;
 			}
 			return true;
@@ -639,7 +638,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("导出页面内容时出错", ex);
+				Dialogs.ShowError("导出页面内容时出错", ex);
 			}
 			finally {
 				if (pdf != null) {
@@ -697,13 +696,13 @@ namespace PDFPatcher.Processor
 						ps.Margins.Left, ps.Margins.Right, ps.Margins.Top, ps.Margins.Bottom
 						);
 					PdfCopy w = option.Deduplicate ? new PdfSmartCopy(doc, s) : new PdfCopy(doc, s);
-					w.Info.Put(PdfName.PRODUCER, new PdfString($"{Application.ProductName} {Application.ProductVersion}"));
+					w.Info.Put(PdfName.PRODUCER, new PdfString($"{System.Windows.Forms.Application.ProductName} {System.Windows.Forms.Application.ProductVersion}"));
 					if (option.FullCompression) {
 						w.SetFullCompression();
 					}
 					//w.CompressionLevel = ContextData.CreateDocumentOptions.CompressionLevel;
 					doc.Open();
-					doc.AddCreator(Application.ProductName + " " + Application.ProductVersion);
+					doc.AddCreator(System.Windows.Forms.Application.ProductName + " " + System.Windows.Forms.Application.ProductVersion);
 					if (labels != null) {
 						w.PageLabels = labels;
 					}
@@ -736,7 +735,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("生成文档时出错", ex);
+				Dialogs.ShowError("生成文档时出错", ex);
 			}
 			finally {
 				if (doc != null) {
@@ -760,7 +759,7 @@ namespace PDFPatcher.Processor
 			}
 			if (!FileHelper.IsPathValid(bookmarkFile) || Path.GetFileName(bookmarkFile).Length == 0) {
 				Tracker.TraceMessage(Tracker.Category.Error, Messages.InfoFileNameInvalid);
-				FormHelper.ErrorBox(Messages.InfoFileNameInvalid);
+				Dialogs.ShowError(Messages.InfoFileNameInvalid);
 				return;
 			}
 			bookmarkFile = FileHelper.MakePathRootedAndWithExtension(bookmarkFile, sourceFile, Ext.Xml, false);
@@ -778,7 +777,7 @@ namespace PDFPatcher.Processor
 				using (XmlWriter w = XmlWriter.Create(bookmarkFile, DocInfoExporter.GetWriterSettings())) {
 					w.WriteStartDocument();
 					w.WriteStartElement(Constants.PdfInfo);
-					w.WriteAttributeString(Constants.Info.ProductName, Application.ProductName);
+					w.WriteAttributeString(Constants.Info.ProductName, System.Windows.Forms.Application.ProductName);
 					w.WriteAttributeString(Constants.Info.ProductVersion, Constants.InfoDocVersion);
 					w.WriteAttributeString(Constants.Info.ExportDate, DateTime.Now.ToString("yyyy年MM月dd日 HH:mm:ss"));
 					//w.WriteAttributeString (Constants.Info.DocumentName, Path.GetFileNameWithoutExtension (sourceFile));
@@ -794,11 +793,11 @@ namespace PDFPatcher.Processor
 			}
 			catch (System.Text.EncoderFallbackException ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
+				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox("在导出信息文件时遇到错误：\n" + ex.Message);
+				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message);
 			}
 			finally {
 				if (r != null) {
@@ -820,7 +819,7 @@ namespace PDFPatcher.Processor
 			}
 			else if (!FileHelper.IsPathValid(bookmarkFile) || Path.GetFileName(bookmarkFile).Length == 0) {
 				Tracker.TraceMessage(Tracker.Category.Error, Messages.InfoFileNameInvalid);
-				FormHelper.ErrorBox(Messages.InfoFileNameInvalid);
+				Dialogs.ShowError(Messages.InfoFileNameInvalid);
 				return;
 			}
 			try {
@@ -840,7 +839,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (FileNotFoundException ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox(ex.Message);
+				Dialogs.ShowError(ex.Message);
 				return;
 			}
 
@@ -885,11 +884,11 @@ namespace PDFPatcher.Processor
 			}
 			catch (System.Text.EncoderFallbackException ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
+				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				FormHelper.ErrorBox("在导出信息文件时遇到错误：\n" + ex.Message);
+				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message);
 			}
 			finally {
 				r?.Close();
@@ -942,10 +941,10 @@ namespace PDFPatcher.Processor
 						goto Exit;
 					}
 					else if (File.Exists(t)) {
-						switch (FormHelper.YesNoCancelBox("是否覆盖已存在的 PDF 文件：" + t)) {
-							case DialogResult.No:
+						switch (Dialogs.ConfirmYesNoCancel("是否覆盖已存在的 PDF 文件：" + t)) {
+							case false:
 								goto Exit;
-							case DialogResult.Cancel:
+							case null:
 								throw new OperationCanceledException();
 							default:
 								File.Delete(t);
@@ -1025,7 +1024,7 @@ namespace PDFPatcher.Processor
 			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(ex);
-				AppContext.MainForm.ErrorBox("导入信息时发生错误", ex);
+				Dialogs.ShowError("导入信息时发生错误", ex);
 			}
 			finally {
 				if (pdf != null) {

@@ -126,10 +126,10 @@ namespace PDFPatcher.Model
 					return new Pdf(path, r, c, info);
 				}
 				catch (FileNotFoundException) {
-					FormHelper.ErrorBox($"找不到文件：“{path}”。");
+					Dialogs.ShowError($"找不到文件：“{path}”。");
 				}
 				catch (Exception) {
-					FormHelper.ErrorBox($"打开 PDF 文件“{path}”时出错。");
+					Dialogs.ShowError($"打开 PDF 文件“{path}”时出错。");
 					// ignore corrupted 
 				}
 				return Create();
@@ -137,7 +137,7 @@ namespace PDFPatcher.Model
 			if (path.HasExtension(Constants.FileExtensions.AllSupportedImageExtension)) {
 				return new Image(path);
 			}
-			FormHelper.ErrorBox($"不支持文件“{path}”。");
+			Dialogs.ShowError($"不支持文件“{path}”。");
 			return Create();
 		}
 
@@ -312,7 +312,7 @@ namespace PDFPatcher.Model
 					}
 				}
 				catch (Exception ex) {
-					AppContext.MainForm.ErrorBox($"打开 PDF 文件“{path}”时出错", ex);
+					Dialogs.ShowError($"打开 PDF 文件“{path}”时出错", ex);
 					// ignore corrupted 
 				}
 			}

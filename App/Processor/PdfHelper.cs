@@ -71,7 +71,7 @@ namespace PDFPatcher.Processor
 					password = Encoding.Default.GetBytes(f.Password);
 				}
 				catch (iTextSharp.text.exceptions.InvalidPdfException ex) {
-					FormHelper.ErrorBox($"PDF 文档已经损坏，或使用了不支持的加密方式：{ex.Message}");
+					Dialogs.ShowError($"PDF 文档已经损坏，或使用了不支持的加密方式：{ex.Message}");
 					throw;
 				}
 			}
@@ -81,7 +81,7 @@ namespace PDFPatcher.Processor
 			ToggleUnethicalMode(false);
 			var r = pdf.IsOpenedWithFullPermissions
 					|| __SuppressUnethicalWarning
-					|| FormHelper.ConfirmOKBox(Messages.UserRightRequired);
+					|| Dialogs.ConfirmOkCancel(Messages.UserRightRequired);
 			ToggleUnethicalMode(true);
 			if (!__SuppressUnethicalWarning && FormHelper.IsCtrlKeyDown) {
 				__SuppressUnethicalWarning = true;
