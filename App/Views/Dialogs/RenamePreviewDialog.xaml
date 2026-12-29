@@ -1,0 +1,32 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.RenamePreviewDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.modernwpf.com/2019"
+        ui:WindowHelper.UseModernWindowStyle="True" Title="重命名结果预览"
+        Width="880" Height="480" MinWidth="420" MinHeight="240" WindowStartupLocation="CenterOwner">
+	<DockPanel Margin="16">
+		<TextBlock DockPanel.Dock="Top" Text="PDF 文件重命名结果预览：" Margin="0,0,0,12" />
+		<Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" IsDefault="True" IsCancel="True"
+		        Margin="0,12,0,0" Content="确定(_Q)" Click="Close_Click" />
+		<DataGrid ItemsSource="{Binding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+		          CanUserSortColumns="False" ColumnWidth="SizeToCells" MinColumnWidth="120">
+			<DataGrid.Columns>
+				<DataGridTextColumn Header="原始文件名" Binding="{Binding SourceName}" />
+				<DataGridTextColumn Header="输出文件名" Binding="{Binding TargetName}">
+					<DataGridTextColumn.CellStyle>
+						<Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+							<Style.Triggers>
+								<DataTrigger Binding="{Binding HasError}" Value="True">
+									<Setter Property="Background" Value="LightYellow" />
+									<Setter Property="Foreground" Value="DarkRed" />
+								</DataTrigger>
+							</Style.Triggers>
+						</Style>
+					</DataGridTextColumn.CellStyle>
+				</DataGridTextColumn>
+				<DataGridTextColumn Header="原始文件夹" Binding="{Binding SourceFolder}" />
+				<DataGridTextColumn Header="输出文件夹" Binding="{Binding TargetFolder}" />
+			</DataGrid.Columns>
+		</DataGrid>
+	</DockPanel>
+</Window>

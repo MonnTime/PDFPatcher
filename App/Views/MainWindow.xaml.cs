@@ -33,7 +33,12 @@ namespace PDFPatcher.Views
 			Closing += MainWindow_Closing;
 
 			// 后台任务：新页面通过 OperationRunner，旧页面通过旧 MainForm 的 BackgroundWorker
-			_Runner.Reported += (s, e) => HandleShellEvent(e);
+			_Runner.Reported += (s, e) => {
+				if (e.Kind == ShellEventKind.Finished) {
+					Tracker.SetWorker(_LegacyMainForm.GetWorker());
+				}
+				HandleShellEvent(e);
+			};
 			_LegacyMainForm.WorkerCreated += OnLegacyWorkerCreated;
 			_LegacyMainForm.GetWorker();
 			FunctionControlFactory.DocumentChanged += (s, args) => _StatusText.Text = args.Path ?? String.Empty;
@@ -149,7 +154,10 @@ namespace PDFPatcher.Views
 			if (_Navigation.SelectedItem is not NavigationItem item) {
 				return;
 			}
-			if (!_Pages.TryGetValue(item.Function, out var page)) {
+			if (!_Pages.TryGetValue(item.Function, out var page) && item.Function == Function.Rename) {
+				_Pages[item.Function] = page = new Pages.RenamePage(_Runner);
+			}
+			if (page == null) {
 				var legacy = FunctionControlFactory.Create(item.Function);
 				if (legacy != null) {
 					page = new Views.Controls.LegacyPageHost(legacy);
@@ -173,6 +181,13 @@ namespace PDFPatcher.Views
 		}
 
 		void OpenFileButton_Click(object sender, RoutedEventArgs e) {
+			if (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
+				return;
+			}
+			if (_ContentHost.Content is Pages.RenamePage rename) {
+				rename.OpenFiles();
+				return;
+			}
 			if (_ContentHost.Content is Views.Controls.LegacyPageHost host) {
 				host.Page.ExecuteCommand(Commands.Open);
 			}
@@ -180,7 +195,7 @@ namespace PDFPatcher.Views
 
 		void ResetPageButton_Click(object sender, RoutedEventArgs e) {
 			if (_ContentHost.Content is Views.Controls.LegacyPageHost host && host.Page is IResettableControl r) {
-				if (Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
+				if (Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
 					r.Reset();
 				}
 			}
@@ -199,8 +214,12 @@ namespace PDFPatcher.Views
 
 		void CancelButton_Click(object sender, RoutedEventArgs e) {
 			AppContext.Abort = true;
-			AppContext.MainForm.GetWorker()?.CancelAsync();
-			_Runner.Cancel();
+			if (_Runner.IsBusy) {
+				_Runner.Cancel();
+			}
+			else if (_LegacyMainForm.IsWorkerBusy) {
+				_LegacyMainForm.GetWorker().CancelAsync();
+			}
 		}
 
 		#region IShellBridge
@@ -285,6 +304,8 @@ namespace PDFPatcher.Views
 		void HandleShellEvent(ShellEventArgs e) {
 			switch (e.Kind) {
 				case ShellEventKind.Started:
+					// 两类任务共用 Tracker，执行时避免其他页面启动第二个任务。
+					_Navigation.IsEnabled = _ContentHost.IsEnabled = false;
 					_Log.Clear();
 					_LogPanel.Height = 160;
 					_LogPanel.Visibility = Visibility.Visible;
@@ -308,13 +329,21 @@ namespace PDFPatcher.Views
 					_Progress.Value = Math.Min(_Progress.Maximum, _Progress.Value + e.Value);
 					break;
 				case ShellEventKind.TotalDelta:
+					if (_ContentHost.Content is Pages.RenamePage) {
+						_Progress.Value = Math.Min(_Progress.Maximum, _Progress.Value + e.Value);
+					}
+					break;
 				case ShellEventKind.TotalGoal:
-					// 新外壳只有一个进度条，忽略总进度事件
+					if (_ContentHost.Content is Pages.RenamePage) {
+						_Progress.Maximum = Math.Max(1, e.Value);
+						_Progress.Value = 0;
+					}
 					break;
 				case ShellEventKind.Message:
 					_Log.Append(e.Category, e.Message);
 					break;
 				case ShellEventKind.Finished:
+					_Navigation.IsEnabled = _ContentHost.IsEnabled = true;
 					_CancelButton.Visibility = Visibility.Collapsed;
 					_CancelButton.Content = "取消";
 					if (_Progress.Maximum > 0) {

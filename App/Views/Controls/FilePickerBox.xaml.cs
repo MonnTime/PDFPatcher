@@ -37,6 +37,7 @@ namespace PDFPatcher.Views.Controls
 
 		string[] _SelectedFiles;
 		public bool Multiselect { get; set; }
+		internal Func<string> SuggestFileName { get; set; }
 		public string[] Files => _SelectedFiles ?? (String.IsNullOrEmpty(Text) ? Array.Empty<string>() : new[] { Text });
 		/// <summary>浏览确认后通知页面，便于批处理时将输出文件名改为模板。</summary>
 		public event EventHandler BrowseSelectedFiles;
@@ -80,8 +81,11 @@ namespace PDFPatcher.Views.Controls
 				: new OpenFileDialog { Multiselect = Multiselect };
 			dialog.Filter = FileFilter;
 			var path = Text;
-			if (!String.IsNullOrEmpty(path) && FileHelper.IsPathValid(path) && Path.GetFileName(path).Length > 0) {
+			if (FileHelper.IsPathValid(path) && Path.GetFileName(path).Length > 0) {
 				dialog.FileName = path;
+			}
+			else if (IsTarget) {
+				dialog.FileName = SuggestFileName?.Invoke() ?? String.Empty;
 			}
 			if (dialog.ShowDialog(Window.GetWindow(this)) != true) {
 				return false;
