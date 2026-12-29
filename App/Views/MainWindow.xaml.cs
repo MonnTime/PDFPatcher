@@ -41,7 +41,11 @@ namespace PDFPatcher.Views
 			};
 			_LegacyMainForm.WorkerCreated += OnLegacyWorkerCreated;
 			_LegacyMainForm.GetWorker();
-			FunctionControlFactory.DocumentChanged += (s, args) => _StatusText.Text = args.Path ?? String.Empty;
+			FunctionControlFactory.DocumentChanged += (s, args) => {
+				if (_ContentHost.Content is Controls.LegacyPageHost host && host.Page == s) {
+					_StatusText.Text = args.Path ?? String.Empty;
+				}
+			};
 
 			SetupNavigation();
 			InitializeApplication();
@@ -154,6 +158,17 @@ namespace PDFPatcher.Views
 			if (_Navigation.SelectedItem is not NavigationItem item) {
 				return;
 			}
+			_EditorBar.Visibility = item.Function == Function.Editor ? Visibility.Visible : Visibility.Collapsed;
+			if (item.Function == Function.Editor) {
+				_HeaderTitle.Text = item.Title;
+				if (_Documents.Items.Count == 0) {
+					AddEditor();
+				}
+				else {
+					ShowEditor();
+				}
+				return;
+			}
 			if (!_Pages.TryGetValue(item.Function, out var page)) {
 				switch (item.Function) {
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
@@ -261,7 +276,7 @@ namespace PDFPatcher.Views
 					if (!ReferenceEquals(_Navigation.SelectedItem, obj)) {
 						_Navigation.SelectedItem = obj;
 					}
-					else if (!_Pages.ContainsKey(function)) {
+					else if (function != Function.Editor && !_Pages.ContainsKey(function)) {
 						_Navigation.SelectedItem = null;
 						_Navigation.SelectedItem = obj;
 					}
@@ -274,15 +289,70 @@ namespace PDFPatcher.Views
 		/// <param name="path">文件路径。</param>
 		void OpenFileInEditor(FilePath path) {
 			SelectFunction(Function.Editor);
-			if (_Pages.TryGetValue(Function.Editor, out var page) && page is Views.Controls.LegacyPageHost host) {
-				var p = path.ToString();
-				if (String.IsNullOrEmpty(p)) {
-					host.Page.ExecuteCommand(Commands.Open);
-				}
-				else {
-					host.Page.ExecuteCommand(Commands.OpenFile, p);
+			if (path.IsEmpty) {
+				CurrentEditor.ExecuteCommand(Commands.Open);
+				return;
+			}
+			string full = System.IO.Path.GetFullPath(path.ToFullPath());
+			foreach (ComboBoxItem entry in _Documents.Items) {
+				var editor = (EditorControl)((Controls.LegacyPageHost)entry.Tag).Page;
+				if (String.Equals(editor.DocumentPath, full, StringComparison.OrdinalIgnoreCase)) {
+					_Documents.SelectedItem = entry;
+					return;
 				}
 			}
+			if (!String.IsNullOrEmpty(CurrentEditor.DocumentPath) || CurrentEditor.IsBusy || CurrentEditor.IsDirty) {
+				AddEditor();
+			}
+			try {
+				CurrentEditor.OpenDocument(full);
+			}
+			catch (Exception ex) {
+				Common.Dialogs.ShowError("加载信息文件时出现错误", ex);
+			}
+		}
+
+		Controls.LegacyPageHost CurrentHost => (Controls.LegacyPageHost)(_Documents.SelectedItem as ComboBoxItem)?.Tag;
+		EditorControl CurrentEditor => (EditorControl)CurrentHost?.Page;
+
+		void AddEditor() {
+			var editor = (EditorControl)FunctionControlFactory.Create(Function.Editor);
+			var entry = new ComboBoxItem { Content = "未打开文档", Tag = new Controls.LegacyPageHost(editor) };
+			editor.DocumentChanged += (_, args) => entry.Content = args.Path ?? "未打开文档";
+			_Documents.Items.Add(entry);
+			_Documents.SelectedItem = entry;
+		}
+
+		void Documents_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+			if (CurrentHost != null) {
+				ShowEditor();
+			}
+		}
+
+		void ShowEditor() {
+			_ContentHost.Content = CurrentHost;
+			_ContentHost.UpdateLayout();
+			CurrentEditor.OnSelected();
+			_StatusText.Text = CurrentEditor.DocumentPath ?? String.Empty;
+		}
+
+		void CloseDocument_Click(object sender, RoutedEventArgs e) {
+			var editor = CurrentEditor;
+			if (editor == null || _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy ||
+				(editor.IsDirty && !Common.Dialogs.ConfirmYesNo($"文档“{editor.DocumentPath}”有未保存的修改。确定放弃修改并关闭吗？"))
+				|| editor != CurrentEditor) {
+				return;
+			}
+			var host = CurrentHost;
+			int index = _Documents.SelectedIndex;
+			_Documents.Items.RemoveAt(index);
+			if (_Documents.Items.Count == 0) {
+				AddEditor();
+			}
+			else {
+				_Documents.SelectedIndex = Math.Min(index, _Documents.Items.Count - 1);
+			}
+			editor.CloseWhenIdle(host.Dispose);
 		}
 		#endregion
 
@@ -323,7 +393,7 @@ namespace PDFPatcher.Views
 			switch (e.Kind) {
 				case ShellEventKind.Started:
 					// 两类任务共用 Tracker，执行时避免其他页面启动第二个任务。
-					_Navigation.IsEnabled = _ContentHost.IsEnabled = false;
+					_EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = false;
 					_Log.Clear();
 					_LogPanel.Height = 160;
 					_LogPanel.Visibility = Visibility.Visible;
@@ -361,7 +431,7 @@ namespace PDFPatcher.Views
 					_Log.Append(e.Category, e.Message);
 					break;
 				case ShellEventKind.Finished:
-					_Navigation.IsEnabled = _ContentHost.IsEnabled = true;
+					_EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = true;
 					_CancelButton.Visibility = Visibility.Collapsed;
 					_CancelButton.Content = "取消";
 					if (_Progress.Maximum > 0) {

@@ -27,6 +27,7 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 	public EditorControl() {
 		InitializeComponent();
 		_controller = new Controller(this);
+		Disposed += (s, args) => _controller.Destroy();
 		this.OnFirstLoad(OnLoad);
 	}
 
@@ -133,7 +134,13 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 		_ViewerBox.MouseClick += _ViewBox_MouseClick;
 		_ViewerToolbar.Enabled = false;
 
-		Disposed += (s, args) => _controller.Destroy();
+	}
+
+	internal void OpenDocument(string path) => _controller.LoadDocument(path, false);
+
+	internal void CloseWhenIdle(Action dispose) {
+		_controller.DetachLoader();
+		_ViewerBox.StopRendering(dispose);
 	}
 
 	void CreateChangeZoomRateItems() {
@@ -439,10 +446,8 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 	}
 
 	void _BookmarkBox_DragDrop(object sender, DragEventArgs e) {
-		if (this.DropFileOver(e, Constants.FileExtensions.PdfAndAllBookmarkExtension)
-			&& (!_controller.Model.Undo.IsDirty
-				|| AppContext.MainForm.ConfirmYesBox(Messages.ConfirmAbandonDocument))) {
-			_controller.LoadDocument(Text, false);
+		if (this.DropFileOver(e, Constants.FileExtensions.PdfAndAllBookmarkExtension)) {
+			ExecuteCommand(Commands.OpenFile, Text);
 		}
 	}
 

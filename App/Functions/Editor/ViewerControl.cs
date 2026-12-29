@@ -1315,6 +1315,18 @@ internal sealed class ViewerControl : ImageBoxEx
 	}
 
 
+	internal void StopRendering(Action dispose) {
+		_refreshTimer.Stop();
+		_disposed = true;
+		if (_renderWorker.IsBusy) {
+			_renderWorker.RunWorkerCompleted += (_, _) => dispose();
+			_renderWorker.CancelAsync();
+		}
+		else {
+			dispose();
+		}
+	}
+
 	protected override void Dispose(bool disposing) {
 		base.Dispose(disposing);
 		Tracker.DebugMessage("PDF Viewer control destroyed.");

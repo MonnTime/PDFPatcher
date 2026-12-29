@@ -136,11 +136,16 @@ sealed class Controller
 		View.ViewerToolbar.Enabled = false;
 	}
 
-	internal void Destroy() {
+	internal void DetachLoader() {
 		if (_loader != null) {
 			_loader.RunWorkerCompleted -= _LoadBookmarkWorker_RunWorkerCompleted;
 			_loader.Dispose();
+			_loader = null;
 		}
+	}
+
+	internal void Destroy() {
+		DetachLoader();
 		Model.PdfDocument.TryDispose();
 		View.AutoBookmark.TryDispose();
 	}
@@ -154,6 +159,9 @@ sealed class Controller
 	}
 
 	internal void LoadDocument(string path, bool importMode) {
+		if (IsBusy) {
+			return;
+		}
 		if (!File.Exists(path)) {
 			FormHelper.ErrorBox("找不到文件：" + path);
 			return;
@@ -194,43 +202,38 @@ sealed class Controller
 		RecentFileMenuHelper.AddRecentHistoryFile(path);
 	}
 
-	void _LoadBookmarkWorker_DoWork(object sender, DoWorkEventArgs e) {
+	static void _LoadBookmarkWorker_DoWork(object sender, DoWorkEventArgs e) {
 		var args = e.Argument as object[];
 		var path = args[0] as string;
 		bool importMode = (bool)args[1];
 		Tracker.DebugMessage("open file");
-		try {
-			Tracker.DebugMessage("get bookmark");
-			using (var d = MuPDF.Document.Open(path)) {
-				e.Result = new object[] {
-					OutlineManager.GetBookmark(d, new UnitConverter { Unit = Constants.Units.Point }),
-					importMode,
-					path
-				};
-			}
-			Tracker.DebugMessage("finished loading bookmark");
-		}
-		catch (Exception ex) {
-			AppContext.MainForm.ErrorBox("在打开 PDF 文件时遇到错误", ex);
+		using (var d = MuPDF.Document.Open(path)) {
+			e.Result = new object[] {
+				OutlineManager.GetBookmark(d, new UnitConverter { Unit = Constants.Units.Point }),
+				importMode,
+				path
+			};
 		}
 	}
 
 	void _LoadBookmarkWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
-		((BackgroundWorker)sender).Dispose();
+		if (sender != _loader) {
+			return;
+		}
+		DetachLoader();
 		Model.IsLoadingDocument = false;
 		View.MainPanel.Enabled = View.BookmarkToolbar.Enabled = true;
 		var r = e.Error == null ? e.Result as object[] : null;
 		if (r == null) {
-			// 异常终止
-			ClearBookmarks();
-			InitBookmarkEditor();
-			Uninitialize(View.Viewer);
+			AppContext.MainForm.ErrorBox("在打开 PDF 文件时遇到错误", e.Error);
 			return;
 		}
-		LoadPdfDocument();
 		var importMode = (bool)r[1];
 		if (!importMode) {
-			View.DocumentPath = r[2] as string;
+			if (!String.Equals(View.DocumentPath, r[2] as string, StringComparison.OrdinalIgnoreCase)) {
+				return;
+			}
+			LoadPdfDocument();
 		}
 		if (r[0] is XmlElement b) {
 			var infoDoc = new PdfInfoXmlDocument();

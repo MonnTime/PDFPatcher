@@ -13,7 +13,8 @@ namespace PDFPatcher.Functions.Editor
 		}
 
 		public void Process(Controller controller, params string[] parameters) {
-			if (controller.Model.Undo.IsDirty
+			var routeToShell = !_importBookmark && AppContext.MainForm.ShellBridge != null;
+			if (!routeToShell && controller.Model.Undo.IsDirty
 				&& !AppContext.MainForm.ConfirmYesBox(Messages.ConfirmAbandonDocument)) {
 				return;
 			}
@@ -30,7 +31,12 @@ namespace PDFPatcher.Functions.Editor
 				}
 			}
 			try {
-				controller.LoadDocument(parameters[0], _importBookmark);
+				if (routeToShell) {
+					AppContext.MainForm.OpenFileWithEditor(parameters[0]);
+				}
+				else {
+					controller.LoadDocument(parameters[0], _importBookmark);
+				}
 			}
 			catch (Exception ex) {
 				AppContext.MainForm.ErrorBox("加载信息文件时出现错误", ex);
