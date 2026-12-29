@@ -1223,8 +1223,8 @@ App/
 
 | 任务 | 状态 | 完成日期 | 提交哈希 | 备注（偏差、未解决问题） |
 |---|---|---|---|---|
-| T0.1 | ☑ | 2026-12-29 | （待填） | 环境无 VS2022/.NET SDK：已安装 .NET 10.0.405 SDK 到用户目录并用 `dotnet build` 替代；net40 无法被 dotnet CLI 编译（resx 非字符串资源限制），基线临时按 net48 编译出 `baseline/`。基线冒烟：S01、S14 通过（S02～S13 暂未自动化执行） |
-| T0.2 | ☐ | | | |
+| T0.1 | ☑ | 2026-12-29 | 071f42c | 环境无 VS2022/.NET SDK：已安装 .NET 10.0.405 SDK 到用户目录并用 `dotnet build` 替代；net40 无法被 dotnet CLI 编译（resx 非字符串资源限制），基线临时按 net48 编译出 `baseline/`。基线冒烟：S01、S14 通过（S02～S13 暂未自动化执行） |
+| T0.2 | ☑ | 2026-12-29 | （待填） | 已改为 net48，Debug/Release 编译通过，输出包含 MuPDFLib.dll/FreeImage.dll，S01 启动通过。为在无 VS 的 dotnet CLI 下编译，csproj 增加仅在 `MSBuildRuntimeType == Core` 时生效的 `System.Resources.Extensions` 引用与 `GenerateResourceUsePreserializedResources`（VS 构建不受影响） |
 | T0.3 | ☐ | | | DPI 是否回退： |
 | T0.4 | ☐ | | | |
 | T1.1 | ☐ | | | ModernWpf 实际版本： |
