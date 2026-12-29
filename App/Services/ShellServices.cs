@@ -57,7 +57,8 @@ namespace PDFPatcher.Services
 
 		/// <summary>运行一个后台操作。</summary>
 		/// <param name="doWork">在工作线程上执行的方法。</param>
-		public void Run(Action doWork) {
+		/// <param name="showMessage">可选的日志筛选，用于隐藏尚未提交的临时文件消息。</param>
+		public void Run(Action doWork, Func<string, bool> showMessage = null) {
 			if (IsBusy) {
 				throw new InvalidOperationException("已有任务正在运行。");
 			}
@@ -89,7 +90,7 @@ namespace PDFPatcher.Services
 						else if (value == 0 && state == null) {
 							_Report(ShellEventKind.Started, 0);
 						}
-						else if (value < 0 && state != null) {
+						else if (value < 0 && state != null && (showMessage == null || showMessage(state))) {
 							Reported?.Invoke(this, new ShellEventArgs(ShellEventKind.Message, 0, (Tracker.Category)value, state));
 						}
 						break;

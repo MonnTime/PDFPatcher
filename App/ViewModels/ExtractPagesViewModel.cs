@@ -42,35 +42,22 @@ namespace PDFPatcher.ViewModels
 				Dialogs.ShowError(Messages.TargetFileNotSpecified);
 				return;
 			}
-			AppContext.SourceFiles = files;
-			AppContext.TargetFile = target;
-			if (files.Length == 1) {
-				AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, files[0]);
-				AppContext.RecentItems.AddHistoryItem(AppContext.Recent.TargetPdfFiles, target);
-			}
 			var options = CopySettings(Options);
 			options.PageRanges = range;
 			options.ExcludePageRanges = exclude;
 			options.SeparateByPage = pages;
-			AppContext.ExtractPage = options;
-			_Runner.Run(() => {
+			var batch = new ExtractPageBatch(options);
+			var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+			void SaveSettings() {
+				AppContext.SourceFiles = files;
+				AppContext.TargetFile = target;
 				if (files.Length == 1) {
-					Processor.Worker.ExtractPages(options, files[0], target);
-					return;
+					AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, files[0]);
+					AppContext.RecentItems.AddHistoryItem(AppContext.Recent.TargetPdfFiles, target);
 				}
-				// 多选时普通输出路径仅指定文件夹；替代符由处理核心逐个展开。
-				var macro = FileHelper.HasFileNameMacro(target);
-				var folder = macro ? null : Path.GetDirectoryName(target);
-				Tracker.SetTotalProgressGoal(files.Length);
-				foreach (var file in files) {
-					Processor.Worker.ExtractPages(options, file, macro ? target
-						: FileHelper.CombinePath(folder, Path.GetFileNameWithoutExtension(file) + Constants.FileExtensions.Pdf));
-					Tracker.IncrementTotalProgress();
-					if (AppContext.Abort) {
-						return;
-					}
-				}
-			});
+				AppContext.ExtractPage = options;
+			}
+			_Runner.Run(() => batch.Run(files, target, () => dispatcher.Invoke(SaveSettings)), batch.ShowMessage);
 		}
 	}
 }

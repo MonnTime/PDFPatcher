@@ -1,0 +1,222 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using iTextSharp.text.pdf;
+using PDFPatcher.Common;
+using PDFPatcher.Views.Controls;
+using PDFPatcher.Views.Pages;
+
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+class ExtractPageTests : IDialogService
+{
+	const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+	static ExtractPagesPage _Page;
+	static object _Runner;
+	static string _Error;
+	static int _Reply, _Prompts;
+
+	public void ShowError(string message) { _Error = message; }
+	public void ShowError(string message, Exception ex) { _Error = message + ex; }
+	public void ShowInfo(string message) { throw new Exception(message); }
+	public bool ConfirmYesNo(string message) { throw new Exception(message); }
+	public bool ConfirmOkCancel(string message) { throw new Exception(message); }
+	public bool? ConfirmYesNoCancel(string message) { throw new Exception(message); }
+
+	static void Require(bool ok, string message) {
+		if (!ok) throw new Exception(message + " " + _Error);
+	}
+	static string Hash(string file) {
+		using (var hash = SHA256.Create()) return Convert.ToBase64String(hash.ComputeHash(File.ReadAllBytes(file)));
+	}
+	static string Sample(string file, string author, int pages, bool duplicate = false) {
+		var doc = new iTextSharp.text.Document();
+		var writer = PdfWriter.GetInstance(doc, File.Open(file, FileMode.CreateNew));
+		doc.AddAuthor(author);
+		doc.Open();
+		for (int i = 1; i <= pages; i++) {
+			doc.NewPage();
+			if (pages == 2) {
+				doc.Add(iTextSharp.text.Image.GetInstance(1, 1, 3, 8, new byte[] { (byte)i, 80, 200 }));
+			}
+			else {
+				doc.Add(new iTextSharp.text.Paragraph("PAGE " + i));
+			}
+			if (pages == 12 && i % 4 == 1) {
+				new PdfOutline(writer.RootOutline, new PdfDestination(PdfDestination.FIT), duplicate ? "Same" : "Chapter" + i);
+			}
+			if (pages == 3) {
+				var field = new TextField(writer, new iTextSharp.text.Rectangle(50, 500, 250, 550), "Entry" + i);
+				field.Text = "Value" + i;
+				writer.AddAnnotation(field.GetTextField());
+			}
+		}
+		doc.Close();
+		return Path.GetFullPath(file);
+	}
+	static void Verify(string source, string target, params int[] pages) {
+		using (var input = new PdfReader(source))
+		using (var pdf = new PdfReader(target)) {
+			Require(pdf.NumberOfPages == pages.Length && pdf.Info["Author"] == input.Info["Author"], target);
+			for (int i = 0; i < pages.Length; i++) {
+				Require(input.GetPageContent(pages[i]).SequenceEqual(pdf.GetPageContent(i + 1)), target + " page " + i);
+			}
+		}
+	}
+
+	// FileHelper.CheckOverwrite 直接打开 Win32 对话框，只回应本测试进程中的三选一提示。
+	delegate bool WindowCallback(IntPtr h, IntPtr data);
+	[DllImport("user32.dll")] static extern bool EnumThreadWindows(int thread, WindowCallback callback, IntPtr data);
+	[DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+	[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+	static void Answer() {
+		using (var process = Process.GetCurrentProcess()) {
+			foreach (ProcessThread thread in process.Threads) {
+				EnumThreadWindows(thread.Id, delegate(IntPtr h, IntPtr unused) {
+					if (GetDlgItem(h, 6) != IntPtr.Zero && GetDlgItem(h, 7) != IntPtr.Zero && GetDlgItem(h, 2) != IntPtr.Zero) {
+						_Prompts++;
+						PostMessage(GetDlgItem(h, _Reply), 0xf5, IntPtr.Zero, IntPtr.Zero);
+					}
+					return true;
+				}, IntPtr.Zero);
+			}
+		}
+	}
+
+	static void Run(string scenario, string[] inputs, string target, string range = "1-2", int mode = 0,
+		bool number = false, string exclude = "", bool error = false, int reply = 0) {
+		var picker = _Page.FindName("_Source");
+		picker.GetType().GetMethod("SelectFiles", Instance).Invoke(picker, new object[] { inputs });
+		((FilePickerBox)_Page.FindName("_Target")).Text = target;
+		((TextBox)_Page.FindName("_Range")).Text = range;
+		((TextBox)_Page.FindName("_Exclude")).Text = exclude;
+		((ComboBox)_Page.FindName("_Mode")).SetCurrentValue(ComboBox.SelectedIndexProperty, mode);
+		((CheckBox)_Page.FindName("_Number")).SetCurrentValue(CheckBox.IsCheckedProperty, (bool?)number);
+		var pages = _Page.FindName("_Pages");
+		pages.GetType().GetProperty("Value").SetValue(pages, 5d, null);
+		Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+		_Error = null;
+		_Prompts = 0;
+		_Reply = reply == 0 ? 2 : reply;
+		var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
+		timer.Tick += delegate { Answer(); };
+		timer.Start();
+		((Button)_Page.FindName("_Extract")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		var deadline = DateTime.UtcNow.AddSeconds(20);
+		do {
+			Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+			Require(DateTime.UtcNow < deadline, "Timeout " + scenario);
+		} while ((bool)_Runner.GetType().GetProperty("IsBusy").GetValue(_Runner, null));
+		timer.Stop();
+		var log = (ListBox)((FrameworkElement)Application.Current.MainWindow.FindName("_Log")).FindName("_List");
+		var messages = String.Join("\n", log.Items.OfType<TextBlock>().Select(t => t.Text));
+		Require((_Error != null) == error && (reply == 0 ? _Prompts == 0 : _Prompts > 0), scenario + ": " + messages);
+		Require(!messages.Contains(".pdfpatcher-"), "Temporary output in log");
+		if (scenario == "S03") Require(messages.Contains("成功提取文件内容到 <<" + Path.GetFullPath(target)), "Success log: " + messages);
+		if (scenario == "late cancel") Require(messages.Contains("已经取消操作") && messages.Contains("提取完成 1 份"), "Cancel log");
+		Require(!Directory.EnumerateDirectories(".", ".pdfpatcher-*", SearchOption.AllDirectories).Any(), "Temporary directory");
+		Console.WriteLine("Checked " + scenario);
+	}
+
+	static void Test() {
+		var a = Sample("A.pdf", "B", 12);
+		var b = Sample("B.pdf", "C", 2);
+		var ha = Hash(a);
+		var hb = Hash(b);
+		Run("collision", new[] { a, b }, "<作者>.pdf", error: true);
+		Require(Hash(a) == ha && Hash(b) == hb && !File.Exists("C.pdf") && _Error.Contains("B.pdf"), "Collision");
+		var numbered = Sample("B[2].pdf", "Q", 2);
+		var hn = Hash(numbered);
+		Run("derived collision", new[] { a, numbered }, "<作者>.pdf", "1;2", number: true, error: true);
+		Require(!File.Exists("B[1].pdf") && Hash(numbered) == hn, "Derived collision");
+		Run("S03", new[] { a }, "out/first.pdf", "1-3");
+		Verify(a, "out/first.pdf", 1, 2, 3);
+		Run("ranges", new[] { a }, "out/r.pdf", "1-3;4；5-6", exclude: "2");
+		Verify(a, "out/r.pdf", 1, 3);
+		Verify(a, "out/r[2].pdf", 4);
+		Verify(a, "out/r[3].pdf", 5, 6);
+		Run("page count", new[] { a }, "out/p.pdf", mode: 2, number: true);
+		Verify(a, "out/p[1].pdf", 1, 2, 3, 4, 5);
+		Verify(a, "out/p[2].pdf", 6, 7, 8, 9, 10);
+		Verify(a, "out/p[3].pdf", 11, 12);
+		Run("unnumbered first", new[] { a }, "out/q.pdf", mode: 2);
+		Verify(a, "out/q.pdf", 1, 2, 3, 4, 5);
+		Verify(a, "out/q[2].pdf", 6, 7, 8, 9, 10);
+		Run("bookmarks", new[] { a }, "out/chapters.pdf", mode: 1);
+		for (int i = 1; i <= 9; i += 4) Verify(a, "out/chapters/Chapter" + i + ".pdf", i, i + 1, i + 2, i + 3);
+		var same = Sample("same.pdf", "Same", 12, true);
+		Run("duplicate bookmarks", new[] { same }, "out/book.pdf", mode: 1, error: true);
+		Require(!Directory.Exists("out/book"), "Duplicate title");
+		Run("numbered bookmarks", new[] { same }, "out/book.pdf", mode: 1, number: true);
+		Verify(same, "out/book/2 - Same.pdf", 5, 6, 7, 8);
+		Run("multiple", new[] { a, b }, Path.GetFullPath("out/ignored.pdf"));
+		Verify(a, "out/A.pdf", 1, 2);
+		Verify(b, "out/B.pdf", 1, 2);
+		Run("relative macro", new[] { a, b }, "out/macro/<作者>.pdf", "1;2", number: true);
+		Verify(a, "out/macro/B[1].pdf", 1);
+		Verify(b, "out/macro/C[2].pdf", 2);
+		var c = Sample("C.pdf", "Form", 3);
+		Run("form", new[] { c }, "out/form.pdf", "2-3");
+		Verify(c, "out/form.pdf", 2, 3);
+		using (var pdf = new PdfReader("out/form.pdf")) {
+			Require(pdf.AcroFields.Fields.Count == 2, "Fields");
+			for (int i = 2; i <= 3; i++) {
+				Require(pdf.AcroFields.GetField("Entry" + i) == "Value" + i
+					&& pdf.AcroFields.GetFieldItem("Entry" + i).GetPage(0) == i - 1, "Entry" + i);
+			}
+		}
+		foreach (int reply in new[] { 6, 7, 2 }) {
+			var output = "out/reply" + reply;
+			File.Copy(b, output + ".pdf");
+			Run("overwrite " + reply, new[] { a }, output + ".pdf", "1;2", reply: reply);
+			if (reply == 6) Verify(a, output + ".pdf", 1);
+			else Require(Hash(output + ".pdf") == hb, "Old output");
+			if (reply == 2) Require(!File.Exists(output + "[2].pdf"), "Cancel");
+			else Verify(a, output + "[2].pdf", 2);
+		}
+		File.Copy(b, "out/late[2].pdf");
+		Run("late cancel", new[] { a }, "out/late.pdf", "1;2;3", reply: 2);
+		Verify(a, "out/late.pdf", 1);
+		Require(Hash("out/late[2].pdf") == hb && !File.Exists("out/late[3].pdf"), "Late cancel");
+		File.Copy(b, "out/empty.pdf");
+		Run("empty result", new[] { a }, "out/empty.pdf", "1-3", exclude: "1-3", error: true);
+		Require(Hash("out/empty.pdf") == hb, "Empty replaced old file");
+		File.Copy(b, "out/locked.pdf");
+		using (File.Open("out/locked.pdf", FileMode.Open, FileAccess.Read, FileShare.None)) {
+			Run("locked", new[] { a }, "out/locked.pdf", error: true, reply: 6);
+		}
+		Require(Hash("out/locked.pdf") == hb && Hash(a) == ha && Hash(b) == hb, "Original files");
+		Console.WriteLine("PASS extraction");
+	}
+
+	[STAThread]
+	static int Main() {
+		Console.OutputEncoding = System.Text.Encoding.UTF8;
+		var app = new PDFPatcher.App();
+		app.InitializeComponent();
+		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(delegate {
+			try {
+				Dialogs.Current = new ExtractPageTests();
+				var window = app.MainWindow;
+				_Runner = window.GetType().GetField("_Runner", Instance).GetValue(window);
+				((ListBox)window.FindName("_Navigation")).SelectedIndex = 4;
+				_Page = (ExtractPagesPage)((ContentControl)window.FindName("_ContentHost")).Content;
+				app.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+				Test();
+				window.Close();
+			}
+			catch (Exception ex) {
+				Console.Error.WriteLine(ex);
+				app.Shutdown(1);
+			}
+		}));
+		return app.Run();
+	}
+}
