@@ -267,3 +267,6 @@ __pycache__/
 *.pyc
 # 旧版本基线（T0.1）
 baseline/
+
+# 助手工作目录
+.workbuddy/
