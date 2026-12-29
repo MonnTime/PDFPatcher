@@ -58,7 +58,7 @@ namespace PDFPatcher.ViewModels
 		}
 
 		internal void Rename(List<SourceItem.Pdf> items) {
-			if (_Runner.IsBusy || AppContext.MainForm.IsWorkerBusy) {
+			if (_Runner.IsBusy || AppContext.MainForm.IsTaskBusy) {
 				Dialogs.ShowInfo("已有任务正在运行。");
 				return;
 			}

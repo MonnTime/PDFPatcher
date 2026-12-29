@@ -1,0 +1,186 @@
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PDFPatcher.Common;
+using PDFPatcher.Functions;
+using WF=System.Windows.Forms;
+
+class TaskExclusionTests : SaveDocumentTests {
+	[STAThread]
+	static int Main() { return RunExclusionTests(); }
+}
+
+partial class SaveDocumentTests {
+	static bool RequestedCancel;
+	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		Require(message.Contains("任务尚未结束"),message);
+		RequestedCancel=true;
+		return false;
+	}
+	static void Drop(WF.ListView list,string file) {
+		var data=new WF.DataObject(WF.DataFormats.FileDrop,new[]{file});
+		var drag=new WF.DragEventArgs(data,0,0,0,WF.DragDropEffects.Copy,WF.DragDropEffects.Copy);
+		var sink=Prop(list,"DropSink");
+		var method=sink.GetType().GetMethod("OnDropped",Instance);
+		var type=method.GetParameters()[0].ParameterType;
+		var args=Activator.CreateInstance(type);
+		type.GetProperty("ListView").SetValue(args,list,null);
+		type.GetProperty("DragEventArgs").SetValue(args,drag,null);
+		type.GetProperty("DataObject").SetValue(args,data,null);
+		type.GetProperty("DropSink").SetValue(args,sink,null);
+		method.Invoke(sink,new[]{args});
+		Require((bool)Prop(args,"Handled") && (WF.DragDropEffects)Prop(args,"Effect")==WF.DragDropEffects.None,"Busy drop");
+	}
+	static bool Locked() {
+		return (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy");
+	}
+	static void CheckEnabled(FunctionControl p) {
+		Until(()=>!Locked());
+		Require(p.Enabled && ((ListBox)Window.FindName("_Navigation")).IsEnabled
+			&& ((FrameworkElement)Window.FindName("_PageActions")).IsEnabled,"Not restored");
+	}
+	static void CheckOtherWorkers(FunctionControl p,WF.ListView list,string file) {
+		var main=Field(Window,"_LegacyMainForm");
+		var runner=Field(Window,"_Runner");
+		var count=list.Items.Count;
+		var load=(BackgroundWorker)Field(p,"_AddDocumentWorker");
+		foreach(var legacy in new[]{false,true}) {
+			if(legacy) {
+				main.GetType().GetMethod("ResetWorker",Instance).Invoke(main,null);
+				var w=(BackgroundWorker)main.GetType().GetMethod("GetWorker",Instance).Invoke(main,null);
+				w.DoWork+=delegate { throw new IOException("expected"); };
+				w.RunWorkerAsync();
+			}
+			else runner.GetType().GetMethod("Run",Instance).Invoke(runner,new object[]{new Action(delegate {}),null});
+			Require(Locked(),"No worker");
+			p.ExecuteCommand("OpenFile",file);
+			Drop(list,file);
+			Require(!load.IsBusy && list.Items.Count==count,"Global overlap");
+			CheckEnabled(p);
+		}
+	}
+	static FunctionControl Previous;
+	static void CheckForward(string other) {
+		var runner=Field(Window,"_Runner");
+		var navigation=(ListBox)Window.FindName("_Navigation");
+		var selected=navigation.SelectedIndex;
+		using(var release=new System.Threading.ManualResetEvent(false)) {
+			runner.GetType().GetMethod("Run",Instance).Invoke(runner,new object[]{
+				new Action(delegate { release.WaitOne(10000); }),null});
+			try {
+				using(var process=System.Diagnostics.Process.Start(Path.GetFullPath("PDFPatcher.exe"),"\""+other+"\"")) {
+					Until(()=>process.HasExited);
+					Require(process.ExitCode==0 && Locked() && navigation.SelectedIndex==selected,"Forward during work");
+				}
+			}
+			finally { release.Set(); }
+			Until(()=>navigation.SelectedIndex==8 && !Locked());
+			Require(((EditorControl)Page()).DocumentPath==other,"Deferred open");
+		}
+		Console.WriteLine("PASS deferred forward");
+	}
+	static void CheckRename(string[] files,string other) {
+		var navigation=(ListBox)Window.FindName("_Navigation");
+		navigation.SelectedIndex=7;
+		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		var add=page.GetType().GetMethod("AddFiles",Instance);
+		add.Invoke(page,new object[]{files,null});
+		Require(Locked() && !navigation.IsEnabled,"Rename busy");
+		Previous.ExecuteCommand("OpenFile",other);
+		Require(!((BackgroundWorker)Field(Previous,"_AddDocumentWorker")).IsBusy,"Overlap rename");
+		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Until(()=>!Locked());
+		var list=(DataGrid)page.FindName("_Files");
+		Require(list.Items.Count==0 && page.IsEnabled,"Rename cancellation");
+		add.Invoke(page,new object[]{new[]{other},null});
+		Until(()=>!Locked());
+		Require(list.Items.Count==1 && page.IsEnabled,"Rename retry");
+		Console.WriteLine("PASS rename lock and retry");
+	}
+	static void CheckPage(int index,string[] files,string other) {
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=index;
+		Until(()=>true);
+		var p=(FunctionControl)Page();
+		var list=(WF.ListView)Field(p,"_ItemList");
+		var worker=(BackgroundWorker)Field(p,"_AddDocumentWorker");
+		var add=(WF.ToolStripSplitButton)Field(p,"_AddFilesButton");
+		var clear=index==1?null:(WF.CheckBox)Field(p,"_AutoClearListBox");
+		if(clear!=null) clear.Checked=false;
+		p.ExecuteCommand("OpenFile",other);
+		Until(()=>!worker.IsBusy);
+		Require(list.Items.Count==1,"Seed");
+		add.ShowDropDown();
+		var recent=add.DropDownItems.Cast<WF.ToolStripItem>().First(x=>x.ToolTipText==other);
+		p.ExecuteCommand("OpenFile",files);
+		if(clear!=null) clear.Checked=true;
+		Require(worker.IsBusy,"First load");
+		Require(Locked() && !((ListBox)Window.FindName("_Navigation")).IsEnabled,"Navigation");
+		recent.PerformClick();
+		add.PerformButtonClick();
+		p.ExecuteCommand("_Open");
+		p.ExecuteCommand("OpenFile",other);
+		p.GetType().GetMethod("_ImportButton_Click",Instance).Invoke(p,new object[]{null,EventArgs.Empty});
+		Drop(list,other);
+		if(Previous!=null) {
+			Previous.ExecuteCommand("OpenFile",other);
+			Require(!((BackgroundWorker)Field(Previous,"_AddDocumentWorker")).IsBusy,"Hidden page started");
+		}
+		Require(list.Items.Count==1 && worker.IsBusy,"Cleared during load");
+		CheckEnabled(p);
+		Require(list.Items.Count==13 && _Error==null,"First batch "+list.Items.Count);
+		var model=list.GetType().GetMethod("GetModelObject",Instance);
+		var actual=Enumerable.Range(0,13).Select(i=>Prop(model.Invoke(list,new object[]{i}),"FilePath").ToString()).OrderBy(x=>x);
+		Require(actual.SequenceEqual(files.Concat(new[]{other}).OrderBy(x=>x)),"Batch contents");
+		CheckOtherWorkers(p,list,other);
+		if(clear!=null) clear.Checked=false;
+		p.ExecuteCommand("OpenFile",files);
+		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		CheckEnabled(p);
+		Require(list.Items.Count==13,"Cancellation");
+		DoWorkEventHandler fail=delegate { throw new IOException("Injected load error"); };
+		worker.DoWork+=fail;
+		p.ExecuteCommand("OpenFile",other);
+		CheckEnabled(p);
+		worker.DoWork-=fail;
+		Require(_Error!=null && _Error.Contains("Injected load error") && list.Items.Count==13,"Error recovery");
+		_Error=null;
+		p.ExecuteCommand("OpenFile",other);
+		CheckEnabled(p);
+		Require(list.Items.Count==14 && _Error==null,"Retry");
+		Previous=p;
+		Console.WriteLine("PASS "+p.Name+" busy, drop, cancel, failure, retry");
+		if(index==9) {
+			p.ExecuteCommand("OpenFile",files);
+			Window.Close();
+		}
+	}
+	protected static int RunExclusionTests() {
+		var app=new PDFPatcher.App();
+		app.InitializeComponent();
+		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
+			try {
+				Dialogs.Current=new SaveDocumentTests();
+				Window=app.MainWindow;
+				var files=Enumerable.Range(1,12).Select(i=>Sample("input"+i+".pdf","A",12)).ToArray();
+				var other=Sample("other.pdf","Other",2);
+				var ctx=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext");
+				var history=ctx.GetProperty("Recent",BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic).GetValue(null,null);
+				((System.Collections.IList)Prop(history,"SourcePdfFiles")).Add(other);
+				CheckPage(0,files,other);
+				CheckRename(files,other);
+				CheckForward(other);
+				CheckPage(1,files,other);
+				CheckPage(9,files,other);
+			}
+			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
+		}));
+		int code=app.Run();
+		if(code==0) Require(RequestedCancel && _Error==null,"Close while loading");
+		return code;
+	}
+}

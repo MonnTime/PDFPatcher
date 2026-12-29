@@ -144,6 +144,9 @@ public partial class MergerControl : FunctionControl
 		FileListHelper.SetupCommonPdfColumns(_FileTimeColumn);
 		_AddFilesButton.DropDownOpening += FileListHelper.OpenPdfButtonDropDownOpeningHandler;
 		_AddFilesButton.DropDownItemClicked += (s, e) => {
+			if (FileListHelper.Busy) {
+				return;
+			}
 			FilePath file = e.ClickedItem.ToolTipText;
 			if (file.ExistsFile) {
 				ExecuteCommand(Commands.OpenFile, file);
@@ -184,8 +187,17 @@ public partial class MergerControl : FunctionControl
 	}
 
 	#region 拖放操作
+	static bool RejectBusyDrop(OlvDropEventArgs e) {
+		if (!FileListHelper.Busy) {
+			return false;
+		}
+		e.Handled = true;
+		e.Effect = DragDropEffects.None;
+		return true;
+	}
+
 	void ItemList_CanDropFile(object sender, OlvDropEventArgs e) {
-		if (e.DataObject is not DataObject o) {
+		if (RejectBusyDrop(e) || e.DataObject is not DataObject o) {
 			return;
 		}
 		var f = o.GetFileDropList();
@@ -210,7 +222,7 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void ItemList_FileDropped(object sender, OlvDropEventArgs e) {
-		if (e.DataObject is not DataObject o) {
+		if (RejectBusyDrop(e) || e.DataObject is not DataObject o) {
 			return;
 		}
 		var f = o.GetFileDropList();
@@ -233,6 +245,9 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void ItemList_CanDropModel(object sender, ModelDropEventArgs e) {
+		if (RejectBusyDrop(e)) {
+			return;
+		}
 		var si = e.SourceModels;
 		var ti = e.TargetModel as SourceItem;
 		if (si == null || si.Count == 0 || e.TargetModel == null) {
@@ -272,6 +287,9 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void ItemList_Dropped(object sender, ModelDropEventArgs e) {
+		if (RejectBusyDrop(e)) {
+			return;
+		}
 		var t = e.TargetModel as SourceItem;
 		var si = (e.SourceListView as TreeListView).GetSelectedModels<SourceItem>();
 		if (si == null) {
@@ -372,17 +390,13 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void AddFiles(string[] files) {
-		if (files == null || files.Length == 0) {
-			return;
-		}
-		if ((ModifierKeys & Keys.Control) != Keys.None) {
-			_ItemList.ClearObjects();
-		}
-		if (files.Length > 3) {
-			AppContext.MainForm.Enabled = false;
-		}
-		SourceItem.SortFileList(files);
-		_AddDocumentWorker.RunWorkerAsync(files);
+		FileListHelper.LoadFiles(_AddDocumentWorker, files, () => {
+			SourceItem.SortFileList(files);
+			if ((ModifierKeys & Keys.Control) != Keys.None) {
+				_ItemList.ClearObjects();
+				_itemsContainer.Items.Clear();
+			}
+		}, AddItem);
 	}
 
 	void _AddFolder_DropDownOpening(object sender, EventArgs e) {
@@ -396,7 +410,9 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void _AddFolderButton_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e) {
-		_RecentFolderMenu.Hide();
+		if (FileListHelper.Busy) {
+			return;
+		}
 		var f = e.ClickedItem.ToolTipText;
 		if (!System.IO.Directory.Exists(f)) {
 			FormHelper.ErrorBox("找不到文件夹：" + f);
@@ -406,8 +422,7 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void _ImportButton_Click(object sender, EventArgs e) {
-		if (_AddDocumentWorker.IsBusy || Runner?.IsBusy == true || AppContext.MainForm.IsWorkerBusy) {
-			Dialogs.ShowInfo("请等待当前任务完成后再合并。");
+		if (Runner?.IsBusy == true || FileListHelper.Busy) {
 			return;
 		}
 		var infoFile = _BookmarkControl.Text.Trim();
@@ -472,6 +487,9 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void _MainToolbar_ButtonClick(object sender, EventArgs e) {
+		if (FileListHelper.Busy) {
+			return;
+		}
 		if (sender == _AddFilesButton) {
 			ExecuteCommand(Commands.Open);
 		}
@@ -503,6 +521,9 @@ public partial class MergerControl : FunctionControl
 	}
 
 	public override void ExecuteCommand(string commandName, params string[] parameters) {
+		if (FileListHelper.Busy) {
+			return;
+		}
 		switch (commandName) {
 			case Commands.Open:
 				if (_OpenImageBox.ShowDialog() == DialogResult.OK) {
@@ -870,19 +891,6 @@ public partial class MergerControl : FunctionControl
 	}
 
 	#region AddDocumentWorker
-	void _AddDocumentWorker_DoWork(object sender, DoWorkEventArgs e) {
-		var files = e.Argument as string[];
-		Array.ForEach(files, f => ((BackgroundWorker)sender).ReportProgress(0, f));
-	}
-
-	void _AddDocumentWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
-		AppContext.MainForm.Enabled = true;
-	}
-
-	void _AddDocumentWorker_ProgressChanged(object sender, ProgressChangedEventArgs e) {
-		AddItem(SourceItem.Create(e.UserState as string));
-	}
-
 	void AddItem(SourceItem item) {
 		if (item == null) {
 			return;

@@ -93,7 +93,7 @@ namespace PDFPatcher.Functions.Editor
 		static void SavePdf(Controller controller) {
 			var m = controller.Model;
 			var vv = controller.View.Viewer;
-			if (controller.IsBusy || AppContext.MainForm.IsWorkerBusy) {
+			if (controller.IsBusy || AppContext.MainForm.IsTaskBusy) {
 				return;
 			}
 			using var f = new SavePdfForm((IDocumentEditor)controller.View, m.GetPdfFilePath(), m.LastSavedPdfPath, m.Document);

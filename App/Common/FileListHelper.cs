@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Text;
 using System.Windows.Forms;
 using BrightIdeasSoftware;
@@ -13,6 +14,60 @@ namespace PDFPatcher.Common
 
 		readonly ObjectListView _fileList = fileList;
 
+		internal static bool Busy => AppContext.MainForm.IsTaskBusy;
+
+		// 必须在清空列表、改变选择或打开对话框之前检查；整个批次只占用一次外壳。
+		internal static void LoadFiles(BackgroundWorker worker, string[] paths, Action prepare,
+			Action<SourceItem> add, Action completed = null) {
+			if (paths == null || paths.Length == 0 || worker.IsBusy || Busy) {
+				return;
+			}
+			var shell = AppContext.MainForm.ShellBridge;
+			var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+			void Load(object sender, DoWorkEventArgs args) {
+				foreach (var path in paths) {
+					// 读取 PDF 可能弹出密码框。每次只投递一个文件，让取消和关窗消息先处理。
+					dispatcher.Invoke(() => {
+						if (!worker.CancellationPending) {
+							add(SourceItem.Create(path));
+						}
+					}, System.Windows.Threading.DispatcherPriority.Background);
+					if (worker.CancellationPending) {
+						args.Cancel = true;
+						break;
+					}
+				}
+			}
+			void Release() {
+				worker.DoWork -= Load;
+				worker.RunWorkerCompleted -= Complete;
+				shell?.SetFileLoadCancellation(null);
+			}
+			void Complete(object sender, RunWorkerCompletedEventArgs args) {
+				try {
+					completed?.Invoke();
+					if (args.Error != null) {
+						Dialogs.ShowError("添加文件失败", args.Error);
+					}
+				}
+				finally {
+					Release();
+				}
+			}
+			worker.WorkerSupportsCancellation = true;
+			worker.DoWork += Load;
+			worker.RunWorkerCompleted += Complete;
+			try {
+				shell?.SetFileLoadCancellation(worker.CancelAsync);
+				prepare();
+				worker.RunWorkerAsync();
+			}
+			catch (Exception ex) {
+				Release();
+				Dialogs.ShowError("无法开始添加文件", ex);
+			}
+		}
+
 		/// <summary>
 		/// 设置 PDF 文件列表的拖放操作。
 		/// </summary>
@@ -23,6 +78,11 @@ namespace PDFPatcher.Common
 			_fileList.DropSink = ds;
 
 			ds.CanDrop += (s, args) => {
+				if (Busy) {
+					args.Handled = true;
+					args.Effect = DragDropEffects.None;
+					return;
+				}
 				var files = FormHelper.DropFileOver(args.DragEventArgs, Constants.FileExtensions.Pdf);
 				if (files.Length > 0) {
 					args.Effect = DragDropEffects.Link;
@@ -31,6 +91,11 @@ namespace PDFPatcher.Common
 				}
 			};
 			ds.Dropped += (s, args) => {
+				if (Busy) {
+					args.Handled = true;
+					args.Effect = DragDropEffects.None;
+					return;
+				}
 				var files = FormHelper.DropFileOver(args.DragEventArgs, Constants.FileExtensions.Pdf);
 				if (files.Length > 0) {
 					_fileList.SelectedIndex
@@ -54,6 +119,9 @@ namespace PDFPatcher.Common
 			var b = sender as ToolStripSplitButton;
 			var l = b.DropDown.Items;
 			l.ClearDropDownItems();
+			if (Busy) {
+				return;
+			}
 			foreach (var item in AppContext.Recent.SourcePdfFiles) {
 				l.Add(FileHelper.GetEllipticPath(item, 50)).ToolTipText = item;
 			}

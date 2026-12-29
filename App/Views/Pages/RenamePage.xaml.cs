@@ -44,7 +44,7 @@ namespace PDFPatcher.Views.Pages
 		}
 
 		internal void OpenFiles() {
-			if (!IsEnabled) {
+			if (!IsEnabled || AppContext.MainForm.IsTaskBusy) {
 				return;
 			}
 			var dialog = new OpenFileDialog {
@@ -121,6 +121,10 @@ namespace PDFPatcher.Views.Pages
 
 		void Files_Drop(object sender, DragEventArgs e) {
 			e.Handled = true;
+			if (AppContext.MainForm.IsTaskBusy) {
+				e.Effects = DragDropEffects.None;
+				return;
+			}
 			var row = ItemsControl.ContainerFromElement(_Files, e.OriginalSource as DependencyObject) as DataGridRow;
 			var after = row != null && e.GetPosition(row).Y >= row.ActualHeight / 2 ? 1 : 0;
 			if (_DraggedItems != null) {
@@ -156,12 +160,15 @@ namespace PDFPatcher.Views.Pages
 		internal bool IsAddingFiles { get; private set; }
 
 		async void AddFiles(string[] paths, int? position = null) {
-			if (!IsEnabled || paths.Length == 0 || !CommitEdits()) {
+			if (!IsEnabled || AppContext.MainForm.IsTaskBusy || paths.Length == 0 || !CommitEdits()) {
 				return;
 			}
 			IsAddingFiles = true;
 			IsEnabled = false;
+			bool cancelled = false;
+			var shell = AppContext.MainForm.ShellBridge;
 			try {
+				shell?.SetFileLoadCancellation(() => cancelled = true);
 				var files = _Model.Files;
 				if (_Model.AutoClear || Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) {
 					files.Clear();
@@ -171,6 +178,9 @@ namespace PDFPatcher.Views.Pages
 				// 读取加密文档时旧代码可能弹出密码框，逐个在界面线程上处理。
 				foreach (var path in paths) {
 					await Dispatcher.Yield(DispatcherPriority.Background);
+					if (cancelled) {
+						break;
+					}
 					if (SourceItem.Create(path) is SourceItem.Pdf pdf) {
 						files.Insert(index++, pdf);
 						_Files.SelectedItem = pdf;
@@ -180,9 +190,13 @@ namespace PDFPatcher.Views.Pages
 					_Files.ScrollIntoView(_Files.SelectedItem);
 				}
 			}
+			catch (Exception ex) {
+				Common.Dialogs.ShowError("添加文件失败", ex);
+			}
 			finally {
 				IsAddingFiles = false;
 				IsEnabled = true;
+				shell?.SetFileLoadCancellation(null);
 			}
 		}
 

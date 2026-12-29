@@ -21,6 +21,7 @@ namespace PDFPatcher.Views
 		readonly MainForm _LegacyMainForm;
 		readonly Dictionary<Function, object> _Pages = new Dictionary<Function, object>();
 		readonly OperationRunner _Runner = new OperationRunner();
+		readonly Queue<FilePath> _PendingOpens = new();
 
 		public MainWindow() {
 			InitializeComponent();
@@ -213,7 +214,7 @@ namespace PDFPatcher.Views
 		}
 
 		void OpenFileButton_Click(object sender, RoutedEventArgs e) {
-			if (_Closing || _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
+			if (_Closing || _LegacyMainForm.IsTaskBusy) {
 				return;
 			}
 			if (_ContentHost.Content is Pages.ExtractPagesPage extract) {
@@ -230,7 +231,7 @@ namespace PDFPatcher.Views
 		}
 
 		void ResetPageButton_Click(object sender, RoutedEventArgs e) {
-			if (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
+			if (_Closing || _LegacyMainForm.IsTaskBusy) {
 				return;
 			}
 			var page = _ContentHost.Content is Controls.LegacyPageHost host ? host.Page : _ContentHost.Content;
@@ -250,7 +251,37 @@ namespace PDFPatcher.Views
 			}
 		}
 
+		Action _CancelFileLoad;
+
+		void IShellBridge.SetFileLoadCancellation(Action cancel) {
+			_CancelFileLoad = cancel;
+			bool loading = cancel != null;
+			SetActionsEnabled(!loading);
+			_CancelButton.IsEnabled = loading;
+			_CancelButton.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+			_StatusText.Text = loading ? "正在添加文件…" : "就绪";
+		}
+
+		void SetActionsEnabled(bool enabled) {
+			_PageActions.IsEnabled = _EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = enabled;
+			if (enabled && _PendingOpens.Count > 0) {
+				Dispatcher.BeginInvoke(new Action(OpenPendingFiles), System.Windows.Threading.DispatcherPriority.Background);
+			}
+		}
+
+		void OpenPendingFiles() {
+			while (!_Closing && !HasFileTask && _PendingOpens.Count > 0) {
+				OpenFileInEditor(_PendingOpens.Dequeue());
+			}
+		}
+
 		void CancelButton_Click(object sender, RoutedEventArgs e) {
+			if (_CancelFileLoad != null) {
+				_CancelFileLoad();
+				_CancelButton.IsEnabled = false;
+				_StatusText.Text = "正在取消添加文件…";
+				return;
+			}
 			AppContext.Abort = true;
 			if (_Runner.IsBusy) {
 				_Runner.Cancel();
@@ -294,7 +325,7 @@ namespace PDFPatcher.Views
 		/// <summary>把左侧导航切换到指定功能页。</summary>
 		/// <param name="function">目标功能。</param>
 		void SelectFunction(Function function) {
-			if (_Closing) {
+			if (_Closing || HasFileTask) {
 				return;
 			}
 			foreach (var obj in _Navigation.Items) {
@@ -315,6 +346,13 @@ namespace PDFPatcher.Views
 		/// <param name="path">文件路径。</param>
 		void OpenFileInEditor(FilePath path) {
 			if (_Closing) {
+				return;
+			}
+			if (HasFileTask) {
+				// 第二实例已经交出了文件路径，等当前任务完成后再打开。
+				if (!path.IsEmpty) {
+					_PendingOpens.Enqueue(path);
+				}
 				return;
 			}
 			SelectFunction(Function.Editor);
@@ -424,7 +462,7 @@ namespace PDFPatcher.Views
 			switch (e.Kind) {
 				case ShellEventKind.Started:
 					// 两类任务共用 Tracker，执行时避免其他页面启动第二个任务。
-					_EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = false;
+					SetActionsEnabled(false);
 					_Log.Clear();
 					_LogPanel.Height = 160;
 					_LogPanel.Visibility = Visibility.Visible;
@@ -462,7 +500,7 @@ namespace PDFPatcher.Views
 					_Log.Append(e.Category, e.Message);
 					break;
 				case ShellEventKind.Finished:
-					_EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = true;
+					SetActionsEnabled(true);
 					_CancelButton.Visibility = Visibility.Collapsed;
 					_CancelButton.Content = "取消";
 					if (_Progress.Maximum > 0) {

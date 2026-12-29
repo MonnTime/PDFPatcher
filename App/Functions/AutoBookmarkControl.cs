@@ -131,6 +131,9 @@ namespace PDFPatcher.Functions
 		}
 
 		private void _ExportBookmarkButton_Click(object sender, EventArgs e) {
+			if (AppContext.MainForm.IsTaskBusy) {
+				return;
+			}
 			if (!File.Exists(_SourceFileControl.FirstFile)) {
 				FormHelper.ErrorBox(Messages.SourceFileNotFound);
 				return;

@@ -116,7 +116,7 @@ namespace PDFPatcher.Functions
 		}
 
 		void _ExtractButton_Click(object sender, EventArgs e) {
-			if (Runner?.IsBusy == true || AppContext.MainForm.IsWorkerBusy) {
+			if (Runner?.IsBusy == true || AppContext.MainForm.IsTaskBusy) {
 				Dialogs.ShowInfo("已有任务正在运行。");
 				return;
 			}

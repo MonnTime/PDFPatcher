@@ -503,13 +503,6 @@
 			this._OpenPdfBox.Multiselect = true;
 			this._OpenPdfBox.Title = "选择需要处理的 PDF 文件";
 			// 
-			// _AddDocumentWorker
-			// 
-			this._AddDocumentWorker.WorkerReportsProgress = true;
-			this._AddDocumentWorker.DoWork += new System.ComponentModel.DoWorkEventHandler(this._AddDocumentWorker_DoWork);
-			this._AddDocumentWorker.ProgressChanged += new System.ComponentModel.ProgressChangedEventHandler(this._AddDocumentWorker_ProgressChanged);
-			this._AddDocumentWorker.RunWorkerCompleted += new System.ComponentModel.RunWorkerCompletedEventHandler(this._AddDocumentWorker_RunWorkerCompleted);
-			// 
 			// _BookmarkControl
 			// 
 			this._BookmarkControl.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) 

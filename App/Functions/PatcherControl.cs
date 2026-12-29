@@ -90,6 +90,9 @@ namespace PDFPatcher.Functions
 		}
 
 		public override void ExecuteCommand(string commandName, params string[] parameters) {
+			if (FileListHelper.Busy) {
+				return;
+			}
 			if (commandName == Commands.Open) {
 				var b = _OpenPdfBox;
 				if (b.ShowDialog() == DialogResult.OK) {
@@ -123,22 +126,17 @@ namespace PDFPatcher.Functions
 		}
 
 		void AddFiles(string[] files, bool alertInvalidFiles) {
-			if (files == null || files.Length == 0) {
-				return;
-			}
-			if ((ModifierKeys & Keys.Control) != Keys.None || _AutoClearListBox.Checked) {
-				_ItemList.ClearObjects();
-			}
-			if (files.Length > 3) {
-				AppContext.MainForm.Enabled = false;
-			}
-			if (files.Length == 0) {
-				return;
-			}
-			_AddDocumentWorker.RunWorkerAsync(files);
+			FileListHelper.LoadFiles(_AddDocumentWorker, files, () => {
+				if ((ModifierKeys & Keys.Control) != Keys.None || _AutoClearListBox.Checked) {
+					_ItemList.ClearObjects();
+				}
+			}, AddItem, _listHelper.ResizeItemListColumns);
 		}
 
 		void _ImportButton_Click(object sender, EventArgs e) {
+			if (FileListHelper.Busy) {
+				return;
+			}
 			var targetPdfFile = _TargetPdfFile.Text.Trim();
 			if (String.IsNullOrEmpty(targetPdfFile) && String.IsNullOrEmpty(targetPdfFile = _TargetPdfFile.BrowseTargetFile())) {
 				Common.FormHelper.ErrorBox(Messages.TargetFileNotSpecified);
@@ -245,27 +243,13 @@ namespace PDFPatcher.Functions
 		}
 
 		void _MainToolbar_ItemClicked(object sender, ToolStripItemClickedEventArgs e) {
+			if (FileListHelper.Busy) {
+				return;
+			}
 			_listHelper.ProcessCommonMenuCommand(e.ClickedItem.Name);
 		}
 
 		#region AddDocumentWorker
-		void _AddDocumentWorker_DoWork(object sender, DoWorkEventArgs e) {
-			var files = e.Argument as string[];
-			Array.ForEach(files, f => {
-				((BackgroundWorker)sender).ReportProgress(0, f);
-			});
-		}
-
-		void _AddDocumentWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
-			AppContext.MainForm.Enabled = true;
-			_listHelper.ResizeItemListColumns();
-		}
-
-		void _AddDocumentWorker_ProgressChanged(object sender, ProgressChangedEventArgs e) {
-			var item = e.UserState as string;
-			AddItem(SourceItem.Create(item));
-		}
-
 		void AddItem(SourceItem item) {
 			if (item is SourceItem.Pdf) {
 				AddItems(new SourceItem[] { item });

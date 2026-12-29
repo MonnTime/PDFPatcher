@@ -109,6 +109,9 @@ namespace PDFPatcher.Functions
 		}
 
 		void Button_Click(object sender, EventArgs e) {
+			if (AppContext.MainForm.IsTaskBusy) {
+				return;
+			}
 			if (!File.Exists(_SourceFileControl.FirstFile)) {
 				FormHelper.ErrorBox(Messages.SourceFileNotFound);
 				return;

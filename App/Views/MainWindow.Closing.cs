@@ -14,10 +14,15 @@ public partial class MainWindow
 {
 	bool _Closing, _ReadyToExit;
 
-	bool HasWork(IDocumentEditor[] documents) =>
-		_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || documents.Any(d => d.IsBusy)
+	bool HasFileTask => _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null
 		|| _Pages.Values.Any(p => p is LegacyPageHost { Page.IsAddingFiles: true }
 			or Pages.RenamePage { IsAddingFiles: true });
+
+	bool HasWork(IDocumentEditor[] documents) => HasFileTask || documents.Any(d => d.IsBusy);
+
+	bool IShellBridge.IsTaskBusy => HasFileTask
+		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => ((LegacyPageHost)i.Tag).Page is EditorControl { IsBusy: true })
+		|| _Pages.Values.Any(p => p is LegacyPageHost { Page: DocumentInspectorControl { IsBusy: true } });
 
 	async Task WaitForWork(IDocumentEditor[] documents) {
 		// BackgroundWorker 在进入完成回调之前就会清除 IsBusy。等提交、清理和界面通知都已返回。
@@ -38,7 +43,7 @@ public partial class MainWindow
 		if (wait == null) {
 			return false;
 		}
-		if (!wait.Value && (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy)) {
+		if (!wait.Value && (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null)) {
 			CancelButton_Click(this, null);
 		}
 		await WaitForWork(documents);
@@ -117,6 +122,7 @@ public partial class MainWindow
 			if (!_ReadyToExit) {
 				root.IsEnabled = true;
 				_Closing = false;
+				OpenPendingFiles();
 			}
 		}
 	}

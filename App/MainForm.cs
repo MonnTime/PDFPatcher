@@ -81,6 +81,7 @@ public partial class MainForm : Form
 		return _Worker;
 	}
 	internal bool IsWorkerBusy => _Worker?.IsBusy == true;
+	internal bool IsTaskBusy => IsWorkerBusy || ShellBridge?.IsTaskBusy == true;
 
 	void Worker_DoWork(object sender, DoWorkEventArgs e) {
 		_Worker.ReportProgress(0);
