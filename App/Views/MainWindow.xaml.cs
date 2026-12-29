@@ -1,7 +1,14 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Interop;
 using PDFPatcher.Common;
+using PDFPatcher.Functions;
+using PDFPatcher.Services;
+using PDFPatcher.ViewModels;
 
 namespace PDFPatcher.Views
 {
@@ -12,6 +19,8 @@ namespace PDFPatcher.Views
 	{
 		/// <summary>旧 WinForms 主窗体。从不显示，仅作为未迁移页面的服务宿主。</summary>
 		readonly MainForm _LegacyMainForm;
+		readonly Dictionary<Function, object> _Pages = new Dictionary<Function, object>();
+		readonly OperationRunner _Runner = new OperationRunner();
 
 		public MainWindow() {
 			InitializeComponent();
@@ -20,12 +29,100 @@ namespace PDFPatcher.Views
 			AppContext.MainForm = _LegacyMainForm;
 			Title = Constants.AppName + " [" + Version + "]";
 			SourceInitialized += MainWindow_SourceInitialized;
+			Closing += MainWindow_Closing;
+
+			// 后台任务：新页面通过 OperationRunner，旧页面通过旧 MainForm 的 BackgroundWorker
+			_Runner.Reported += (s, e) => HandleShellEvent(e);
+			_LegacyMainForm.WorkerCreated += OnLegacyWorkerCreated;
+			_LegacyMainForm.GetWorker();
+			FunctionControlFactory.DocumentChanged += (s, args) => _StatusText.Text = args.Path ?? String.Empty;
+
+			SetupNavigation();
+			InitializeApplication();
 		}
 
 		/// <summary>获取程序版本号，用于窗口标题。</summary>
 		static string Version => System.Windows.Forms.Application.ProductVersion;
 
-		/// <summary>接收其他实例通过 WM_COPYDATA 发来的文件路径。</summary>
+		void SetupNavigation() {
+			var items = new List<NavigationItem> {
+				new NavigationItem("文档处理", "修改 PDF 文档", Function.Patcher, "\uE8A5"),
+				new NavigationItem("文档处理", "合并文件", Function.Merger, "\uE8B6"),
+				new NavigationItem("文档处理", "识别图片文本", Function.Ocr, "\uE8FE"),
+				new NavigationItem("文档处理", "自动生成书签", Function.BookmarkGenerator, "\uE728"),
+				new NavigationItem("提取与转换", "提取页面", Function.ExtractPages, "\uE8C8"),
+				new NavigationItem("提取与转换", "提取图片", Function.ExtractImages, "\uE8B9"),
+				new NavigationItem("提取与转换", "转换页面为图片", Function.RenderPages, "\uEB9F"),
+				new NavigationItem("提取与转换", "批量重命名", Function.Rename, "\uE8AC"),
+				new NavigationItem("高级工具", "书签编辑器", Function.Editor, "\uE8A4"),
+				new NavigationItem("高级工具", "导出/导入信息文件", Function.InfoExchanger, "\uE8B5"),
+				new NavigationItem("高级工具", "文档结构探查器", Function.Inspector, "\uE721"),
+				new NavigationItem("其他", "关于", Function.About, "\uE946"),
+			};
+			_Navigation.ItemsSource = items;
+			var view = (CollectionView)CollectionViewSource.GetDefaultView(items);
+			view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NavigationItem.Group)));
+		}
+
+		void InitializeApplication() {
+			Processor.PdfHelper.ToggleReaderDebugMode(true);    // 打开容错模式
+			Processor.PdfHelper.ToggleUnethicalMode(true);      // 打开强制读取加密文档模式
+			try {
+				AppContext.Load(null);
+			}
+			catch (Exception) {
+				// 配置文件损坏时使用默认配置
+			}
+			RestoreWindowStatus();
+			// 通知启动画面关闭（与旧 MainForm.OnLoad 一致）
+			using (var closeSplashEvent = new System.Threading.EventWaitHandle(false,
+				System.Threading.EventResetMode.ManualReset, "CloseSplashScreenEvent" + Constants.AppEngName)) {
+				closeSplashEvent.Set();
+			}
+		}
+
+		void RestoreWindowStatus() {
+			var ws = AppContext.WindowStatus;
+			if (ws == null || ws.Width <= 0 || ws.Height <= 0) {
+				return;
+			}
+			var rect = new System.Drawing.Rectangle(ws.Left, ws.Top, ws.Width, ws.Height);
+			if (!System.Windows.Forms.Screen.FromRectangle(rect).WorkingArea.IntersectsWith(rect)) {
+				return;
+			}
+			WindowStartupLocation = WindowStartupLocation.Manual;
+			Left = ws.Left;
+			Top = ws.Top;
+			Width = ws.Width;
+			Height = ws.Height;
+			WindowState = ws.State == System.Windows.Forms.FormWindowState.Maximized
+				? WindowState.Maximized
+				: WindowState.Normal;
+		}
+
+		void MainWindow_Closing(object sender, CancelEventArgs e) {
+			var ws = AppContext.WindowStatus;
+			if (ws != null) {
+				var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+				ws.Left = (int)bounds.Left;
+				ws.Top = (int)bounds.Top;
+				ws.Width = (int)bounds.Width;
+				ws.Height = (int)bounds.Height;
+				ws.State = WindowState == WindowState.Maximized
+					? System.Windows.Forms.FormWindowState.Maximized
+					: System.Windows.Forms.FormWindowState.Normal;
+				// 旧 MainForm 从不显示，AppContext.Save 中的 new WindowStatus(MainForm) 会读取它，因此先同步几何信息
+				_LegacyMainForm.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
+				_LegacyMainForm.WindowState = System.Windows.Forms.FormWindowState.Normal;
+				_LegacyMainForm.Left = ws.Left;
+				_LegacyMainForm.Top = ws.Top;
+				_LegacyMainForm.Width = ws.Width;
+				_LegacyMainForm.Height = ws.Height;
+				_LegacyMainForm.WindowState = ws.State;
+			}
+			AppContext.Save(null, true, true);
+		}
+
 		void MainWindow_SourceInitialized(object sender, EventArgs e) {
 			var source = (HwndSource)PresentationSource.FromVisual(this);
 			source.AddHook(WndProc);
@@ -46,5 +143,141 @@ namespace PDFPatcher.Views
 			}
 			return IntPtr.Zero;
 		}
+
+		void Navigation_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+			if (_Navigation.SelectedItem is not NavigationItem item) {
+				return;
+			}
+			if (!_Pages.TryGetValue(item.Function, out var page)) {
+				var legacy = FunctionControlFactory.Create(item.Function);
+				if (legacy != null) {
+					page = new Views.Controls.LegacyPageHost(legacy);
+				}
+				else {
+					// 尚未迁移的页面：显示占位提示，避免内容区空白
+					page = new TextBlock {
+						Text = item.Title + "：该页面将在后续任务中迁移为 WPF 页面。",
+						HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+						VerticalAlignment = System.Windows.VerticalAlignment.Center,
+						TextWrapping = TextWrapping.Wrap
+					};
+				}
+				_Pages[item.Function] = page;
+			}
+			_ContentHost.Content = page;
+			_HeaderTitle.Text = item.Title;
+			if (page is Views.Controls.LegacyPageHost host) {
+				host.Page.OnSelected();
+			}
+		}
+
+		void OpenFileButton_Click(object sender, RoutedEventArgs e) {
+			if (_ContentHost.Content is Views.Controls.LegacyPageHost host) {
+				host.Page.ExecuteCommand(Commands.Open);
+			}
+		}
+
+		void ResetPageButton_Click(object sender, RoutedEventArgs e) {
+			if (_ContentHost.Content is Views.Controls.LegacyPageHost host && host.Page is IResettableControl r) {
+				if (Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
+					r.Reset();
+				}
+			}
+		}
+
+		void LogToggleButton_Click(object sender, RoutedEventArgs e) {
+			if (_LogPanel.Visibility == Visibility.Visible) {
+				_LogPanel.Height = 0;
+				_LogPanel.Visibility = Visibility.Collapsed;
+			}
+			else {
+				_LogPanel.Height = 160;
+				_LogPanel.Visibility = Visibility.Visible;
+			}
+		}
+
+		void CancelButton_Click(object sender, RoutedEventArgs e) {
+			AppContext.Abort = true;
+			AppContext.MainForm.GetWorker()?.CancelAsync();
+			_Runner.Cancel();
+		}
+
+		#region 后台任务事件
+		void OnLegacyWorkerCreated(object sender, EventArgs<BackgroundWorker> e) {
+			e.Data.ProgressChanged += OnLegacyWorkerProgressChanged;
+			e.Data.RunWorkerCompleted += OnLegacyWorkerCompleted;
+		}
+
+		void OnLegacyWorkerProgressChanged(object sender, ProgressChangedEventArgs e) {
+			var state = e.UserState as string;
+			var value = e.ProgressPercentage;
+			switch (state) {
+				case "INC": HandleShellEvent(new ShellEventArgs(ShellEventKind.ProgressDelta, value, Tracker.Category.Message, null)); return;
+				case "GOAL": HandleShellEvent(new ShellEventArgs(ShellEventKind.ProgressGoal, value, Tracker.Category.Message, null)); return;
+				case "TINC": HandleShellEvent(new ShellEventArgs(ShellEventKind.TotalDelta, value, Tracker.Category.Message, null)); return;
+				case "TGOAL": HandleShellEvent(new ShellEventArgs(ShellEventKind.TotalGoal, value, Tracker.Category.Message, null)); return;
+			}
+			if (value > 0) {
+				HandleShellEvent(new ShellEventArgs(ShellEventKind.Progress, value, Tracker.Category.Message, null));
+			}
+			else if (value == 0 && state == null) {
+				HandleShellEvent(new ShellEventArgs(ShellEventKind.Started, 0, Tracker.Category.Message, null));
+			}
+			else if (value < 0 && state != null) {
+				HandleShellEvent(new ShellEventArgs(ShellEventKind.Message, 0, (Tracker.Category)value, state));
+			}
+		}
+
+		void OnLegacyWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
+			if (e.Error != null) {
+				HandleShellEvent(new ShellEventArgs(ShellEventKind.Message, 0, Tracker.Category.Error, e.Error.Message));
+			}
+			HandleShellEvent(new ShellEventArgs(ShellEventKind.Finished, 0, Tracker.Category.Message, null));
+		}
+
+		void HandleShellEvent(ShellEventArgs e) {
+			switch (e.Kind) {
+				case ShellEventKind.Started:
+					_Log.Clear();
+					_LogPanel.Height = 160;
+					_LogPanel.Visibility = Visibility.Visible;
+					_Progress.Maximum = 100;
+					_Progress.Value = 0;
+					_Progress.Visibility = Visibility.Visible;
+					_CancelButton.IsEnabled = true;
+					_CancelButton.Content = "取消";
+					_CancelButton.Visibility = Visibility.Visible;
+					_StatusText.Text = "正在处理…";
+					break;
+				case ShellEventKind.ProgressGoal:
+					_Progress.Maximum = Math.Max(1, e.Value);
+					_Progress.Value = 0;
+					_Progress.Visibility = Visibility.Visible;
+					break;
+				case ShellEventKind.Progress:
+					_Progress.Value = Math.Min(Math.Max(0, e.Value), _Progress.Maximum);
+					break;
+				case ShellEventKind.ProgressDelta:
+					_Progress.Value = Math.Min(_Progress.Maximum, _Progress.Value + e.Value);
+					break;
+				case ShellEventKind.TotalDelta:
+				case ShellEventKind.TotalGoal:
+					// 新外壳只有一个进度条，忽略总进度事件
+					break;
+				case ShellEventKind.Message:
+					_Log.Append(e.Category, e.Message);
+					break;
+				case ShellEventKind.Finished:
+					_CancelButton.Visibility = Visibility.Collapsed;
+					_CancelButton.Content = "取消";
+					if (_Progress.Maximum > 0) {
+						_Progress.Value = _Progress.Maximum;
+					}
+					_Log.Complete();
+					_StatusText.Text = "就绪";
+					break;
+			}
+		}
+		#endregion
 	}
 }

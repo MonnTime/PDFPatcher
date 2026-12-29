@@ -1,0 +1,7 @@
+﻿<UserControl x:Class="PDFPatcher.Views.Controls.LogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<ListBox x:Name="_List" BorderThickness="0" Background="Transparent"
+	         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+	         VirtualizingPanel.IsVirtualizing="True" />
+</UserControl>

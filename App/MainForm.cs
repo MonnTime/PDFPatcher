@@ -48,6 +48,9 @@ public partial class MainForm : Form
 
 	internal event EventHandler<EventArgs<FunctionControl>> FunctionControlChanged;
 
+	/// <summary>创建新的后台工作器时触发。WPF 外壳订阅此事件以接管进度与日志显示。</summary>
+	internal event EventHandler<EventArgs<BackgroundWorker>> WorkerCreated;
+
 	#region Worker
 	///<summary>获取或指定后台进程。</summary>
 	internal BackgroundWorker GetWorker() {
@@ -57,9 +60,13 @@ public partial class MainForm : Form
 				WorkerSupportsCancellation = true
 			};
 			_Worker.DoWork += Worker_DoWork;
-			_Worker.ProgressChanged += Worker_ProgressChanged;
-			_Worker.RunWorkerCompleted += Worker_RunWorkerCompleted;
+			if (WorkerCreated == null) {
+				// 以旧界面运行时由 MainForm 自己处理进度与完成事件
+				_Worker.ProgressChanged += Worker_ProgressChanged;
+				_Worker.RunWorkerCompleted += Worker_RunWorkerCompleted;
+			}
 			Tracker.SetWorker(_Worker);
+			WorkerCreated?.Invoke(this, new EventArgs<BackgroundWorker>(_Worker));
 		}
 		return _Worker;
 	}

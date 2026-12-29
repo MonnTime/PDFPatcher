@@ -1228,8 +1228,8 @@ App/
 | T0.3 | ☑ | 2026-12-29 | ae26f7d | manifest 与 app.config 已按方案修改，`PDFPatcher.exe.config` 已生成。本环境无法切换显示器缩放做视觉核验；DPI 是否回退：否 |
 | T0.4 | ☑ | 2026-12-29 | d09211f | 新增 `App/Common/Dialogs.cs`，已替换 Worker.cs、PdfHelper.cs（密码框保留）、SourceItemSerializer.cs、SourceItem.cs 中的弹窗调用并删除 Worker.cs 的 WinForms using；Debug/Release 编译通过。Worker.cs 中 4 处 `Application.ProductName/ProductVersion` 均已写全名（文档只提到 613 行一处） |
 | T1.1 | ☑ | 2026-12-29 | 28dbc79 | 已启用 UseWPF 并引入 ModernWpfUI 1.0.0-rc.1，Debug/Release 编译通过，输出含 ModernWpf.dll / ModernWpf.Controls.dll，程序启动正常（外观未变） |
-| T1.2 | ☑ | 2026-12-29 | （待填） | 新建 App.xaml/App.xaml.cs、Views/MainWindow.xaml(.cs)，删除 Program.cs，StartupObject 改为 PDFPatcher.App。文档示例中的 `Prefix` 无此扩展方法，按原 Program.cs 改为 `HasPrefix`。运行：WPF 窗口标题 `PDF 补丁丁 [1.1.0.4657]` 正常显示，S14 单实例通过 |
-| T1.3 | ☐ | | | 更换过的图标： |
+| T1.2 | ☑ | 2026-12-29 | 6800ee1 | 新建 App.xaml/App.xaml.cs、Views/MainWindow.xaml(.cs)，删除 Program.cs，StartupObject 改为 PDFPatcher.App。文档示例中的 `Prefix` 无此扩展方法，按原 Program.cs 改为 `HasPrefix`。运行：WPF 窗口标题 `PDF 补丁丁 [1.1.0.4657]` 正常显示，S14 单实例通过 |
+| T1.3 | ☑ | 2026-12-29 | （待填） | 新建 NavigationItem、ShellServices、FunctionControlFactory、LegacyPageHost、LogView，重写 MainWindow。偏差：①MainForm 新增 `WorkerCreated` 事件（旧页面每次执行前调用 `ResetWorker` 会重建 worker，一次性订阅会失效；且隐藏窗体 `_LogControl` 为 null，任务一报告进度就会空引用），外壳订阅该事件接管进度/日志；②OperationRunner 补发 `Started`（原示例对 ReportProgress(0,null) 不产生任何事件）；③恢复窗口位置时同时恢复 Left/Top 并做屏幕范围判断；关闭时同步隐藏旧窗体的几何信息（`AppContext.Save` 内部用 `new WindowStatus(MainForm)`），否则位置不会保存；④关于页暂无旧页面，显示占位文本避免空白；⑤导航项图标已逐个核对并更换：Patcher=E8A5、Merger=E8B6、Ocr=E8FE、BookmarkGenerator=E728、ExtractPages=E8C8、ExtractImages=E8B9、RenderPages=EB9F、Rename=E8AC、Editor=E8A4、InfoExchanger=E8B5、Inspector=E721、About=E946。验证：Debug/Release 编译通过；导航 12 项逐一切换均正常；S12 窗口位置保存与恢复已用脚本验证；S03～S07/S11 的界面按钮自动化点击在本环境未成功，待补测 |
 | T1.4 | ☐ | | | 阶段 1 冒烟结果： |
 | T2.1 | ☐ | | | |
 | T2.2 ～ T2.10 | ☐ | | | |
