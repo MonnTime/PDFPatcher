@@ -9,6 +9,7 @@
 
     <!-- WinForms 桌面应用：自动引用 System.Windows.Forms / System.Drawing 等框架程序集 -->
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
 		<EmbeddedResourceUseDependentUponConvention>true</EmbeddedResourceUseDependentUponConvention>
 		
 		<LangVersion>latest</LangVersion>
@@ -84,6 +85,7 @@
 
     <!-- 原 packages.config 中的 NuGet 依赖，改为 PackageReference -->
     <PackageReference Include="ObjectListView.Official" Version="2.9.1" />
+    <PackageReference Include="ModernWpfUI" Version="1.0.0-rc.1" />
     <!-- 仅在使用 dotnet SDK（Core 版 MSBuild）构建时需要：在非 VS 环境下编译 resx 中的非字符串资源 -->
     <PackageReference Include="System.Resources.Extensions" Version="8.0.0" Condition="'$(MSBuildRuntimeType)' == 'Core'" />
     <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.34.2" PrivateAssets="all" />
