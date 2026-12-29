@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <RootNamespace>PDFPatcher</RootNamespace>
     <AssemblyName>PDFPatcher</AssemblyName>
-    <StartupObject>PDFPatcher.Program</StartupObject>
+    <StartupObject>PDFPatcher.App</StartupObject>
 
     <!-- WinForms 桌面应用：自动引用 System.Windows.Forms / System.Drawing 等框架程序集 -->
     <UseWindowsForms>true</UseWindowsForms>

@@ -1227,8 +1227,8 @@ App/
 | T0.2 | ☑ | 2026-12-29 | 05a05fa | 已改为 net48，Debug/Release 编译通过，输出包含 MuPDFLib.dll/FreeImage.dll，S01 启动通过。为在无 VS 的 dotnet CLI 下编译，csproj 增加仅在 `MSBuildRuntimeType == Core` 时生效的 `System.Resources.Extensions` 引用与 `GenerateResourceUsePreserializedResources`（VS 构建不受影响） |
 | T0.3 | ☑ | 2026-12-29 | ae26f7d | manifest 与 app.config 已按方案修改，`PDFPatcher.exe.config` 已生成。本环境无法切换显示器缩放做视觉核验；DPI 是否回退：否 |
 | T0.4 | ☑ | 2026-12-29 | d09211f | 新增 `App/Common/Dialogs.cs`，已替换 Worker.cs、PdfHelper.cs（密码框保留）、SourceItemSerializer.cs、SourceItem.cs 中的弹窗调用并删除 Worker.cs 的 WinForms using；Debug/Release 编译通过。Worker.cs 中 4 处 `Application.ProductName/ProductVersion` 均已写全名（文档只提到 613 行一处） |
-| T1.1 | ☑ | 2026-12-29 | （待填） | 已启用 UseWPF 并引入 ModernWpfUI 1.0.0-rc.1，Debug/Release 编译通过，输出含 ModernWpf.dll / ModernWpf.Controls.dll，程序启动正常（外观未变） |
-| T1.2 | ☐ | | | |
+| T1.1 | ☑ | 2026-12-29 | 28dbc79 | 已启用 UseWPF 并引入 ModernWpfUI 1.0.0-rc.1，Debug/Release 编译通过，输出含 ModernWpf.dll / ModernWpf.Controls.dll，程序启动正常（外观未变） |
+| T1.2 | ☑ | 2026-12-29 | （待填） | 新建 App.xaml/App.xaml.cs、Views/MainWindow.xaml(.cs)，删除 Program.cs，StartupObject 改为 PDFPatcher.App。文档示例中的 `Prefix` 无此扩展方法，按原 Program.cs 改为 `HasPrefix`。运行：WPF 窗口标题 `PDF 补丁丁 [1.1.0.4657]` 正常显示，S14 单实例通过 |
 | T1.3 | ☐ | | | 更换过的图标： |
 | T1.4 | ☐ | | | 阶段 1 冒烟结果： |
 | T2.1 | ☐ | | | |
