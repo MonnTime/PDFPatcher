@@ -1232,7 +1232,8 @@ App/
 | T1.3 | ☑ | 2026-12-29 | 0f64bd0 | 新建 NavigationItem、ShellServices、FunctionControlFactory、LegacyPageHost、LogView，重写 MainWindow。偏差：①MainForm 新增 `WorkerCreated` 事件（旧页面每次执行前调用 `ResetWorker` 会重建 worker，一次性订阅会失效；且隐藏窗体 `_LogControl` 为 null，任务一报告进度就会空引用），外壳订阅该事件接管进度/日志；②OperationRunner 补发 `Started`（原示例对 ReportProgress(0,null) 不产生任何事件）；③恢复窗口位置时同时恢复 Left/Top 并做屏幕范围判断；关闭时同步隐藏旧窗体的几何信息（`AppContext.Save` 内部用 `new WindowStatus(MainForm)`），否则位置不会保存；④关于页暂无旧页面，显示占位文本避免空白；⑤导航项图标已逐个核对并更换：Patcher=E8A5、Merger=E8B6、Ocr=E8FE、BookmarkGenerator=E728、ExtractPages=E8C8、ExtractImages=E8B9、RenderPages=EB9F、Rename=E8AC、Editor=E8A4、InfoExchanger=E8B5、Inspector=E721、About=E946。验证：Debug/Release 编译通过；导航 12 项逐一切换均正常；S12 窗口位置保存与恢复已用脚本验证；S03～S07/S11 的界面按钮自动化点击在本环境未成功，待补测 |
 | T1.4 | ☑ | 2026-12-29 | e2ae11f | 新建 Services/ShellBridge.cs；MainForm 增加 ShellBridge 属性及 StatusText setter、OpenFileWithEditor、SelectFunctionList 三处桥接分支；MainWindow 实现 IShellBridge。验证：Debug/Release 编译通过；以第二实例携带 PDF 参数启动，通过 WM_COPYDATA 触发 OpenFileInEditor，界面自动切到书签编辑器且状态栏显示文件路径。S13 的窗口拖放事件按方案在 T5.5 实现；阶段 1 冒烟结果：S01、S02（12 个导航项）、S12、S14 已验证，S03～S11 页面内操作未自动化验证 |
 | T2.1 | ☑ | 2026-12-29 | 21f3acf | 新增 FilePickerBox。沿用核心识别的 `<源文件名>` 等 8 个替代符。Debug/Release x86 编译通过，Release 启动及 12 项导航选择通过。独立 WPF 窗口验证了双向绑定、历史分组与去重（16 项）、选区替换、打开与保存对话框取消、多选和手动改写路径。T2.2、T2.3 接入后仍需在页面复验。当前电脑从 05a05fa 重建 net48 WinForms 对照版本至 baseline/。 |
-| T2.2 ～ T2.10 | ☐ | | | |
+| T2.2 | ☑ | 2026-12-29 | f1ffe4b | 批量重命名及结果预览已接入 WPF，复用 FilePickerBox、Worker 和原有历史记录；默认保留原文件。Debug/Release x86 编译通过，Release 启动及 12 项导航选择通过。使用两个临时 PDF 验证自然排序、行重排逻辑、反选、刷新及编辑作者、预览、复制与移动、历史和移除；输出文件名及哈希与 05a05fa 的 Worker 一致。未实测资源管理器拖放、鼠标拖排行、覆盖提示和取消。 |
+| T2.3 ～ T2.10 | ☐ | | | |
 | T3.1 ～ T3.4 | ☐ | | | |
 | T3.5 | ☐ | | | |
 | T4.1 | ☐ | | | |
