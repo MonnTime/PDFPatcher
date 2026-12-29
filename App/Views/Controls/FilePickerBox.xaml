@@ -1,0 +1,25 @@
+<UserControl x:Class="PDFPatcher.Views.Controls.FilePickerBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Picker">
+	<UserControl.Resources>
+		<BooleanToVisibilityConverter x:Key="BooleanVisibility" />
+	</UserControl.Resources>
+	<Grid>
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="*" />
+			<ColumnDefinition Width="Auto" />
+			<ColumnDefinition Width="Auto" />
+		</Grid.ColumnDefinitions>
+		<ComboBox x:Name="_PathBox" IsEditable="True" IsTextSearchEnabled="False"
+		          Text="{Binding Text, ElementName=Picker, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+		          DropDownOpened="PathBox_DropDownOpened" AutomationProperties.Name="文件路径" />
+		<Button Grid.Column="1" Margin="8,0,0,0" Content="浏览…" Click="Browse_Click" />
+		<Button Grid.Column="2" Margin="8,0,0,0" Content="替代符 ▾" Click="Macro_Click"
+		        Visibility="{Binding IsTarget, ElementName=Picker, Converter={StaticResource BooleanVisibility}}">
+			<Button.ContextMenu>
+				<ContextMenu x:Name="_MacroMenu" Placement="Bottom" />
+			</Button.ContextMenu>
+		</Button>
+	</Grid>
+</UserControl>
