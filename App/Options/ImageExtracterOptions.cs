@@ -67,5 +67,7 @@ namespace PDFPatcher
 			FileMask = "0000";
 			MergeJpgToPng = true;
 		}
+
+		internal ImageExtracterOptions CopyForMerge() => (ImageExtracterOptions)MemberwiseClone();
 	}
 }

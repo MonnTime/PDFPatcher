@@ -168,6 +168,9 @@ namespace PDFPatcher.Views
 				if (legacy is RenderImageControl render) {
 					render.Runner = _Runner;
 				}
+				if (legacy is MergerControl merger) {
+					merger.Runner = _Runner;
+				}
 				if (legacy != null) {
 					page = new Views.Controls.LegacyPageHost(legacy);
 				}

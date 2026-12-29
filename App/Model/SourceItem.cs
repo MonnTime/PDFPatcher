@@ -74,6 +74,20 @@ namespace PDFPatcher.Model
 
 		public abstract SourceItem Clone();
 
+		// 合并快照需要保留图片子节点、书签和每个 PDF 的图片选项。
+		internal SourceItem SnapshotForMerge() {
+			var copy = (SourceItem)MemberwiseClone();
+			copy._Items = _Items?.ConvertAll(item => item.SnapshotForMerge());
+			copy.Bookmark = Bookmark?.Clone();
+			if (copy is Image image) {
+				image.Cropping = image.Cropping.Clone();
+			}
+			if (copy is Pdf pdf && pdf.ImportImagesOnly) {
+				pdf.CopyImageOptions();
+			}
+			return copy;
+		}
+
 		public override string ToString() {
 			return FilePath.ToString();
 		}
@@ -275,6 +289,9 @@ namespace PDFPatcher.Model
 			}
 			public bool ImportImagesOnly { get; set; }
 			public ImageExtracterOptions ExtractImageOptions { get; private set; }
+			internal void CopyImageOptions() {
+				ExtractImageOptions = ExtractImageOptions.CopyForMerge();
+			}
 			public Model.GeneralInfo DocInfo { get; private set; }
 			public override ItemType Type => ItemType.Pdf;
 			public override int PageCount => _MergePageCount;

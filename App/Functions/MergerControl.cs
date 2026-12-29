@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using BrightIdeasSoftware;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
+using PDFPatcher.Services;
 
 namespace PDFPatcher.Functions;
 
@@ -17,6 +18,7 @@ public partial class MergerControl : FunctionControl
 	FileListHelper _listHelper;
 	readonly SourceItem _itemsContainer = new SourceItem.Empty();
 	readonly string[] _bookmarkStyleButtonNames;
+	internal OperationRunner Runner { get; set; }
 
 	public override string FunctionName => "合并文档";
 
@@ -56,7 +58,7 @@ public partial class MergerControl : FunctionControl
 		_BookmarkControl.FileDialog.CheckFileExists = false;
 		_BookmarkControl.BrowseForFile += FileControl_BrowseForFile;
 		_TargetPdfFile.BrowseForFile += FileControl_BrowseForFile;
-		_TargetPdfFile.FileDialog.OverwritePrompt = true;
+		_TargetPdfFile.FileDialog.OverwritePrompt = false;
 		_IndividualMergerModeBox.CheckedChanged += (s, e) => _BookmarkControl.Enabled = !_IndividualMergerModeBox.Checked;
 		_listHelper = new FileListHelper(_ItemList);
 		_ItemList.FixEditControlWidth();
@@ -404,6 +406,10 @@ public partial class MergerControl : FunctionControl
 	}
 
 	void _ImportButton_Click(object sender, EventArgs e) {
+		if (_AddDocumentWorker.IsBusy || Runner?.IsBusy == true || AppContext.MainForm.IsWorkerBusy) {
+			Dialogs.ShowInfo("请等待当前任务完成后再合并。");
+			return;
+		}
 		var infoFile = _BookmarkControl.Text.Trim();
 		var targetPdfFile = _TargetPdfFile.Text.Trim();
 		if (String.IsNullOrEmpty(targetPdfFile) && String.IsNullOrEmpty(targetPdfFile = _TargetPdfFile.BrowseTargetFile())) {
@@ -420,54 +426,23 @@ public partial class MergerControl : FunctionControl
 			FormHelper.InfoBox("请添加用于生成 PDF 文件的图片或 PDF 源文件。");
 			return;
 		}
-		_BookmarkControl.FileList.AddHistoryItem();
-		_TargetPdfFile.FileList.AddHistoryItem();
-		var fm = _IndividualMergerModeBox.Checked;
-		var fl = fm ? new List<SourceItem>(_itemsContainer.Items.Count) : _itemsContainer.Items;
-
-		if (fm) {
-			foreach (var item in _itemsContainer.Items) {
-				if (item.HasContent) {
-					fl.Add(item);
-				}
-			}
-			if (fl.Count == 0) {
-				FormHelper.ErrorBox("合并文件列表没有包含文件的首层项目。");
-				return;
-			}
+		var items = _itemsContainer.Items.ConvertAll(item => item.SnapshotForMerge());
+		var individual = _IndividualMergerModeBox.Checked;
+		var batch = new MergeDocumentBatch();
+		void SaveHistory() {
+			_BookmarkControl.FileList.AddHistoryItem();
+			_TargetPdfFile.FileList.AddHistoryItem();
 		}
-
-		AppContext.MainForm.ResetWorker();
-		var worker = AppContext.MainForm.GetWorker();
-		worker.DoWork += (dummy, arg) => {
-			var args = arg.Argument as object[];
-			var items = args[0] as ICollection<SourceItem>;
-			var target = args[1] as string;
-			if (!(bool)args[3]) {
-				// 合并为单一文件
-				Processor.Worker.MergeDocuments(items, target, args[2] as string);
-				return;
-			}
-			// 顶层项合并为独立文件
-			Tracker.SetTotalProgressGoal(items.Count);
-			foreach (var item in items) {
-				var tn = FileHelper.CombinePath(System.IO.Path.GetDirectoryName(target), item.FileName + Constants.FileExtensions.Pdf);
-				switch (item.Type) {
-					case SourceItem.ItemType.Empty:
-						Tracker.TraceMessage(Tracker.Category.Error, "首层项目不能为空白页。");
-						break;
-					case SourceItem.ItemType.Pdf:
-					case SourceItem.ItemType.Image:
-						Processor.Worker.MergeDocuments([item], tn, null);
-						break;
-					case SourceItem.ItemType.Folder:
-						Processor.Worker.MergeDocuments(item.Items, tn, null);
-						break;
-				}
-				Tracker.IncrementTotalProgress();
-			}
-		};
-		worker.RunWorkerAsync(new object[] { fl, targetPdfFile, infoFile, fm });
+		void Run() => batch.Run(items, targetPdfFile, infoFile, individual, () => Invoke(new Action(SaveHistory)));
+		if (Runner != null) {
+			Runner.Run(Run, batch.ShowMessage);
+		}
+		else {
+			AppContext.MainForm.ResetWorker();
+			var worker = AppContext.MainForm.GetWorker();
+			worker.DoWork += (s, args) => Run();
+			worker.RunWorkerAsync();
+		}
 	}
 
 	void _SortMenu_ItemClicked(object sender, ToolStripItemClickedEventArgs e) {
