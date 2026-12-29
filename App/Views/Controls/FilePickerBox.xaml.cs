@@ -91,6 +91,12 @@ namespace PDFPatcher.Views.Controls
 				return false;
 			}
 			var files = dialog.FileNames;
+			SelectFiles(files);
+			BrowseSelectedFiles?.Invoke(this, EventArgs.Empty);
+			return true;
+		}
+
+		internal void SelectFiles(string[] files) {
 			if (files.Length > 1) {
 				SetCurrentValue(TextProperty, $"<选定了 {files.Length} 个文件>{Path.GetDirectoryName(files[0])}");
 				_SelectedFiles = files;
@@ -98,8 +104,6 @@ namespace PDFPatcher.Views.Controls
 			else {
 				SetCurrentValue(TextProperty, files[0]);
 			}
-			BrowseSelectedFiles?.Invoke(this, EventArgs.Empty);
-			return true;
 		}
 
 		void Macro_Click(object sender, RoutedEventArgs e) {

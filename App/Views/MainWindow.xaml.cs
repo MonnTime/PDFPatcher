@@ -154,8 +154,14 @@ namespace PDFPatcher.Views
 			if (_Navigation.SelectedItem is not NavigationItem item) {
 				return;
 			}
-			if (!_Pages.TryGetValue(item.Function, out var page) && item.Function == Function.Rename) {
-				_Pages[item.Function] = page = new Pages.RenamePage(_Runner);
+			if (!_Pages.TryGetValue(item.Function, out var page)) {
+				switch (item.Function) {
+					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
+					case Function.ExtractPages: page = new Pages.ExtractPagesPage(_Runner); break;
+				}
+				if (page != null) {
+					_Pages[item.Function] = page;
+				}
 			}
 			if (page == null) {
 				var legacy = FunctionControlFactory.Create(item.Function);
@@ -184,6 +190,10 @@ namespace PDFPatcher.Views
 			if (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
 				return;
 			}
+			if (_ContentHost.Content is Pages.ExtractPagesPage extract) {
+				extract.OpenFiles();
+				return;
+			}
 			if (_ContentHost.Content is Pages.RenamePage rename) {
 				rename.OpenFiles();
 				return;
@@ -194,10 +204,12 @@ namespace PDFPatcher.Views
 		}
 
 		void ResetPageButton_Click(object sender, RoutedEventArgs e) {
-			if (_ContentHost.Content is Views.Controls.LegacyPageHost host && host.Page is IResettableControl r) {
-				if (Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
-					r.Reset();
-				}
+			if (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
+				return;
+			}
+			var page = _ContentHost.Content is Controls.LegacyPageHost host ? host.Page : _ContentHost.Content;
+			if (page is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
+				r.Reset();
 			}
 		}
 

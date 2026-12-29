@@ -1,0 +1,112 @@
+<UserControl x:Class="PDFPatcher.Views.Pages.ExtractPagesPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019"
+	xmlns:controls="clr-namespace:PDFPatcher.Views.Controls"
+	FontSize="14">
+	<DockPanel Margin="0,4,0,12">
+		<Button DockPanel.Dock="Bottom" x:Name="_Extract" HorizontalAlignment="Right" Margin="0,12,0,0"
+			Content="提取页面(_T)" Style="{StaticResource AccentButtonStyle}" Click="Extract_Click"
+			IsDefault="True" ToolTip="点击此按钮，提取源 PDF 文件指定范围的页面，生成新的文件" />
+		<ScrollViewer VerticalScrollBarVisibility="Auto">
+			<StackPanel Margin="0,0,12,0">
+				<Grid>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="*" />
+					</Grid.ColumnDefinitions>
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+						<RowDefinition Height="Auto" />
+					</Grid.RowDefinitions>
+					<Grid.Resources>
+						<Style TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+							<Setter Property="VerticalAlignment" Value="Center" />
+							<Setter Property="Margin" Value="0,0,8,8" />
+						</Style>
+					</Grid.Resources>
+					<Label Content="源 _PDF 文件：" Target="{Binding ElementName=_Source}" />
+					<controls:FilePickerBox x:Name="_Source" Grid.Column="1" Multiselect="True" Margin="0,0,0,8"
+						AllowDrop="True" PreviewDrop="File_Drop" PreviewDragOver="File_DragOver"
+						ToolTip="需要提取页面的 PDF 文件路径，可选择多个文件" />
+					<Label Grid.Row="1" Content="输出 PD_F 文件：" Target="{Binding ElementName=_Target}" />
+					<controls:FilePickerBox x:Name="_Target" Grid.Row="1" Grid.Column="1" IsTarget="True" Margin="0,0,0,8"
+						AllowDrop="True" PreviewDrop="File_Drop" PreviewDragOver="File_DragOver" />
+					<Label Grid.Row="2" Content="页码范围：" Target="{Binding ElementName=_Range}" />
+					<TextBox x:Name="_Range" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" TextChanged="Range_Changed"
+						ToolTip="提取页面的页码范围，不指定页码范围时提取源文件的所有页" />
+					<Label Grid.Row="3" Content="排除页码范围：" Target="{Binding ElementName=_Exclude}" />
+					<TextBox x:Name="_Exclude" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" ToolTip="不提取此范围内的页面" />
+				</Grid>
+				<TabControl Margin="0,8,0,0">
+					<TabItem Header="选项">
+						<StackPanel Margin="8,12" DataContext="{Binding Options}">
+							<TextBlock Text="拆分文档" FontWeight="SemiBold" Margin="0,0,0,8" />
+							<WrapPanel>
+								<TextBlock Text="拆分方式：" VerticalAlignment="Center" />
+								<ComboBox x:Name="_Mode" SelectedIndex="{Binding SeparatingMode, Mode=TwoWay}"
+									ToolTip="选择拆分源 PDF 文档的方式" Margin="0,0,16,0">
+									<ComboBoxItem Content="按页码范围的分号标记拆分" />
+									<ComboBoxItem Content="按顶层书签拆分" />
+									<ComboBoxItem Content="按页数拆分" />
+								</ComboBox>
+								<StackPanel Orientation="Horizontal">
+									<StackPanel.Style>
+										<Style TargetType="StackPanel">
+											<Setter Property="IsEnabled" Value="False" />
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding ElementName=_Mode, Path=SelectedIndex}" Value="2">
+													<Setter Property="IsEnabled" Value="True" />
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</StackPanel.Style>
+									<TextBlock Text="按页数拆分：每个文档" VerticalAlignment="Center" />
+									<ui:NumberBox x:Name="_Pages" Minimum="1" Maximum="10000" SmallChange="1"
+										SpinButtonPlacementMode="Inline" Width="144" Margin="8,0" />
+									<TextBlock Text="页" VerticalAlignment="Center" />
+								</StackPanel>
+							</WrapPanel>
+							<CheckBox x:Name="_Number" IsChecked="{Binding NumberFileNames}" Margin="0,8,0,0">
+								<CheckBox.Style>
+									<Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+										<Setter Property="Content" Value="第一个文件名也添加编号" />
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding ElementName=_Mode, Path=SelectedIndex}" Value="1">
+												<Setter Property="Content" Value="在文件名前面添加编号" />
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</CheckBox.Style>
+							</CheckBox>
+							<TextBlock Text="文档" FontWeight="SemiBold" Margin="0,16,0,8" />
+							<WrapPanel>
+								<CheckBox Width="208" Content="保留原文档的书签" IsChecked="{Binding KeepBookmarks}" />
+								<CheckBox Content="删除连接到无效页面的书签" IsChecked="{Binding RemoveOrphanBookmarks}" />
+							</WrapPanel>
+							<WrapPanel>
+								<CheckBox Width="208" Content="保留原文档的属性" IsChecked="{Binding KeepDocumentProperties}" />
+								<CheckBox Content="解除原文档的限制" IsChecked="{Binding RemoveDocumentRestrictions}" />
+							</WrapPanel>
+							<CheckBox Content="清理并压缩输出文档" IsChecked="{Binding EnableFullCompression}"
+								ToolTip="去除文档中未被使用的对象，并尽量压缩输出文档" />
+						</StackPanel>
+					</TabItem>
+					<TabItem Header="关于页码范围的说明">
+						<TextBlock Margin="8,12" TextWrapping="Wrap" LineHeight="26">
+							页码范围表示需处理的原始 PDF 文档页面。<LineBreak />
+							不指定页码范围时，提取源文件所有页面的内容。<LineBreak />
+							如有多个页码，可用“,”或“ ”（空格）隔开。<LineBreak />
+							用“-”表示起止页码。例如：“1;4-15;2 56”，表示依次提取第1页、第4至15页、第2页和第56页的内容。<LineBreak />
+							如“-”之前的数字大于“-”之后的数字，表示逆序处理。例如：“300-1”表示提取第300、299、298……3、2、1页的内容。<LineBreak />
+							负数表示文档倒数页数，例如“-1”表示倒数第1页，“1--2”表示从第1页到倒数第2页。<LineBreak />
+							分号“;”表示拆分成多个文件，例如“1-5;1,6-10”表示拆分成两个文件，其中第1至5页为一个文件，第1页和6到10页为第二个文件。
+						</TextBlock>
+					</TabItem>
+				</TabControl>
+			</StackPanel>
+		</ScrollViewer>
+	</DockPanel>
+</UserControl>
