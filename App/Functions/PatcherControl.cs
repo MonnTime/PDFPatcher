@@ -49,7 +49,6 @@ namespace PDFPatcher.Functions
 			_AddFilesButton.ButtonClick += (s, args) => { ExecuteCommand(Commands.Open); };
 			_AddFilesButton.DropDownOpening += FileListHelper.OpenPdfButtonDropDownOpeningHandler;
 			_AddFilesButton.DropDownItemClicked += (s, args) => {
-				_RecentFileMenu.Hide();
 				ExecuteCommand(Commands.OpenFile, args.ClickedItem.ToolTipText);
 			};
 
@@ -86,7 +85,6 @@ namespace PDFPatcher.Functions
 			};
 
 			RecentFileItemClicked = (s, args) => {
-				args.ClickedItem.Owner.Hide();
 				AddFiles([args.ClickedItem.ToolTipText], true);
 			};
 		}

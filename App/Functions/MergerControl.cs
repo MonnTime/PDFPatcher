@@ -144,7 +144,6 @@ public partial class MergerControl : FunctionControl
 		FileListHelper.SetupCommonPdfColumns(_FileTimeColumn);
 		_AddFilesButton.DropDownOpening += FileListHelper.OpenPdfButtonDropDownOpeningHandler;
 		_AddFilesButton.DropDownItemClicked += (s, e) => {
-			_RecentFileMenu.Hide();
 			FilePath file = e.ClickedItem.ToolTipText;
 			if (file.ExistsFile) {
 				ExecuteCommand(Commands.OpenFile, file);

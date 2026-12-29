@@ -74,7 +74,6 @@ namespace PDFPatcher.Functions
 			_RefreshInfoMenu.ItemClicked += (s, args) => _listHelper.RefreshInfo(ValueHelper.MapValue(args.ClickedItem.Text, Constants.Encoding.EncodingNames, Constants.Encoding.Encodings));
 			_AddFilesButton.DropDownOpening += FileListHelper.OpenPdfButtonDropDownOpeningHandler;
 			_AddFilesButton.DropDownItemClicked += (s, args) => {
-				args.ClickedItem.Owner.Hide();
 				AddFiles([args.ClickedItem.ToolTipText], true);
 			};
 		}

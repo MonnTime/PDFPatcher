@@ -260,7 +260,6 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 
 		_OpenButton.DropDownOpening += FileListHelper.OpenPdfButtonDropDownOpeningHandler;
 		_OpenButton.DropDownItemClicked += (s, args) => {
-			args.ClickedItem.Owner.Hide();
 			LoadDocument(args.ClickedItem.ToolTipText);
 		};
 		Disposed += (s, args) => ReleaseDocument();

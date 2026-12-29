@@ -49,6 +49,8 @@ namespace PDFPatcher.Common
 		/// <param name="sender"></param>
 		/// <param name="e"></param>
 		public static void OpenPdfButtonDropDownOpeningHandler(object sender, EventArgs e) {
+			// 选择后由 ToolStrip 按 ItemClicked 关闭菜单并解除消息钩子。
+			// WPF 托管时在 DropDownItemClicked 中提前 Hide 会使钩子残留到 CLR 退出。
 			var b = sender as ToolStripSplitButton;
 			var l = b.DropDown.Items;
 			l.ClearDropDownItems();
