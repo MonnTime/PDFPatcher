@@ -587,7 +587,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	protected override void OnVirtualDraw(PaintEventArgs e) {
 		base.OnVirtualDraw(e);
 
-		if (VirtualSize.IsEmpty || !Enabled) {
+		if (_disposed || VirtualSize.IsEmpty || !Enabled) {
 			return;
 		}
 

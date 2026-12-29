@@ -153,10 +153,13 @@ namespace PDFPatcher.Views.Pages
 			}
 		}
 
+		internal bool IsAddingFiles { get; private set; }
+
 		async void AddFiles(string[] paths, int? position = null) {
 			if (!IsEnabled || paths.Length == 0 || !CommitEdits()) {
 				return;
 			}
+			IsAddingFiles = true;
 			IsEnabled = false;
 			try {
 				var files = _Model.Files;
@@ -178,6 +181,7 @@ namespace PDFPatcher.Views.Pages
 				}
 			}
 			finally {
+				IsAddingFiles = false;
 				IsEnabled = true;
 			}
 		}

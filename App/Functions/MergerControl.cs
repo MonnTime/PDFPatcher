@@ -21,6 +21,7 @@ public partial class MergerControl : FunctionControl
 	internal OperationRunner Runner { get; set; }
 
 	public override string FunctionName => "合并文档";
+	internal override bool IsAddingFiles => _AddDocumentWorker.IsBusy;
 
 	public override Bitmap IconImage => Properties.Resources.Merger;
 

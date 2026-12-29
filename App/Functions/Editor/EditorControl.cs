@@ -139,6 +139,15 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 
 	internal void OpenDocument(string path) => _controller.LoadDocument(path, false);
 
+	internal bool IsSaving => _controller.IsSaving;
+
+	bool IDocumentEditor.FinishEditing() => _BookmarkBox.PossibleFinishCellEditing();
+
+	void IDocumentEditor.SaveForClose() {
+		ExecuteCommand(new FilePath(DocumentPath).HasExtension(Constants.FileExtensions.Pdf)
+			? Commands.EditorSavePdf : Commands.SaveAsInfoFile);
+	}
+
 	internal void CloseWhenIdle(Action dispose) {
 		_controller.DetachLoader();
 		_ViewerBox.StopRendering(dispose);

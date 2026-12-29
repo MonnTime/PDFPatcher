@@ -1,0 +1,255 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PDFPatcher.Common;
+using PDFPatcher.Functions;
+using WF = System.Windows.Forms;
+using iTextSharp.text.pdf;
+
+class CloseTests : SaveDocumentTests {
+	[STAThread]
+	static int Main() {
+		try {
+			ReleaseClose();
+			return RunCloseTests();
+		}
+		catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
+	}
+}
+
+partial class SaveDocumentTests {
+	static Queue<bool?> Answers=new Queue<bool?>();
+	static List<string> Questions=new List<string>();
+	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		Questions.Add(message);
+		if(Answers.Count==0) throw new Exception("Unexpected: "+message);
+		return Answers.Dequeue();
+	}
+	static void Plan(params bool?[] replies) {
+		Require(Answers.Count==0,"Unused answer");
+		Questions.Clear();
+		_Error=Prompt=null;
+		Answers=new Queue<bool?>(replies);
+	}
+	static void Stay(bool single=false) {
+		if(single) ((Button)Window.FindName("_CloseDocument")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		else {
+			Window.Close();
+			Window.Close();
+		}
+		Until(()=>!(bool)Field(Window,"_Closing"));
+		Require(Window.IsVisible && ((UIElement)Window.Content).IsEnabled && Answers.Count==0,"Stay");
+	}
+	static void FormInput(string type,Action<WF.Form> fill,Action show) {
+		bool hit=false;
+		using(var t=new WF.Timer {Interval=80}) {
+			t.Tick+=delegate {
+				foreach(WF.Form f in WF.Application.OpenForms) {
+					if(f.GetType().Name!=type) continue;
+					t.Stop();
+					hit=true;
+					fill(f);
+					if(f.Visible) f.Close();
+					return;
+				}
+			};
+			t.Start();
+			show();
+		}
+		Require(hit,type);
+	}
+	static void Add(DocumentInspectorControl page,object info) {
+		var method=page.GetType().GetMethod("AddChildNode",Instance);
+		var kind=Enum.Parse(method.GetParameters()[1].ParameterType,"String");
+		FormInput("AddPdfObjectForm",delegate(WF.Form f) {
+			((WF.Control)Field(f,"_ObjectNameBox")).Text="Subject";
+			((WF.Control)Field(f,"_TextValueBox")).Text="Added";
+			((WF.Button)Field(f,"_OkButton")).PerformClick();
+		},()=>method.Invoke(page,new object[]{info,kind}));
+	}
+	static ListBox Navigation { get { return (ListBox)Window.FindName("_Navigation"); } }
+	static void OpenInspector(DocumentInspectorControl p,string path) {
+		p.ExecuteCommand("OpenFile",path);
+		Until(()=>!p.IsBusy);
+	}
+	static void InspectChanges() {
+		var a=Sample("A.pdf","A",12);
+		var b=Sample("B.pdf","B",2);
+		Navigation.SelectedIndex=10;
+		Until(()=>true);
+		var p=(DocumentInspectorControl)Page();
+		OpenInspector(p,a);
+		var hash=Hash(a);
+		var info=Child(Prop(Field(p,"_pdf"),"Trailer"),"Info");
+		var col=Field(p,"_ValueColumn");
+		col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{Child(info,"Author"),"A"});
+		Require(!p.IsDirty,"Unchanged");
+		EditInspector(p);
+		Require(p.IsDirty,"Edit");
+		Plan((bool?)null);
+		OpenInspector(p,b);
+		Require(p.IsDirty && p.DocumentPath==a,"Cancel switch");
+		Plan(true);
+		Reply=true;
+		using(File.Open(a,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) {
+			Choose(a,()=>OpenInspector(p,b));
+		}
+		Require(p.IsDirty && p.DocumentPath==a && Hash(a)==hash && _Error!=null,"Failed save");
+		Plan(true);
+		Choose(Path.GetFullPath("edited.pdf"),()=>OpenInspector(p,b));
+		Verify("edited.pdf",12,"Edited");
+		Require(!p.IsDirty && p.DocumentPath==b,"Saved switch");
+		OpenInspector(p,a);
+		info=Child(Prop(Field(p,"_pdf"),"Trailer"),"Info");
+		Add(p,info);
+		Require(p.IsDirty && Child(info,"Subject")!=null,"Add");
+		Navigation.SelectedIndex=4;
+		Plan((bool?)null);
+		Stay();
+		Require(Questions.Single().Contains(a) && p.IsDirty,"Hidden inspector");
+		Navigation.SelectedIndex=10;
+		Plan(false);
+		OpenInspector(p,b);
+		Require(!p.IsDirty && Hash(a)==hash,"Discard");
+		OpenInspector(p,a);
+		info=Child(Prop(Field(p,"_pdf"),"Trailer"),"Info");
+		p.GetType().GetMethod("DeleteNode",Instance).Invoke(p,new[]{Child(info,"Author")});
+		Require(p.IsDirty,"Delete");
+		Plan((bool?)null);
+		OpenInspector(p,b);
+		Require(p.IsDirty && p.DocumentPath==a,"Delete cancel");
+		Console.WriteLine("PASS inspector edit/add/delete");
+	}
+	static EditorControl Book(string file) {
+		Navigation.SelectedIndex=8;
+		((EditorControl)Page()).ExecuteCommand("OpenFile",Sample(file,file,12));
+		var e=(EditorControl)Page();
+		Until(()=>!e.IsBusy);
+		Edit(e,"Modified");
+		return e;
+	}
+	static void SaveOnClose(string target, bool single) {
+		Plan(true);
+		Reply=true;
+		FormInput("SavePdfForm",delegate(WF.Form f) {
+			if(target==null) return;
+			((WF.CheckBox)Field(f,"_OverwriteBox")).Checked=false;
+			((WF.Control)Field(f,"_TargetFileBox")).Text=target;
+			((WF.Button)Field(f,"_OkButton")).PerformClick();
+		},()=>Stay(single));
+	}
+	static void CloseWhileSaving(EditorControl e) {
+		Plan(false);
+		var target=Path.GetFullPath("cancel-save.pdf");
+		FormInput("SavePdfForm",delegate(WF.Form f) {
+			((WF.CheckBox)Field(f,"_OverwriteBox")).Checked=false;
+			((WF.Control)Field(f,"_TargetFileBox")).Text=target;
+			((WF.Button)Field(f,"_OkButton")).PerformClick();
+		},()=>e.ExecuteCommand("_SavePDF"));
+		Require(e.IsBusy,"Save not running");
+		Stay();
+		Require(Questions.Single().Contains("任务") && e.IsDirty && !e.IsBusy && !File.Exists(target)
+			&& !Directory.GetFiles(".",".pdfpatcher-*").Any(),"Cancel active save");
+		Console.WriteLine("PASS close during editor save");
+	}
+	static void Split(string directory,bool cancel) {
+		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		var picker=page.FindName("_Source");
+		var input=Path.GetFullPath("one.pdf");
+		picker.GetType().GetMethod("SelectFiles",Instance).Invoke(picker,new object[]{new[]{input}});
+		Directory.CreateDirectory(directory);
+		((PDFPatcher.Views.Controls.FilePickerBox)page.FindName("_Target")).Text=Path.GetFullPath(directory+"/out.pdf");
+		((TextBox)page.FindName("_Range")).Text=string.Join(";",Enumerable.Repeat("1-12",180));
+		((ComboBox)page.FindName("_Mode")).SetCurrentValue(ComboBox.SelectedIndexProperty,0);
+		((Button)page.FindName("_Extract")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		var runner=Field(Window,"_Runner");
+		if(!cancel) {
+			Plan((bool?)null);
+			Window.Close();
+			Window.Dispatcher.Invoke(DispatcherPriority.Normal,new Action(delegate {}));
+			Require(Questions.Single().Contains("任务"),"Abandon exit");
+		}
+		Plan(!cancel,null);
+		var timer=new DispatcherTimer(DispatcherPriority.Send) {Interval=TimeSpan.FromMilliseconds(5)};
+		bool closed=false;
+		timer.Tick+=delegate {
+			if(!Directory.EnumerateFiles(directory,"out*.pdf").Any()) return;
+			timer.Stop();
+			closed=(bool)Prop(runner,"IsBusy");
+			Window.Close();
+			Window.Close();
+		};
+		timer.Start();
+		var until=DateTime.UtcNow.AddSeconds(90);
+		do {
+			Window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate {}));
+			Require(DateTime.UtcNow<until,"Timeout during split");
+		} while((bool)Prop(runner,"IsBusy") || (bool)Field(Window,"_Closing"));
+		Require(closed && Answers.Count==0 && Window.IsVisible,"Close during split");
+		Require(!(bool)Prop(runner,"IsBusy") && Questions[0].Contains("任务") && Questions[1].Contains(input),"Order");
+		var files=Directory.GetFiles(directory);
+		Require(files.Length>0 && (cancel ? files.Length<180 : files.Length==180),"Count "+files.Length);
+		foreach(var file in files) {
+			using(var pdf=new PdfReader(file)) {
+				Require(!pdf.IsRebuilt() && pdf.NumberOfPages==12,"Incomplete "+file);
+				for(int i=1;i<=12;i++) Require(pdf.GetPageContent(i).Length>0,"Content");
+			}
+		}
+		Console.WriteLine("PASS "+directory+": "+files.Length+" readable files");
+	}
+	static void CloseScenarios() {
+		var first=Book("one.pdf");
+		var second=Book("two.pdf");
+		Plan((bool?)null);
+		Stay(true);
+		Require(Questions.Single().Contains("two.pdf") && second.IsDirty,"Single cancel");
+		SaveOnClose(null,true);
+		Require(second.IsDirty && !second.IsDisposed,"Save cancel");
+		CloseWhileSaving(second);
+		string target=Path.GetFullPath("saved.pdf");
+		File.Copy("B.pdf",target);
+		string hash=Hash(target);
+		using(File.Open(target,FileMode.Open,FileAccess.Read,FileShare.None)) SaveOnClose(target,false);
+		Require(first.IsDirty && second.IsDirty && Hash(target)==hash && _Error!=null,"Failed save");
+		SaveOnClose(target,true);
+		Require(second.IsDisposed && first.IsDirty,"Single save");
+		Verify(target,12,"two.pdf");
+		Navigation.SelectedIndex=4;
+		Plan(false,null);
+		Stay();
+		Require(first.IsDirty && Questions[0].Contains("one.pdf") && Questions[1].Contains("A.pdf"),"Hidden edits");
+		Console.WriteLine("PASS single and hidden documents");
+		Split("wait",false);
+		Split("cancel",true);
+		Plan(false,true);
+		Reply=true;
+		Choose(Path.GetFullPath("deleted.pdf"),delegate {
+			Window.Close();
+			Until(()=>File.Exists("deleted.pdf") || !(bool)Field(Window,"_Closing"));
+		});
+	}
+	protected static int RunCloseTests() {
+		var app=new PDFPatcher.App();
+		app.InitializeComponent();
+		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
+			try {
+				Dialogs.Current=new SaveDocumentTests();
+				Window=app.MainWindow;
+				InspectChanges();
+				CloseScenarios();
+			}
+			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
+		}));
+		var code=app.Run();
+		if(code==0) {
+			Require(Answers.Count==0 && _Error==null && !Directory.GetFiles(".",".pdfpatcher-*").Any(),"Final exit");
+			using(var pdf=new PdfReader("deleted.pdf")) Require(pdf.NumberOfPages==12 && !pdf.Info.ContainsKey("Author"),"Final save");
+			Console.WriteLine("PASS exit after inspector save");
+		}
+		return code;
+	}
+}

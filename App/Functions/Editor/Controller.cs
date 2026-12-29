@@ -29,7 +29,8 @@ sealed class Controller
 		Model.Undo.OnAddUndo += (UndoManager u, IUndoAction a) => View.UndoButton.Enabled = true;
 		View.Bookmark.Undo = Model.Undo;
 	}
-	public bool IsBusy => _loader?.IsBusy == true;
+	internal bool IsSaving { get; set; }
+	public bool IsBusy => _loader?.IsBusy == true || IsSaving;
 
 	public void ExecuteCommand(string command, params string[] parameters) {
 		EditorCommands.Execute(command, this, parameters);

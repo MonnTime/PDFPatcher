@@ -17,6 +17,7 @@ namespace PDFPatcher.Functions
 		FileListHelper _listHelper;
 
 		public override string FunctionName => "批量修改文档";
+		internal override bool IsAddingFiles => _AddDocumentWorker.IsBusy;
 
 		public override System.Drawing.Bitmap IconImage => Properties.Resources.DocumentProcessor;
 

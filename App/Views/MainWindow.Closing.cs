@@ -1,0 +1,123 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PDFPatcher.Functions;
+using PDFPatcher.Services;
+using PDFPatcher.Views.Controls;
+
+namespace PDFPatcher.Views;
+
+public partial class MainWindow
+{
+	bool _Closing, _ReadyToExit;
+
+	bool HasWork(IDocumentEditor[] documents) =>
+		_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || documents.Any(d => d.IsBusy)
+		|| _Pages.Values.Any(p => p is LegacyPageHost { Page.IsAddingFiles: true }
+			or Pages.RenamePage { IsAddingFiles: true });
+
+	async Task WaitForWork(IDocumentEditor[] documents) {
+		// BackgroundWorker 在进入完成回调之前就会清除 IsBusy。等提交、清理和界面通知都已返回。
+		do {
+			while (HasWork(documents)) {
+				await Task.Delay(30);
+			}
+			await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+		} while (HasWork(documents));
+	}
+
+	async Task<bool> FinishWork(IDocumentEditor[] documents) {
+		if (!HasWork(documents)) {
+			return true;
+		}
+		var saving = documents.OfType<EditorControl>().FirstOrDefault(e => e.IsSaving);
+		var wait = Common.Dialogs.ConfirmYesNoCancel("任务尚未结束，是否等待完成后关闭？\n是：等待完成；否：请求取消任务并等待清理；取消：返回窗口。\n不支持取消的加载操作将等待完成。");
+		if (wait == null) {
+			return false;
+		}
+		if (!wait.Value && (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy)) {
+			CancelButton_Click(this, null);
+		}
+		await WaitForWork(documents);
+		return saving == null || !saving.IsDirty;
+	}
+
+	async Task<bool> ResolveChanges(IDocumentEditor document, IDocumentEditor[] documents) {
+		if (!document.FinishEditing()) {
+			return false;
+		}
+		if (!document.IsDirty) {
+			return true;
+		}
+		var save = DocumentChanges.Ask(document);
+		if (save != true) {
+			// 放弃只对本次关闭有效。后续文档取消时，之前的修改仍须保留。
+			return save == false;
+		}
+		document.SaveForClose();
+		await WaitForWork(documents);
+		return !document.IsDirty;
+	}
+
+	static Task StopRendering(EditorControl editor) {
+		var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		editor.CloseWhenIdle(() => stopped.SetResult(true));
+		return stopped.Task;
+	}
+
+	// single 为 null 时退出整个程序；单文档关闭也须等待正在使用它的后台任务。
+	async void RequestClose(EditorControl single) {
+		if (_Closing) {
+			return;
+		}
+		_Closing = true;
+		var root = (UIElement)Content;
+		try {
+			root.IsEnabled = false;
+			// 先让原来的 Closing 事件返回，避免在关闭事件内再次调用 Close。
+			await Dispatcher.Yield(DispatcherPriority.Normal);
+			var editors = _Documents.Items.Cast<ComboBoxItem>().Select(i => (LegacyPageHost)i.Tag).ToArray();
+			var hosts = editors.Concat(_Pages.Values.OfType<LegacyPageHost>()).ToArray();
+			var documents = hosts.Select(h => h.Page).OfType<IDocumentEditor>().ToArray();
+			if (!await FinishWork(documents)) {
+				return;
+			}
+			foreach (var document in documents) {
+				if ((single == null || single == document) && !await ResolveChanges(document, documents)) {
+					return;
+				}
+			}
+			if (single != null) {
+				if (CurrentEditor != single) {
+					return;
+				}
+				var host = CurrentHost;
+				await StopRendering(single);
+				RemoveCurrentEditor();
+				host.Dispose();
+				return;
+			}
+			await Task.WhenAll(editors.Select(h => StopRendering((EditorControl)h.Page)));
+			_ReadyToExit = true;
+			Closed += (_, _) => {
+				foreach (var host in hosts) {
+					host.Dispose();
+				}
+			};
+			Close();
+		}
+		catch (Exception ex) {
+			_ReadyToExit = false;
+			Common.Dialogs.ShowError("关闭失败，请检查未保存的文档。", ex);
+		}
+		finally {
+			if (!_ReadyToExit) {
+				root.IsEnabled = true;
+				_Closing = false;
+			}
+		}
+	}
+}

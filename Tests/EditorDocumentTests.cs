@@ -14,9 +14,10 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 	static Window Window;
 	static ComboBox Documents;
 	static bool Discard;
-	bool IDialogService.ConfirmYesNo(string message) {
+	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		if(message.Contains("任务尚未结束")) return true;
 		Require(message.Contains("放弃"), message);
-		return Discard;
+		return Discard ? (bool?)false : null;
 	}
 	static object Field(object o, string name) { return o.GetType().GetField(name, Instance).GetValue(o); }
 	static object Prop(object o, string name) { return o.GetType().GetProperty(name, Instance).GetValue(o, null); }
@@ -40,6 +41,7 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 	}
 	static void CloseOne() {
 		((Button)Window.FindName("_CloseDocument")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Until(()=>!(bool)Field(Window,"_Closing"));
 	}
 	static EditorControl Check(int index, string file, int pages, int count) {
 		Documents.SelectedIndex = index;

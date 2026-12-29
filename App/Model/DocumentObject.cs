@@ -180,6 +180,9 @@ public sealed class DocumentObject : IHierarchicalObject<DocumentObject>
 			case Kind.Integer:
 			case Kind.Float:
 				if (((string)value).TryParse(out float v)) {
+					if (po is PdfInteger integer && integer.Value == v || po is PdfFloat real && real.Value == v) {
+						return false;
+					}
 					Value = new PdfFloat(v);
 					break;
 				}
@@ -191,8 +194,13 @@ public sealed class DocumentObject : IHierarchicalObject<DocumentObject>
 				}
 				return false;
 			case Kind.Boolean:
+				if (((PdfBoolean)po).Value == (bool)value) {
+					return false;
+				}
 				Value = ((bool)value) ? PdfBoolean.True : PdfBoolean.False;
 				break;
+			default:
+				return false;
 		}
 		if (Parent != null) {
 			if ((Parent.ExtensiveObject ?? Parent.Value) is PdfDictionary pd) {

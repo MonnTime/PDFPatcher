@@ -111,6 +111,11 @@ namespace PDFPatcher.Views
 		}
 
 		void MainWindow_Closing(object sender, CancelEventArgs e) {
+			if (!_ReadyToExit) {
+				e.Cancel = true;
+				RequestClose(null);
+				return;
+			}
 			var ws = AppContext.WindowStatus;
 			if (ws != null) {
 				var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
@@ -208,7 +213,7 @@ namespace PDFPatcher.Views
 		}
 
 		void OpenFileButton_Click(object sender, RoutedEventArgs e) {
-			if (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
+			if (_Closing || _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy) {
 				return;
 			}
 			if (_ContentHost.Content is Pages.ExtractPagesPage extract) {
@@ -289,6 +294,9 @@ namespace PDFPatcher.Views
 		/// <summary>把左侧导航切换到指定功能页。</summary>
 		/// <param name="function">目标功能。</param>
 		void SelectFunction(Function function) {
+			if (_Closing) {
+				return;
+			}
 			foreach (var obj in _Navigation.Items) {
 				if (obj is NavigationItem item && item.Function == function) {
 					if (!ReferenceEquals(_Navigation.SelectedItem, obj)) {
@@ -306,6 +314,9 @@ namespace PDFPatcher.Views
 		/// <summary>在书签编辑器中打开指定文件。</summary>
 		/// <param name="path">文件路径。</param>
 		void OpenFileInEditor(FilePath path) {
+			if (_Closing) {
+				return;
+			}
 			SelectFunction(Function.Editor);
 			if (path.IsEmpty) {
 				CurrentEditor.ExecuteCommand(Commands.Open);
@@ -359,13 +370,12 @@ namespace PDFPatcher.Views
 		}
 
 		void CloseDocument_Click(object sender, RoutedEventArgs e) {
-			var editor = CurrentEditor;
-			if (editor == null || _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy ||
-				(editor.IsDirty && !Common.Dialogs.ConfirmYesNo($"文档“{editor.DocumentPath}”有未保存的修改。确定放弃修改并关闭吗？"))
-				|| editor != CurrentEditor) {
-				return;
+			if (CurrentEditor != null) {
+				RequestClose(CurrentEditor);
 			}
-			var host = CurrentHost;
+		}
+
+		void RemoveCurrentEditor() {
 			int index = _Documents.SelectedIndex;
 			_Documents.Items.RemoveAt(index);
 			if (_Documents.Items.Count == 0) {
@@ -374,7 +384,6 @@ namespace PDFPatcher.Views
 			else {
 				_Documents.SelectedIndex = Math.Min(index, _Documents.Items.Count - 1);
 			}
-			editor.CloseWhenIdle(host.Dispose);
 		}
 		#endregion
 

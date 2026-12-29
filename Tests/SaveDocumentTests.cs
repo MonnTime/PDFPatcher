@@ -12,7 +12,7 @@ using PDFPatcher.Functions;
 using WF = System.Windows.Forms;
 using iTextSharp.text.pdf;
 
-class SaveDocumentTests : ExtractPageTests, IDialogService
+partial class SaveDocumentTests : ExtractPageTests, IDialogService
 {
 	static Window Window;
 	static bool Reply;

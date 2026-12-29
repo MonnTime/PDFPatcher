@@ -86,8 +86,9 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 			}
 		}
 	}
-	public bool IsBusy => _LoadDocumentWorker.IsBusy;
-	public bool IsDirty => false;
+	public bool IsBusy => PendingPath != null;
+	public bool IsDirty { get; private set; }
+	string _OpenAfterSave;
 
 	public DocumentInspectorControl() {
 		InitializeComponent();
@@ -134,6 +135,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 				if (!d.UpdateDocumentObject(value)) {
 					return;
 				}
+				IsDirty = true;
 				var r = d.FindReferenceAncestor();
 				if (r != null) {
 					RefreshReferences(r);
@@ -510,6 +512,22 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	}
 
 	void LoadDocument(string path) {
+		if (IsBusy || String.IsNullOrEmpty(path) || !_ObjectDetailBox.PossibleFinishCellEditing()) {
+			return;
+		}
+		if (IsDirty) {
+			var answer = DocumentChanges.Ask(this);
+			if (answer == null) {
+				return;
+			}
+			if (answer.Value) {
+				SaveDocument();
+				if (!IsDirty && IsBusy) {
+					_OpenAfterSave = path;
+				}
+				return;
+			}
+		}
 		PendingPath = path;
 		_MainToolbar.Enabled = _ObjectDetailBox.Enabled = false;
 		_DescriptionBox.Text = "正在打开文档：" + path;
@@ -540,30 +558,18 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	}
 
 	void ToolbarItemClicked(object sender, ToolStripItemClickedEventArgs e) {
-		if (_ObjectDetailBox.FocusedItem == null) {
-			return;
-		}
 		var ci = e.ClickedItem;
 		if (ci == _SaveButton) {
 			SaveDocument();
 			return;
 		}
+		if (_ObjectDetailBox.FocusedItem == null) {
+			return;
+		}
 		var cn = ci.Name;
 		var n = _ObjectDetailBox.GetModelObject(_ObjectDetailBox.FocusedItem.Index) as DocumentObject;
 		if (ci == _DeleteButton) {
-			if (n == null || n.Parent == null) {
-				return;
-			}
-			if (n.Parent.Value is not PdfObject po) {
-				return;
-			}
-			if (po.IsKind(Kind.Reference)) {
-				po = n.Parent.ExtensiveObject as PdfObject;
-			}
-			if (po.IsContainer()
-				&& n.Parent.RemoveChildByName(n.Name)) {
-				_ObjectDetailBox.RefreshObject(n.Parent);
-			}
+			DeleteNode(n);
 		}
 		else if (ci == _ViewButton) {
 			if (n == null) {
@@ -661,6 +667,14 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 		}
 	}
 
+	void DeleteNode(DocumentObject node) {
+		if (node?.Parent?.Value is PdfObject po && po.UnderlyingObject.IsContainer()
+			&& node.Parent.RemoveChildByName(node.Name)) {
+			IsDirty = true;
+			_ObjectDetailBox.RefreshObject(node.Parent);
+		}
+	}
+
 	void AddChildNode(DocumentObject documentObject, Kind objectType) {
 		using var f = new AddPdfObjectForm();
 		f.PdfObjectType = objectType;
@@ -672,6 +686,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 				v = _pdf.Document.NewReference(id, 0);
 			}
 			documentObject.TryGetPdfObject<PdfDictionary>()[new PdfName(f.ObjectName)] = v;
+			IsDirty = true;
 			documentObject.PopulateChildren(true);
 			_ObjectDetailBox.RefreshObject(documentObject);
 		}
@@ -789,8 +804,12 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 		return s?.GetBytes();
 	}
 
+	bool IDocumentEditor.FinishEditing() => _ObjectDetailBox.PossibleFinishCellEditing();
+
+	void IDocumentEditor.SaveForClose() => SaveDocument();
+
 	void SaveDocument() {
-		if (_pdf == null || IsBusy) {
+		if (_pdf == null || IsBusy || !_ObjectDetailBox.PossibleFinishCellEditing()) {
 			return;
 		}
 		string path;
@@ -846,6 +865,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 				save.Commit();
 				_ObjectDetailBox.ClearObjects();
 			}
+			IsDirty = false;
 			LoadDocument(save.Target);
 			return true;
 		}
@@ -872,10 +892,7 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	void _LoadDocumentWorker_DoWork(object sender, DoWorkEventArgs e) {
 		var path = e.Argument as string;
 		try {
-			var d = new PdfPathDocument(path);
-			ReleaseDocument();
-			_pdf = d;
-			e.Result = path;
+			e.Result = new PdfPathDocument(path);
 		}
 		catch (iTextSharp.text.exceptions.BadPasswordException) {
 			FormHelper.ErrorBox(Messages.PasswordInvalid);
@@ -886,14 +903,27 @@ public sealed partial class DocumentInspectorControl : FunctionControl, IDocumen
 	}
 
 	void _LoadDocumentWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
-		PendingPath = null;
+		var next = _OpenAfterSave;
+		_OpenAfterSave = null;
 		_DescriptionBox.Text = String.Empty;
-		if (e.Result is string path) {
+		if (e.Error == null && e.Result is PdfPathDocument document) {
+			var path = PendingPath;
+			_ObjectDetailBox.ClearObjects();
+			ReleaseDocument();
+			_pdf = document;
+			IsDirty = false;
 			AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, path);
 			DocumentPath = path;
 			ReloadPdf();
 		}
+		else {
+			next = null;
+		}
 		_MainToolbar.Enabled = _ObjectDetailBox.Enabled = true;
+		PendingPath = null;
+		if (next != null) {
+			LoadDocument(next);
+		}
 	}
 
 	void ReloadPdf() {

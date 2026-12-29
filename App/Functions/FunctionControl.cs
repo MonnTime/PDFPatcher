@@ -7,6 +7,7 @@ namespace PDFPatcher.Functions;
 
 public class FunctionControl : UserControl
 {
+	internal virtual bool IsAddingFiles => false;
 	[Browsable(false)]
 	public virtual string FunctionName => null;
 	[Browsable(false)]

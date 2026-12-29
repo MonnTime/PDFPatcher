@@ -11,6 +11,8 @@ namespace PDFPatcher.Functions
 	{
 		bool IsBusy { get; }
 		bool IsDirty { get; }
+		bool FinishEditing();
+		void SaveForClose();
 		event EventHandler<DocumentChangedEventArgs> DocumentChanged;
 		void CloseDocument();
 		void Reopen();

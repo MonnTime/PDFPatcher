@@ -17,6 +17,7 @@ namespace PDFPatcher.Functions
 		FileListHelper _listHelper;
 
 		public override string FunctionName => "导出导入信息文件";
+		internal override bool IsAddingFiles => _AddDocumentWorker.IsBusy;
 
 		public override System.Drawing.Bitmap IconImage => Properties.Resources.ExportInfoFile;
 

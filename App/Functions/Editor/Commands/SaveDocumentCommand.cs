@@ -154,10 +154,14 @@ namespace PDFPatcher.Functions.Editor
 					shell?.ReportSave(Tracker.Category.Error, "保存 PDF 文件失败：" + ex.Message);
 					Dialogs.ShowError("保存 PDF 文件失败", ex);
 				}
+				finally {
+					controller.IsSaving = false;
+				}
 			}
 			worker.DoWork += Generate;
 			worker.RunWorkerCompleted += Complete;
 			worker.RunWorkerAsync();
+			controller.IsSaving = true;
 		}
 
 	}

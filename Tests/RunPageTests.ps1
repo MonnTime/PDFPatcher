@@ -1,4 +1,4 @@
-param([ValidateSet('RenamePageTests','ExtractPageTests','RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests')][string]$Suite = 'RenamePageTests')
+param([ValidateSet('RenamePageTests','ExtractPageTests','RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests')][string]$Suite = 'RenamePageTests')
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -7,6 +7,10 @@ try {
     Copy-Item "$PSScriptRoot\..\bin\Release\*" $work -Recurse -Exclude AppConfig.json
     Copy-Item "$work\PDFPatcher.exe.config" "$work\$Suite.exe.config"
     $sources = @("$PSScriptRoot\$Suite.cs")
+    if ($Suite -eq 'CloseTests') {
+        $sources += "$PSScriptRoot\SaveDocumentTests.cs","$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\ReleaseClose.cs",
+            "/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
+    }
     if ($Suite -in 'RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
     & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$work\$Suite.exe" "/main:$Suite" `
         "/r:$fx\WPF\PresentationFramework.dll" "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" `
