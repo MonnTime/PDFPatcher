@@ -11,6 +11,7 @@
 		<DataGrid ItemsSource="{Binding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
 		          CanUserSortColumns="False" ColumnWidth="SizeToCells" MinColumnWidth="120">
 			<DataGrid.Columns>
+				<DataGridTextColumn Header="行号" Binding="{Binding Row}" MinWidth="48" Width="52" />
 				<DataGridTextColumn Header="原始文件名" Binding="{Binding SourceName}" />
 				<DataGridTextColumn Header="输出文件名" Binding="{Binding TargetName}">
 					<DataGridTextColumn.CellStyle>
@@ -24,6 +25,13 @@
 						</Style>
 					</DataGridTextColumn.CellStyle>
 				</DataGridTextColumn>
+				<DataGridTemplateColumn Header="检查结果" Width="300">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate>
+							<TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="6,3" />
+						</DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
 				<DataGridTextColumn Header="原始文件夹" Binding="{Binding SourceFolder}" />
 				<DataGridTextColumn Header="输出文件夹" Binding="{Binding TargetFolder}" />
 			</DataGrid.Columns>

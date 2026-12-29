@@ -293,10 +293,9 @@ namespace PDFPatcher.Views.Pages
 
 		void Preview_Click(object sender, RoutedEventArgs e) {
 			if (CommitEdits() && _Model.Validate()) {
-				var template = _Model.Template.Trim();
 				new RenamePreviewDialog {
 					Owner = Window.GetWindow(this),
-					DataContext = _Files.Items.Cast<SourceItem.Pdf>().Select(p => new RenameViewModel.PreviewRow(p, template)).ToList()
+					DataContext = _Model.Preview(_Files.Items.Cast<SourceItem.Pdf>())
 				}.ShowDialog();
 			}
 		}
