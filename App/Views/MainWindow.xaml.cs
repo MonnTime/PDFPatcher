@@ -15,7 +15,7 @@ namespace PDFPatcher.Views
 	/// <summary>
 	/// WPF 主窗口。
 	/// </summary>
-	public partial class MainWindow : Window
+	public partial class MainWindow : Window, IShellBridge
 	{
 		/// <summary>旧 WinForms 主窗体。从不显示，仅作为未迁移页面的服务宿主。</summary>
 		readonly MainForm _LegacyMainForm;
@@ -27,6 +27,7 @@ namespace PDFPatcher.Views
 			// 创建不显示的旧 MainForm：未迁移的页面通过 AppContext.MainForm 调用它提供的后台任务、对话框等服务
 			_LegacyMainForm = new MainForm();
 			AppContext.MainForm = _LegacyMainForm;
+			_LegacyMainForm.ShellBridge = this;
 			Title = Constants.AppName + " [" + Version + "]";
 			SourceInitialized += MainWindow_SourceInitialized;
 			Closing += MainWindow_Closing;
@@ -135,7 +136,7 @@ namespace PDFPatcher.Views
 				foreach (var item in files) {
 					var p = new FilePath(item);
 					if (p.ExistsFile) {
-						// T1.4 实现编辑器打开文件后，在此处调用
+						OpenFileInEditor(p.ToFullPath());
 					}
 				}
 				handled = true;
@@ -201,6 +202,52 @@ namespace PDFPatcher.Views
 			AppContext.MainForm.GetWorker()?.CancelAsync();
 			_Runner.Cancel();
 		}
+
+		#region IShellBridge
+		void IShellBridge.NavigateTo(Function function) {
+			Dispatcher.Invoke(new Action(() => SelectFunction(function)));
+		}
+
+		void IShellBridge.OpenFileInEditor(FilePath path) {
+			Dispatcher.Invoke(new Action(() => OpenFileInEditor(path)));
+		}
+
+		void IShellBridge.SetStatusText(string text) {
+			Dispatcher.Invoke(new Action(() => _StatusText.Text = text ?? String.Empty));
+		}
+
+		/// <summary>把左侧导航切换到指定功能页。</summary>
+		/// <param name="function">目标功能。</param>
+		void SelectFunction(Function function) {
+			foreach (var obj in _Navigation.Items) {
+				if (obj is NavigationItem item && item.Function == function) {
+					if (!ReferenceEquals(_Navigation.SelectedItem, obj)) {
+						_Navigation.SelectedItem = obj;
+					}
+					else if (!_Pages.ContainsKey(function)) {
+						_Navigation.SelectedItem = null;
+						_Navigation.SelectedItem = obj;
+					}
+					return;
+				}
+			}
+		}
+
+		/// <summary>在书签编辑器中打开指定文件。</summary>
+		/// <param name="path">文件路径。</param>
+		void OpenFileInEditor(FilePath path) {
+			SelectFunction(Function.Editor);
+			if (_Pages.TryGetValue(Function.Editor, out var page) && page is Views.Controls.LegacyPageHost host) {
+				var p = path.ToString();
+				if (String.IsNullOrEmpty(p)) {
+					host.Page.ExecuteCommand(Commands.Open);
+				}
+				else {
+					host.Page.ExecuteCommand(Commands.OpenFile, p);
+				}
+			}
+		}
+		#endregion
 
 		#region 后台任务事件
 		void OnLegacyWorkerCreated(object sender, EventArgs<BackgroundWorker> e) {

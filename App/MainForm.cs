@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using PDFPatcher.Services;
 
 namespace PDFPatcher;
 
@@ -43,8 +44,17 @@ public partial class MainForm : Form
 	/// </summary>
 	internal string StatusText {
 		get => _MainStatusLabel.Text;
-		set => _MainStatusLabel.Text = value;
+		set {
+			if (ShellBridge != null) {
+				ShellBridge.SetStatusText(value);
+				return;
+			}
+			_MainStatusLabel.Text = value;
+		}
 	}
+
+	/// <summary>WPF 外壳的桥接服务。为 null 时表示正在以旧界面运行。</summary>
+	internal IShellBridge ShellBridge { get; set; }
 
 	internal event EventHandler<EventArgs<FunctionControl>> FunctionControlChanged;
 
@@ -454,6 +464,10 @@ public partial class MainForm : Form
 	}
 
 	internal void OpenFileWithEditor(FilePath path) {
+		if (ShellBridge != null) {
+			ShellBridge.OpenFileInEditor(path.ToFullPath());
+			return;
+		}
 		path = path.ToFullPath();
 		EditorControl c;
 		foreach (var editor in GetOpenedDocumentEditors()) {
@@ -481,6 +495,10 @@ public partial class MainForm : Form
 	}
 
 	internal FunctionControl SelectFunctionList(Function func) {
+		if (ShellBridge != null && func != Function.PatcherOptions && func != Function.MergerOptions && func != Function.InfoFileOptions && func != Function.Options) {
+			ShellBridge.NavigateTo(func);
+			return null;
+		}
 		if (func == Function.PatcherOptions) {
 			this.ShowDialog<PatcherOptionForm>();
 		}
