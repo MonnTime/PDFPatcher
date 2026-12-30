@@ -1,4 +1,4 @@
-param([ValidateSet('OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests')
+param([ValidateSet('OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -7,6 +7,12 @@ try {
     Copy-Item "$PSScriptRoot\..\bin\Release\*" $work -Recurse -Exclude AppConfig.json,OCR
     Copy-Item "$work\PDFPatcher.exe.config" "$work\$Suite.exe.config"
     $sources = @("$PSScriptRoot\$Suite.cs")
+    if ($Suite -eq 'OcrPageTests') {
+        $sources += "$PSScriptRoot\ExtractPageTests.cs"
+        if ($OcrArchives) {
+            & "$PSScriptRoot\..\Components\RapidOCR\BuildOffline.ps1" -Archives $OcrArchives -Destination "$work\OCR\RapidOCR\1"
+        }
+    }
     if ($Suite -in 'TaskExclusionTests','NavigationTests','ConfigurationTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\SaveDocumentTests.cs" }
     if ($Suite -eq 'ConfigurationTests') { $sources += '/r:System.Web.Extensions.dll' }
     if ($Suite -eq 'RecentExitTests') {

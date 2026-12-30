@@ -28,7 +28,7 @@ internal sealed class RapidOcrSession : IOcrSession
 		return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
 	}
 
-	internal static void VerifyPackage() {
+	internal static void VerifyPackage(bool cancellable) {
 		if (!Environment.Is64BitOperatingSystem) throw new PlatformNotSupportedException("离线识别要求 64 位 Windows。");
 		string manifest = Path.Combine(Root, "manifest.json");
 		if (!File.Exists(manifest)) throw new FileNotFoundException("未找到 RapidOCR 离线组件。");
@@ -51,7 +51,7 @@ internal sealed class RapidOcrSession : IOcrSession
 		using var reader = new StreamReader(input, Encoding.UTF8);
 		var data = (Map)PowerJson.Json.Parse(reader.ReadToEnd());
 		foreach (Map entry in (IList<object>)data["files"]) {
-			OcrBatch.CheckCancellation();
+			if (cancellable) OcrBatch.CheckCancellation();
 			string path = Path.GetFullPath(Path.Combine(Root, (string)entry["path"]));
 			if (!files.Remove(path)) throw new IOException("离线组件缺少文件：" + entry["path"]);
 			using var file = File.OpenRead(path);
@@ -63,7 +63,7 @@ internal sealed class RapidOcrSession : IOcrSession
 	}
 
 	internal RapidOcrSession() {
-		VerifyPackage();
+		VerifyPackage(true);
 		_Workspace = new OcrWorkspace();
 		try {
 			var start = new ProcessStartInfo(Path.Combine(Root, "runtime", "python.exe"), "-I -B -X utf8 worker.py") {

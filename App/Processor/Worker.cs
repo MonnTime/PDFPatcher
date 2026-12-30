@@ -815,7 +815,10 @@ namespace PDFPatcher.Processor
 		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems) =>
 			Ocr(sources, result, options, reportItems, OcrEngine.Modi);
 
-		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems, OcrEngine engine) {
+		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems, OcrEngine engine) =>
+			Ocr(sources, result, options, reportItems, engine, null);
+
+		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems, OcrEngine engine, Action accepted) {
 			var batch = new OcrBatch(sources, result, null, false);
 			using var session = new LazyOcrSession(engine, options);
 			batch.Run(job => {
@@ -863,7 +866,7 @@ namespace PDFPatcher.Processor
 					if (!found) throw new InvalidDataException("未识别到文字，未保存空结果。");
 				}
 				if (ocr.RecognizedLines == 0) throw new InvalidDataException("未识别到文字，未保存空结果。");
-			}, reportItems);
+			}, reportItems, accepted);
 		}
 
 		internal static string GetExpandedFileName(SourceItem.Pdf item, string template) {
@@ -951,7 +954,10 @@ namespace PDFPatcher.Processor
 			ImportOcr([sourceFile], infoFile, targetFile, false);
 		}
 
-		internal static void ImportOcr(string[] sources, string infoFile, string targetFile, bool reportItems) {
+		internal static void ImportOcr(string[] sources, string infoFile, string targetFile, bool reportItems) =>
+			ImportOcr(sources, infoFile, targetFile, reportItems, null, null);
+
+		internal static void ImportOcr(string[] sources, string infoFile, string targetFile, bool reportItems, Action accepted, Func<OcrBatch.Job, bool> confirm) {
 			var batch = new OcrBatch(sources, infoFile, targetFile, true);
 			batch.Run(job => {
 				using var pdf = PdfHelper.OpenPdfFile(job.Source, true, false);
@@ -977,7 +983,7 @@ namespace PDFPatcher.Processor
 					stamper.Close();
 				}
 				OcrOutputVerifier.Verify(job.Source, output, xml, placements);
-			}, reportItems);
+			}, reportItems, accepted, confirm);
 		}
 	}
 }

@@ -229,6 +229,7 @@ namespace PDFPatcher.Views
 			if (!_Pages.TryGetValue(item.Function, out var page)) {
 				switch (item.Function) {
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
+					case Function.Ocr: page = new Pages.OcrPage(_Runner); break;
 					case Function.ExtractPages: page = new Pages.ExtractPagesPage(_Runner); break;
 					case Function.ExtractImages: page = new Pages.ExtractImagePage(_Runner); break;
 					case Function.RenderPages: page = new Pages.RenderImagePage(_Runner); break;
@@ -285,7 +286,10 @@ namespace PDFPatcher.Views
 			if (ActivePage is IDocumentSource target and not EditorControl && String.IsNullOrEmpty(target.DocumentPath)
 				&& File.Exists(path) && path.EndsWith(Constants.FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase)
 				&& !_LegacyMainForm.IsTaskBusy) {
-				if (page is Pages.ExtractPagesPage extract) {
+				if (page is Pages.OcrPage ocr) {
+					ocr.SetSource(path);
+				}
+				else if (page is Pages.ExtractPagesPage extract) {
 					extract.SetSource(path);
 				}
 				else if (page is Pages.ExtractImagePage images) {
@@ -299,7 +303,7 @@ namespace PDFPatcher.Views
 				}
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.RenamePage;
+			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.OcrPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.RenamePage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -332,6 +336,15 @@ namespace PDFPatcher.Views
 					if (ActivePage is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
 						r.Reset();
 					}
+					break;
+				case Commands.Open when ActivePage is Pages.OcrPage ocr:
+					ocr.OpenFiles();
+					break;
+				case Commands.Action when ActivePage is Pages.OcrPage ocr:
+					ocr.RunDefaultAction();
+					break;
+				case Commands.SaveBookmark when ActivePage is Pages.OcrPage ocr:
+					ocr.WritePdf();
 					break;
 				case Commands.Open when ActivePage is Pages.ExtractImagePage images:
 					images.OpenFiles();

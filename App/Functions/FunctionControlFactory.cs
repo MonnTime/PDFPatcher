@@ -21,7 +21,6 @@ namespace PDFPatcher.Functions
 				case Function.Merger: return new MergerControl();
 				case Function.BookmarkGenerator: return new AutoBookmarkControl();
 				case Function.InfoExchanger: return new InfoExchangerControl();
-				case Function.Ocr: return new OcrControl();
 				case Function.Editor:
 					var editor = new EditorControl();
 					editor.DocumentChanged += DocumentChanged;

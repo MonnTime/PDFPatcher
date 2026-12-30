@@ -1,0 +1,82 @@
+<UserControl x:Class="PDFPatcher.Views.Pages.OcrPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:controls="clr-namespace:PDFPatcher.Views.Controls" FontSize="14">
+	<DockPanel Margin="0,4,0,12">
+		<WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,12,0,0">
+			<Button x:Name="_Import" Content="写入 PDF 文档(_Q)" Margin="0,0,8,0" Click="Import_Click" />
+			<Button x:Name="_Recognize" Content="识别图像文本(_T)" Style="{StaticResource AccentButtonStyle}"
+				Click="Recognize_Click" IsDefault="True" />
+		</WrapPanel>
+		<ScrollViewer VerticalScrollBarVisibility="Auto">
+			<StackPanel Margin="0,0,12,0">
+				<DockPanel Margin="0,0,0,8">
+					<Label Width="112" Content="源 _PDF 文件：" Target="{Binding ElementName=_Source}" />
+					<controls:FilePickerBox x:Name="_Source" Multiselect="True" AllowDrop="True"
+						PreviewDrop="Source_Drop" PreviewDragOver="Source_DragOver" />
+				</DockPanel>
+				<DockPanel Margin="0,0,0,12">
+					<Label Width="112" Content="识别页码：" Target="{Binding ElementName=_Range}" />
+					<TextBox x:Name="_Range" ToolTip="留空识别所有页面。示例：1-3,5,-1。写回时使用 XML 中的页码。" />
+				</DockPanel>
+				<WrapPanel>
+					<Label Width="112" Content="识别引擎：" Target="{Binding ElementName=_Engine}" />
+					<ComboBox x:Name="_Engine" MinWidth="155" SelectionChanged="Selection_Changed">
+						<ComboBoxItem Content="未选择" />
+						<ComboBoxItem Content="Microsoft MODI" />
+						<ComboBoxItem Content="RapidOCR 离线组件" />
+					</ComboBox>
+					<Label Content="语言：" Target="{Binding ElementName=_Language}" />
+					<ComboBox x:Name="_Language" MinWidth="112" SelectionChanged="Selection_Changed" DisplayMemberPath="Value" SelectedValuePath="Key" />
+					<Button Margin="8,0,0,0" Content="重新检测" Click="Detect_Click" />
+				</WrapPanel>
+				<TextBlock Margin="0,8,0,8" TextWrapping="Wrap" x:Name="_Availability" />
+				<Expander Header="识别与排版选项" IsExpanded="True">
+					<StackPanel Margin="12,6,0,8">
+						<WrapPanel>
+							<CheckBox x:Name="_Mono" Content="转换为黑白" Margin="0,0,18,0" />
+							<CheckBox Content="旋转校正" IsChecked="{Binding Options.OrientPage}" Margin="0,0,18,0" />
+							<CheckBox Content="拉伸校正" IsChecked="{Binding Options.StretchPage}" Margin="0,0,18,0" />
+							<CheckBox x:Name="_Raw" Content="导出原始识别结果" IsChecked="{Binding Options.OutputOriginalOcrResult}" />
+						</WrapPanel>
+						<WrapPanel>
+							<Label Content="排版：" Target="{Binding ElementName=_Direction}" />
+							<ComboBox x:Name="_Direction" Width="100" Margin="0,0,12,0">
+								<ComboBoxItem Content="混合" />
+								<ComboBoxItem Content="横排" />
+								<ComboBoxItem Content="竖排" />
+							</ComboBox>
+							<CheckBox Content="在日志中显示识别文字（可能含文档隐私）" IsChecked="{Binding Options.PrintOcrResult}" />
+						</WrapPanel>
+						<WrapPanel>
+							<WrapPanel.Style>
+								<Style TargetType="WrapPanel">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsChecked, ElementName=_Raw}" Value="True">
+											<Setter Property="IsEnabled" Value="False" />
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</WrapPanel.Style>
+							<CheckBox Content="识别分栏" IsChecked="{Binding Options.DetectColumns}" Margin="0,0,18,0" />
+							<CheckBox Content="目录识别模式" IsChecked="{Binding Options.DetectContentPunctuations}" Margin="0,0,18,0" />
+							<CheckBox Content="压缩空白" IsChecked="{Binding Options.CompressWhiteSpaces}" Margin="0,0,18,0" />
+							<CheckBox Content="删除汉字间空白" IsChecked="{Binding Options.RemoveWhiteSpacesBetweenChineseCharacters}" />
+						</WrapPanel>
+					</StackPanel>
+				</Expander>
+				<DockPanel Margin="0,12,0,6">
+					<Label Width="112" Content="识别结果：" Target="{Binding ElementName=_Result}" />
+					<Button DockPanel.Dock="Right" Content="浏览…" Click="Result_Click" Margin="8,0,0,0" />
+					<ComboBox x:Name="_Result" IsEditable="True" IsTextSearchEnabled="False" DropDownOpened="History_Opened" />
+				</DockPanel>
+				<TextBlock TextWrapping="Wrap" Margin="112,0,0,12" Text="留空仅分析。XML 可写回，TXT 仅供阅读。多文件按源文件名保存到指定目录。" />
+				<DockPanel Margin="0,0,0,6">
+					<Label Width="112" Content="写回目标：" Target="{Binding ElementName=_Target}" />
+					<controls:FilePickerBox x:Name="_Target" IsTarget="True" />
+				</DockPanel>
+				<TextBlock TextWrapping="Wrap" Margin="112,0,0,0" Text="使用已有 XML 写入另存的 PDF，无需识别引擎。批量写回请选择目录或使用 &lt;源文件名&gt; 替代符。" />
+			</StackPanel>
+		</ScrollViewer>
+	</DockPanel>
+</UserControl>

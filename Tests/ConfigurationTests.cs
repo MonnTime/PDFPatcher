@@ -56,12 +56,20 @@ partial class SaveDocumentTests {
 		var recent = Json.Serialize(settings["最近使用的文档"]);
 		Require(recent.Contains("B.pdf"),"Missing history");
 		settings["检查更新间隔"] = 37;
+		var ocr=(Map)settings["文本识别设置"];
+		ocr["识别语言"]=1033;
+		ocr["识别前保留图像颜色"]=true;
+		ocr["导出原始识别结果"]=true;
+		var oldKeys=ocr.Count;
 		settings["窗口设置"] = Json.Deserialize<Map>("{\"左\":64,\"上\":48,\"宽\":1100,\"高\":720,\"状态\":0}");
 		File.WriteAllText(Config,Json.Serialize(settings));
 		foreach (var mode in new[]{"normal","normal","maximize","max","max"}) {
 			StartConfig(mode);
 			Paths("blocked","multiR");
 			Require((int)Settings()["检查更新间隔"]==37 && Json.Serialize(Settings()["最近使用的文档"])==recent,mode);
+			var saved=(Map)Settings()["文本识别设置"];
+			Require(saved.Count==oldKeys && (int)saved["识别语言"]==1033 && (bool)saved["识别前保留图像颜色"]
+				&& (bool)saved["导出原始识别结果"] && !saved.ContainsKey("PageRanges"),"OCR options");
 		}
 		var before = Hash(Config);
 		File.SetAttributes(Config, FileAttributes.ReadOnly);
@@ -136,6 +144,12 @@ partial class SaveDocumentTests {
 					case "disabled": case "readonly": Window.Left=200; break;
 					case "maximize": Window.WindowState=WindowState.Maximized; break;
 					case "normal": case "max":
+						((ListBox)Window.FindName("_Navigation")).SelectedIndex=2;
+						var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+						var engine=(ComboBox)page.FindName("_Engine");
+						Require((int)((ComboBox)page.FindName("_Language")).SelectedValue==1033 && engine.SelectedIndex!=2
+							&& ((CheckBox)page.FindName("_Mono")).IsChecked==false && ((CheckBox)page.FindName("_Raw")).IsChecked==true,"OCR restart");
+						engine.SelectedIndex=2;
 						if(mode=="normal") Require(Window.Left==64 && Window.Top==48 && Window.Width==1100 && Window.Height==720,"Geometry");
 						else Require(Window.WindowState==WindowState.Maximized,"Maximized");
 						break;

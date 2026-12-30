@@ -47,9 +47,9 @@ internal sealed class OcrBatch
 			}
 			if (import) {
 				_Inputs.Add(new BatchPath(i + 1, info));
-				var path = Path.Combine(root, target);
-				if (target.EndsWith("\\") || target.EndsWith("/") || Directory.Exists(path)) {
-					path = Path.Combine(path, name + ".pdf");
+				string path;
+				if (!target.Contains("<") && (target.EndsWith("\\") || target.EndsWith("/") || Directory.Exists(Path.Combine(root, target)))) {
+					path = Path.Combine(root, target, name + ".pdf");
 				}
 				else {
 					using var pdf = PdfHelper.OpenPdfFile(source, true, false);
@@ -114,7 +114,7 @@ internal sealed class OcrBatch
 		CheckCancellation();
 	}
 
-	internal void Run(Action<Job> validate, Action<Job, string> generate, bool reportItems) {
+	internal void Run(Action<Job> validate, Action<Job, string> generate, bool reportItems, Action accepted = null, Func<Job, bool> confirm = null) {
 		if (reportItems) Tracker.SetTotalProgressGoal(_Jobs.Count);
 		foreach (var job in _Jobs) {
 			CheckCancellation();
@@ -125,9 +125,11 @@ internal sealed class OcrBatch
 		}
 		foreach (var job in _Jobs) {
 			Recheck(job);
-			if (job.Confirmation != null && !Dialogs.ConfirmYesNo(job.Confirmation)) throw new OperationCanceledException();
+			if (job.Confirmation != null && !(confirm?.Invoke(job) ?? Dialogs.ConfirmYesNo(job.Confirmation))) throw new OperationCanceledException();
 			if (job.OutputHash != null) job.Skip = !FileHelper.CheckOverwrite(job.Output);
 		}
+		CheckCancellation();
+		accepted?.Invoke();
 		foreach (var job in _Jobs) {
 			Recheck(job);
 			if (job.Skip) {
