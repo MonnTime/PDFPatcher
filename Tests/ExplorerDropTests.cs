@@ -105,7 +105,7 @@ partial class SaveDocumentTests {
 				DragMouse(explorer,Inside(sample,36),app,Inside(source,60));
 				Require(picker.Current.Value.StartsWith("<选定了 2 个文件>") && ById(root,"_Generate").Length==1,"Bookmark drop");
 				Console.WriteLine("PASS Explorer -> bookmark source (two PDFs)");
-				foreach(var index in new[]{0,7}) {
+				foreach(var index in new[]{0,7,9}) {
 					((SelectionItemPattern)nav[index].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 					Thread.Sleep(400);
 					var grid=ById(root,"_Files").Single();

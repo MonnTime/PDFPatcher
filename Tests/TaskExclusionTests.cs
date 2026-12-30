@@ -47,22 +47,23 @@ partial class SaveDocumentTests {
 		Require(total.Value==count && total.Maximum==goal,status+" "+total.Value+"/"+total.Maximum);
 		if(state=="已取消") Require(lines.Any(x=>x.Contains("已经取消操作")),"Cancel message");
 	}
-	static void Export(FunctionControl page,string path,bool cancel) {
-		((WF.Control)Field(page,"_BookmarkControl")).Text=Path.GetFullPath(path);
-		((WF.Button)Field(page,"_ExportBookmarkButton")).PerformClick();
+	static void Export(FrameworkElement page,string path,bool cancel) {
+		((ComboBox)page.FindName("_Info")).Text=Path.GetFullPath(path);
+		((Button)page.FindName("_Export")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		Require(Locked(),"Export not started");
 		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-		CheckEnabled(page);
+		Until(()=>!Locked());
+		Require(page.IsEnabled,"export restored");
 	}
-	static void CheckExport(FunctionControl page,bool single) {
+	static void CheckExport(FrameworkElement page,bool single) {
 		string dir=single?"single":"batch";
 		Directory.CreateDirectory(dir);
 		string target=dir+"/other.xml";
 		File.WriteAllText(target,"old");
 		using(File.Open(target,FileMode.Open,FileAccess.Read,FileShare.None)) Export(page,target,false);
-		Require(_Error!=null && File.ReadAllText(target)=="old","Internal worker error");
-		_Error=null;
-		Result(single?"失败":"部分失败",single?0:12,single?1:13);
+		Require(File.ReadAllText(target)=="old","Locked output");
+		Result("失败",0,single?1:13);
+		File.Delete(target);
 		if(!single) {
 			Export(page,"cancel/other.xml",true);
 			var files=Directory.Exists("cancel")?Directory.GetFiles("cancel","*.xml"):new string[0];
@@ -70,14 +71,14 @@ partial class SaveDocumentTests {
 			Result("已取消",files.Length,panel.IsVisible?13:1);
 			Require(files.Length<13,"Late cancel");
 			foreach(var file in files) new System.Xml.XmlDocument().Load(file);
-			Console.WriteLine("PASS legacy cancel: "+files.Length+" XML");
+			Console.WriteLine("PASS info cancel: "+files.Length+" XML");
 		}
 		Export(page,target,false);
 		Result("成功",single?1:13,single?1:13);
 		var outputs=Directory.GetFiles(dir,"*.xml");
 		Require(outputs.Length==(single?1:13) && _Error==null,"Export count");
 		foreach(var file in outputs) new System.Xml.XmlDocument().Load(file);
-		Console.WriteLine("PASS legacy export "+dir+" error and retry: "+outputs.Length+" XML");
+		Console.WriteLine("PASS info export "+dir+" error and retry: "+outputs.Length+" XML");
 	}
 	static void CheckEnabled(FunctionControl p) {
 		Until(()=>!Locked());
@@ -142,7 +143,8 @@ partial class SaveDocumentTests {
 		Until(()=>!Locked());
 		Require(list.Items.Count==1 && page.IsEnabled,"Rename retry");
 		Result("成功",1,1);
-		if(index==0) {
+		if(index==0 || index==9) {
+			if(index==9) CheckExport(page,true);
 			var model=page.DataContext;
 			var clear=model.GetType().GetProperty("AutoClear");
 			clear.SetValue(model,false,null);
@@ -155,10 +157,12 @@ partial class SaveDocumentTests {
 			item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 			add.Invoke(page,new object[]{new[]{other},null});
 			page.GetType().GetMethod("RunDefaultAction",Instance).Invoke(page,null);
+			if(index==9) page.GetType().GetMethod("Export",Instance).Invoke(page,null);
 			Require(Locked() && list.Items.Count==1 && !(bool)Prop(Field(Window,"_Runner"),"IsBusy"),"Reentry during load");
 			Until(()=>!Locked());
 			Require(list.Items.Count==13,"List cleared during load");
 			Result("成功",12,12);
+			if(index==9) CheckExport(page,false);
 			clear.SetValue(model,false,null);
 			add.Invoke(page,new object[]{new[]{"missing.pdf"},null});
 			Until(()=>!Locked());
@@ -169,6 +173,10 @@ partial class SaveDocumentTests {
 			Require(list.Items.Count==14 && _Error==null,"Retry after load error");
 		}
 		Console.WriteLine("PASS WPF list "+index+" lock and retry");
+		if(index==9) {
+			add.Invoke(page,new object[]{files,null});
+			Window.Close();
+		}
 	}
 	static void CheckPage(int index,string[] files,string other) {
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=index;
@@ -182,7 +190,6 @@ partial class SaveDocumentTests {
 		p.ExecuteCommand("OpenFile",other);
 		Until(()=>!worker.IsBusy);
 		Require(list.Items.Count==1,"Seed");
-		if(index==9) CheckExport(p,true);
 		add.ShowDropDown();
 		var recent=add.DropDownItems.Cast<WF.ToolStripItem>().First(x=>x.ToolTipText==other);
 		p.ExecuteCommand("OpenFile",files);
@@ -205,7 +212,6 @@ partial class SaveDocumentTests {
 		var model=list.GetType().GetMethod("GetModelObject",Instance);
 		var actual=Enumerable.Range(0,13).Select(i=>Prop(model.Invoke(list,new object[]{i}),"FilePath").ToString()).OrderBy(x=>x);
 		Require(actual.SequenceEqual(files.Concat(new[]{other}).OrderBy(x=>x)),"Batch contents");
-		if(index==9) CheckExport(p,false);
 		CheckOtherWorkers(p,list,other);
 		if(clear!=null) clear.Checked=false;
 		p.ExecuteCommand("OpenFile",files);
@@ -227,10 +233,6 @@ partial class SaveDocumentTests {
 		Result("成功",1,1);
 		Previous=p;
 		Console.WriteLine("PASS "+p.Name+" busy, drop, cancel, failure, retry");
-		if(index==9) {
-			p.ExecuteCommand("OpenFile",files);
-			Window.Close();
-		}
 	}
 	protected static int RunExclusionTests() {
 		var app=new PDFPatcher.App();
@@ -248,7 +250,7 @@ partial class SaveDocumentTests {
 				CheckList(0,files,other);
 				CheckList(7,files,other);
 				CheckForward(other);
-				CheckPage(9,files,other);
+				CheckList(9,files,other);
 			}
 			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
 		}));

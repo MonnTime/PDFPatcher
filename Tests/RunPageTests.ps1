@@ -1,4 +1,4 @@
-param([ValidateSet('AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -22,7 +22,7 @@ try {
         $sources += "$PSScriptRoot\SaveDocumentTests.cs","$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\ReleaseClose.cs",
             "/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }
-    if ($Suite -in 'AutoBookmarkPageTests','PatcherPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
+    if ($Suite -in 'InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
     & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$work\$Suite.exe" "/main:$Suite" `
         "/r:$fx\WPF\PresentationFramework.dll" "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" `
         /r:System.Xaml.dll /r:System.Windows.Forms.dll "/r:$work\PDFPatcher.exe" "/r:$work\itextsharp.dll" `
@@ -34,15 +34,16 @@ try {
             & "$work\$Suite.exe" engines
             if ($LASTEXITCODE) { throw 'Simulated engine selection failed' }
         }
-        if ($Suite -eq 'AutoBookmarkPageTests') {
+        if ($Suite -in 'AutoBookmarkPageTests','InfoExchangeTests') {
+            $comparison = if ($Suite -eq 'InfoExchangeTests') { 'InfoComparison' } else { 'BookmarkComparison' }
             $old = New-Item -ItemType Directory -Path "$work\baseline"
             Copy-Item "$PSScriptRoot\..\baseline\*" $old -Recurse -Exclude AppConfig.json,OCR
-            Copy-Item "$old\PDFPatcher.exe.config" "$old\BookmarkComparison.exe.config"
-            & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$old\BookmarkComparison.exe" `
-                "/r:$old\PDFPatcher.exe" "/r:$old\itextsharp.dll" "$PSScriptRoot\BookmarkComparison.cs"
-            if ($LASTEXITCODE) { throw 'Bookmark baseline compilation failed' }
-            & "$old\BookmarkComparison.exe"
-            if ($LASTEXITCODE) { throw 'Bookmark baseline failed' }
+            Copy-Item "$old\PDFPatcher.exe.config" "$old\$comparison.exe.config"
+            & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$old\$comparison.exe" `
+                "/r:$old\PDFPatcher.exe" "/r:$old\itextsharp.dll" "$PSScriptRoot\$comparison.cs"
+            if ($LASTEXITCODE) { throw "$comparison compilation failed" }
+            & "$old\$comparison.exe"
+            if ($LASTEXITCODE) { throw "$comparison failed" }
         }
         & "$work\$Suite.exe"
         if ($LASTEXITCODE) { throw "$Suite failed" }
@@ -60,7 +61,7 @@ try {
             }
             else { Write-Warning 'No baseline (05a05fa); patch comparison NOT RUN' }
         }
-        if ($Suite -in 'PatcherPageTests','AutoBookmarkPageTests') {
+        if ($Suite -in 'PatcherPageTests','AutoBookmarkPageTests','InfoExchangeTests') {
             $saved = [IO.File]::ReadAllBytes("$work\AppConfig.json")
             foreach ($mode in 'cancel','wait') {
                 [IO.File]::WriteAllBytes("$work\AppConfig.json",$saved)

@@ -18,7 +18,7 @@ using PDFPatcher.ViewModels;
 
 namespace PDFPatcher.Views.Pages
 {
-	// 两个批量页面共享列表交互；每个实例独立持有文件、选择、排序及目标模板。
+	// 批量页面共享列表交互；每个实例独立持有文件、选择、排序及目标模板。
 	public partial class PdfListPage : UserControl
 	{
 		readonly PdfListViewModel _Model;

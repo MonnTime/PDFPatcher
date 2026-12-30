@@ -75,7 +75,7 @@ internal sealed class ExtractImageBatch(ImageExtracterOptions options)
 		}
 	}
 
-	static void Validate(string image) {
+	internal static void Validate(string image) {
 		var ext = Path.GetExtension(image);
 		if (new FileInfo(image).Length == 0 || ext.Equals(Constants.FileExtensions.Tmp, StringComparison.OrdinalIgnoreCase)) {
 			throw new IOException("提取图片不完整：" + Path.GetFileName(image));

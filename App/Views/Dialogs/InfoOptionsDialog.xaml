@@ -1,0 +1,76 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.InfoOptionsDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019"
+	ui:WindowHelper.UseModernWindowStyle="True" Title="信息文件选项" WindowStartupLocation="CenterOwner"
+	Width="650" Height="520" MinWidth="510" MinHeight="350" FontSize="14">
+	<DockPanel Margin="16">
+		<DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+			<Button x:Name="_Reset" Content="恢复默认设置" Click="Reset_Click"/>
+			<StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+				<Button x:Name="_Accept" Content="确定" Width="90" IsDefault="True" Click="Accept_Click" Style="{StaticResource AccentButtonStyle}"/>
+				<Button Content="取消" Width="90" IsCancel="True" Margin="8,0,0,0"/>
+			</StackPanel>
+		</DockPanel>
+		<TabControl x:Name="_Tabs">
+			<TabItem Header="常规导出选项">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12">
+						<WrapPanel Margin="0,0,0,12">
+							<Label Content="字符编码：" Target="{Binding ElementName=_Encoding}"/>
+							<ComboBox x:Name="_Encoding" Width="140" IsEditable="True" IsTextSearchEnabled="False"/>
+							<Label Content="尺寸度量单位：" Target="{Binding ElementName=_Unit}" Margin="12,0,0,0"/>
+							<ComboBox x:Name="_Unit" Width="110"/>
+						</WrapPanel>
+						<TextBlock Text="导出如下内容到 XML 信息文件" FontWeight="SemiBold"/>
+						<CheckBox Content="文档属性（标题、作者、关键字等）" IsChecked="{Binding Export.ExportDocProperties}"/>
+						<CheckBox Content="文档书签" IsChecked="{Binding Export.ExportBookmarks}"/>
+						<CheckBox Content="页面内的链接" IsChecked="{Binding Export.ExtractPageLinks}"/>
+						<CheckBox Content="阅读器设置（排版布局、页码样式等）" IsChecked="{Binding Export.ExportViewerPreferences}"/>
+						<CheckBox Content="页面设置（页面尺寸、裁剪、旋转角度等）" IsChecked="{Binding Export.ExtractPageSettings}"/>
+						<CheckBox Content="解析书签和页面链接的命名位置" IsChecked="{Binding Export.ConsolidateNamedDestinations}"/>
+						<TextBlock Margin="0,12" TextWrapping="Wrap" Text="简易文本 TXT 固定导出常规文档属性和书签，不保留完整的链接和定位信息。"/>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="高级导出选项">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12">
+						<TextBlock TextWrapping="Wrap" Text="以下内容仅用于研究 PDF 文件结构，可能生成大文件并包含隐藏内容。导入时不会写回这些项目。"/>
+						<CheckBox Content="导出编录信息" IsChecked="{Binding Export.ExportCatalog}"/>
+						<CheckBox x:Name="_Content" Content="导出页面内容" IsChecked="{Binding Export.ExtractPageContent}"/>
+						<StackPanel Margin="24,0,0,0" IsEnabled="{Binding IsChecked, ElementName=_Content}">
+							<DockPanel Margin="0,4">
+								<Label Content="导出页码范围："/>
+								<TextBox x:Name="_Range" Text="{Binding Export.ExtractPageRange, UpdateSourceTrigger=PropertyChanged}" ToolTip="留空为所有页面，例如 1-3,5"/>
+							</DockPanel>
+							<CheckBox Content="导出页面字典信息" IsChecked="{Binding Export.ExtractPageDictionary}"/>
+							<CheckBox Content="导出绘制页面命令" IsChecked="{Binding Export.ExportContentOperators}"/>
+							<CheckBox Content="解码导出页面内的文本" IsChecked="{Binding Export.ExportDecodedText}"/>
+							<CheckBox Content="将图片导出为独立文件" IsChecked="{Binding Export.ExtractImages}"/>
+						</StackPanel>
+						<CheckBox Content="导出二进制流（编录或页面字典）" IsChecked="{Binding Export.ExportBinaryStream}"/>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="导入选项">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12">
+						<TextBlock Text="从信息文件导入以下项目" FontWeight="SemiBold"/>
+						<CheckBox Content="文档属性信息（标题、作者、主题、关键字等）" IsChecked="{Binding Import.ImportDocProperties}"/>
+						<CheckBox Content="文档书签" IsChecked="{Binding Import.ImportBookmarks}"/>
+						<CheckBox Content="页面内的链接（合并模式下无效）" IsChecked="{Binding Import.ImportPageLinks}"/>
+						<StackPanel Orientation="Horizontal" Margin="24,4">
+							<Label Content="原页面链接："/>
+							<RadioButton x:Name="_Replace" Content="替换"/>
+							<RadioButton x:Name="_Keep" Content="保留" Margin="12,0"/>
+						</StackPanel>
+						<CheckBox Content="阅读器设置（排版布局、页码样式等）" IsChecked="{Binding Import.ImportViewerPreferences}"/>
+						<CheckBox Content="页面设置（页面尺寸、裁剪、旋转角度等）" IsChecked="{Binding Import.ImportPageSettings}"/>
+						<TextBlock TextWrapping="Wrap" Margin="0,12" Text="修改 PDF 设置中的指定元数据、删除书签和统一纸张尺寸等选项优先。"/>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+		</TabControl>
+	</DockPanel>
+</Window>

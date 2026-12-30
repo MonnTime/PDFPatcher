@@ -150,7 +150,7 @@ partial class SaveDocumentTests {
 			Require(Drag(source,data,DragDrop.PreviewDropEvent).Handled && source.Files.SequenceEqual(new[]{B,C})
 				&& ((ComboBox)images.FindName("_Target")).Text=="preserved" && nav.SelectedIndex==index && docs.Items.Count==1,"Image drop "+index);
 		}
-		foreach(var index in new[]{0,7}) {
+		foreach(var index in new[]{0,7,9}) {
 			nav.SelectedIndex=index;
 			Until(()=>true);
 			var grid=(DataGrid)((FrameworkElement)content.Content).FindName("_Files");
@@ -174,7 +174,8 @@ partial class SaveDocumentTests {
 		var header=(UIElement)Window.FindName("_HeaderTitle");
 		Require(!Drag(header,new DataObject("PDFPatcher.PdfRows",true),DragDrop.DropEvent).Handled,"Row drop");
 		var bad=new DataObject(DataFormats.FileDrop,new[]{"missing.pdf",Path.GetDirectoryName(A),Path.Combine(Path.GetDirectoryName(A),"bad.png")});
-		Require(Drag(header,bad,DragDrop.DropEvent).Effects==DragDropEffects.None && nav.SelectedIndex==7,"Invalid drop");
+		var selected=nav.SelectedIndex;
+		Require(Drag(header,bad,DragDrop.DropEvent).Effects==DragDropEffects.None && nav.SelectedIndex==selected,"Invalid drop");
 		Require(Drag(header,data,DragDrop.DragOverEvent).Effects==DragDropEffects.Copy,"Drag feedback");
 		Require(Drag(header,data,DragDrop.DropEvent).Handled,"Window drop");
 		Until(()=>!((EditorControl)Page()).IsBusy);

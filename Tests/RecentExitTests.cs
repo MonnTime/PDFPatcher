@@ -60,7 +60,7 @@ class RecentExitTests : ExtractPageTests {
 				var root=AutomationElement.FromHandle(p.MainWindowHandle);
 				((SelectionItemPattern)Find(root,ControlType.ListItem)[page].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 				Thread.Sleep(550);
-				bool patch=page==0;
+				bool patch=page==0 || page==9;
 				int before=patch?Find(root,ControlType.DataItem).Length:Rows(p);
 				if(mode!="plain") {
 					var bar=patch?root:Find(root,ControlType.ToolBar).First(b=>Find(b,ControlType.Button).Any(x=>x.Current.Name.StartsWith(label)));

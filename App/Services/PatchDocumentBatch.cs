@@ -23,6 +23,10 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 		internal string Target, SourceHash, InfoHash, TargetHash;
 		internal bool Skip;
 		internal bool KeepBookmarks;
+		internal string ExpectedTitle;
+		internal bool CheckTitle;
+		internal bool ConfirmLastPage;
+		internal string[] BookmarkTitles;
 		internal bool InPlace => String.Equals(Source, Target, StringComparison.OrdinalIgnoreCase);
 	}
 
@@ -58,8 +62,8 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 	}
 
 	// 同名 OCR 导出也可能以 PDF信息 或 #版本 开头，不能将识别正文当书签导入。
-	static void CheckInfo(string path) {
-		const string wrongType = "同名文件是识别结果，请取消勾选“批量时导入同名 XML 或 TXT”：";
+	internal static void CheckInfo(string path) {
+		const string wrongType = "不能将识别结果作为信息文件导入：";
 		if (FileHelper.HasExtension(path, Constants.FileExtensions.Xml)) {
 			using var reader = XmlReader.Create(path, new XmlReaderSettings { XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit });
 			if (reader.MoveToContent() != XmlNodeType.Element || reader.Name != Constants.PdfInfo)
@@ -91,17 +95,72 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 		}
 	}
 
-	string Expand(Item item, string template, bool multiple) {
-		var info = item.Pdf.DocInfo;
-		if (!String.IsNullOrEmpty(item.Info)) {
-			CheckInfo(item.Info);
-			var import = new DocInfoImporter(importer, item.Info);
-			info = import.ImportDocumentInformation() ?? info;
-			Tracker.TraceMessage("将导入同名信息文件：" + item.Info);
+	void ValidateImport(Item item, DocInfoImporter import) {
+		var doc = import.InfoDoc;
+		var root = doc.DocumentElement;
+		bool metadata = importer.ImportDocProperties && !options.MetaData.SpecifyMetaData &&
+			new[] { Constants.Info.Title, Constants.Info.Author, Constants.Info.Subject, Constants.Info.Keywords,
+				Constants.Info.Creator, Constants.Info.Producer }.Any(doc.InfoNode.HasAttribute);
+		bool bookmarks = importer.ImportBookmarks && !options.RemoveBookmarks && doc.BookmarkRoot.HasSubBookmarks;
+		var pages = root.SelectNodes(Constants.Content.PageSettings.ThisName + "/" + Constants.Content.Page);
+		bool settings = importer.ImportPageSettings && options.UnifiedPageSettings.PaperSize.PaperName == PaperSize.AsPageSize && pages.Count > 0;
+		if (settings) {
+			foreach (XmlElement page in pages) ValidateRange(page.GetAttribute(Constants.PageRange), item.Pdf.PageCount);
 		}
+		if (!metadata && !bookmarks && !settings
+			&& !(importer.ImportPageLinks && root.SelectSingleNode(Constants.PageLink + "/" + Constants.PageLinkAttributes.Link) != null)
+			&& !(importer.ImportViewerPreferences && (root[Constants.ViewerPreferences] != null || doc.PageLabels.Count > 0)))
+			throw new InvalidDataException("信息文件中没有可按当前设置导入的项目：" + item.Info);
+		item.CheckTitle = metadata && doc.InfoNode.HasAttribute(Constants.Info.Title);
+		if (item.CheckTitle) {
+			var info = new PdfDictionary();
+			DocInfoImporter.UpdateInfoValue(info, PdfName.TITLE, doc.InfoNode.Title, item.Source);
+			item.ExpectedTitle = info.GetAsString(PdfName.TITLE)?.ToUnicodeString();
+		}
+		if (bookmarks) {
+			var tree = import.GetBookmarks();
+			foreach (BookmarkElement b in tree.GetElementsByTagName(Constants.Bookmark)) {
+				if (String.IsNullOrWhiteSpace(b.Title)) throw new InvalidDataException("书签标题不能为空：" + item.Info);
+				if (b.HasAttribute(Constants.DestinationAttributes.Page) && (String.IsNullOrEmpty(b.Action) || b.Action == Constants.ActionType.Goto)
+					&& (b.Page < 1 || b.Page > item.Pdf.PageCount))
+					throw new InvalidDataException("书签页码超出文档范围：" + b.Title);
+			}
+			item.BookmarkTitles = Titles(tree).ToArray();
+		}
+	}
+
+	static IEnumerable<string> Titles(XmlElement root) {
+		if (root == null) yield break;
+		foreach (XmlElement node in root.SelectNodes(Constants.Bookmark)) {
+			yield return node.GetAttribute(Constants.BookmarkAttributes.Title);
+			foreach (var child in Titles(node)) yield return child;
+			yield return null;
+		}
+	}
+
+	string Expand(Item item, string template, bool multiple, bool requireInfo) {
+		var info = item.Pdf.DocInfo;
 		using var pdf = PdfHelper.OpenPdfFile(item.Source, true, false);
 		if (pdf.NumberOfPages < 1 || pdf.NumberOfPages != item.Pdf.PageCount)
 			throw new InvalidDataException("文档页数已变化，请重新添加：" + item.Source);
+		if (!String.IsNullOrEmpty(item.Info)) {
+			CheckInfo(item.Info);
+			var import = new DocInfoImporter(importer, item.Info);
+			if (requireInfo) ValidateImport(item, import);
+			// 旧 XML 可能错误地把尺寸不同的末页与前页合并。也保护修改页的同名自动导入。
+			int n = pdf.NumberOfPages;
+			if (n > 1 && importer.ImportPageSettings && options.UnifiedPageSettings.PaperSize.PaperName == PaperSize.AsPageSize) {
+				foreach (XmlElement page in import.InfoDoc.DocumentElement.SelectNodes(Constants.Content.PageSettings.ThisName + "/" + Constants.Content.Page)) {
+					var ranges = PageRangeCollection.Parse(page.GetAttribute(Constants.PageRange), 1, n, true);
+					if (!ranges.IsInRange(n) || !ranges.IsInRange(n - 1)) continue;
+					var units = new UnitConverter { Unit = Constants.Units.Point };
+					item.ConfirmLastPage = !PageSettings.HavingSameDimension(PageSettings.FromReader(pdf, n - 1, units), PageSettings.FromReader(pdf, n, units));
+					break;
+				}
+			}
+			info = import.ImportDocumentInformation() ?? info;
+			Tracker.TraceMessage("将导入信息文件：" + item.Info);
+		}
 		item.KeepBookmarks = !options.RemoveBookmarks && pdf.Catalog.GetAsDict(PdfName.OUTLINES)?.Get(PdfName.FIRST) != null;
 		foreach (var settings in options.PageSettings.Prepend(options.UnifiedPageSettings)) ValidateRange(settings.PageRanges, pdf.NumberOfPages);
 		if (FileHelper.HasFileNameMacro(template)) {
@@ -132,11 +191,15 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 		}
 	}
 
-	internal void Run(SourceItem.Pdf[] files, string template, bool importInfo, string[] openDocuments, Action accepted) {
+	internal void Run(SourceItem.Pdf[] files, string template, bool importInfo, string[] openDocuments, Action accepted,
+		string requiredInfo = null) {
 		Tracker.SetTotalProgressGoal(files.Length);
 		var items = files.Select((file, i) => new Item(file, i + 1,
-			importInfo && files.Length > 1 ? file.GetInfoFileName() : null)).ToArray();
+			importInfo && files.Length > 1 ? file.GetInfoFileName() : requiredInfo)).ToArray();
 		foreach (var item in items) {
+			if (requiredInfo != null && (String.IsNullOrWhiteSpace(item.Info)
+				|| Path.GetExtension(item.Info).ToLowerInvariant() is not (".xml" or ".txt")))
+				throw new IOException($"第 {item.Row} 行缺少 XML 或 TXT 信息文件：{item.Source}");
 			_Inputs.Add(new BatchPath(item.Row, item.Source));
 			if (!String.IsNullOrEmpty(item.Info)) _Inputs.Add(new BatchPath(item.Row, item.Info));
 		}
@@ -145,7 +208,7 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 			CheckCancellation();
 			item.SourceHash = Hash(item.Source) ?? throw new IOException("找不到源文件：" + item.Source);
 			item.InfoHash = Hash(item.Info);
-			item.Target = Expand(item, template, items.Length > 1);
+			item.Target = Expand(item, template, items.Length > 1, requiredInfo != null);
 			_Outputs.Add(new BatchPath(item.Row, item.Target));
 		}
 		Preflight();
@@ -157,6 +220,8 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 		}
 		foreach (var item in items) {
 			Recheck(item);
+			if (item.ConfirmLastPage && !Dialogs.ConfirmYesNo($"第 {item.Row} 行：末页与前页的尺寸、裁剪或旋转不同，信息文件却对两页使用同一设置。旧版导出可能有误，继续可能改变末页。是否确认应用？\n{item.Source}\n{item.Info}"))
+				throw new OperationCanceledException();
 			if (item.InPlace) {
 				string info = String.IsNullOrEmpty(item.Info) ? "" : "\n同时导入：" + item.Info;
 				item.Skip = !(Dialogs.ConfirmYesNoCancel($"第 {item.Row} 行将直接修改原始 PDF 文件，是否继续？\n{item.Target}{info}\n选择“否”跳过此文件。")
@@ -207,6 +272,10 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 					throw new InvalidDataException("生成的 PDF 结构或页数异常：" + item.Target);
 				if (item.KeepBookmarks && pdf.Catalog.GetAsDict(PdfName.OUTLINES)?.Get(PdfName.FIRST) == null)
 					throw new InvalidDataException("书签意外丢失，请检查同名信息文件或取消导入：" + item.Target);
+				if (item.CheckTitle && (pdf.Info.TryGetValue("Title", out var title) ? title : null) != item.ExpectedTitle)
+					throw new InvalidDataException("导入后标题复读不一致：" + item.Target);
+				if (item.BookmarkTitles != null && !item.BookmarkTitles.SequenceEqual(Titles(OutlineManager.GetBookmark(pdf, new UnitConverter()))))
+					throw new InvalidDataException("导入后书签标题或层级复读不一致：" + item.Target);
 				for (int i = 1; i <= pdf.NumberOfPages; i++) {
 					CheckCancellation();
 					// GetPageSize 会将颠倒的坐标归一化，需直接检查裁减后的边界。

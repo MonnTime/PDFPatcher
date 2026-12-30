@@ -79,15 +79,26 @@
 				           TextWrapping="Wrap" TextAlignment="Center" />
 			</StackPanel>
 		</Grid>
-		<DockPanel Grid.Row="2" Margin="0,16,0,12">
-			<Label x:Name="_TargetLabel" Target="{Binding ElementName=_Target}" VerticalAlignment="Center" />
-			<controls:FilePickerBox x:Name="_Target" IsTarget="True" Text="{Binding Template}"
-			                        BrowseSelectedFiles="Target_Selected" />
-		</DockPanel>
+		<StackPanel Grid.Row="2" Margin="0,12,0,12">
+			<DockPanel x:Name="_InfoRow" Visibility="Collapsed" Margin="0,0,0,8">
+				<Label Content="P_DF 信息文件：" Target="{Binding ElementName=_Info}" Width="116" VerticalAlignment="Center"/>
+				<Button x:Name="_Export" DockPanel.Dock="Right" Content="导出信息文件(_C)" Margin="8,0,0,0"/>
+				<Button x:Name="_BrowseInfo" DockPanel.Dock="Right" Content="浏览…" Margin="8,0,0,0"/>
+				<ComboBox x:Name="_Info" IsEditable="True" IsTextSearchEnabled="False" AllowDrop="True"/>
+			</DockPanel>
+			<DockPanel>
+				<Label x:Name="_TargetLabel" Target="{Binding ElementName=_Target}" VerticalAlignment="Center" />
+				<controls:FilePickerBox x:Name="_Target" IsTarget="True" Text="{Binding Template}"
+				                        BrowseSelectedFiles="Target_Selected" />
+			</DockPanel>
+		</StackPanel>
 		<DockPanel Grid.Row="3">
 			<Button x:Name="_Apply" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}"
 			        Margin="8,0,0,0" IsDefault="True" />
 			<Button x:Name="_Options" DockPanel.Dock="Right" />
+			<Button x:Name="_InfoOptions" DockPanel.Dock="Left" Visibility="Collapsed" Content="信息文件配置…"/>
+			<TextBlock x:Name="_BatchHint" DockPanel.Dock="Left" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center"
+				Text="批量导入按源文件同名 XML、TXT 查找" TextWrapping="Wrap" MaxWidth="180"/>
 			<CheckBox x:Name="_Choice" VerticalAlignment="Center" />
 		</DockPanel>
 	</Grid>

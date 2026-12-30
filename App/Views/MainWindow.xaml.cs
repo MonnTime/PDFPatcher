@@ -229,6 +229,7 @@ namespace PDFPatcher.Views
 			if (!_Pages.TryGetValue(item.Function, out var page)) {
 				switch (item.Function) {
 					case Function.Patcher: page = new Pages.PatcherPage(_Runner); break;
+					case Function.InfoExchanger: page = new Pages.InfoExchangePage(_Runner); break;
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
 					case Function.Ocr: page = new Pages.OcrPage(_Runner); break;
 					case Function.BookmarkGenerator: page = new Pages.AutoBookmarkPage(_Runner); break;
@@ -375,6 +376,18 @@ namespace PDFPatcher.Views
 				case Commands.Open when ActivePage is Pages.PdfListPage list:
 					list.OpenFiles();
 					break;
+				case Commands.SaveBookmark when ActivePage is Pages.InfoExchangePage info:
+					info.Export();
+					break;
+				case Commands.Action when ActivePage is Pages.InfoExchangePage info:
+					info.RunDefaultAction();
+					break;
+				case Commands.InfoFileOptions when ActivePage is Pages.InfoExchangePage info:
+					info.ShowInfoOptions();
+					break;
+				case Commands.Options when ActivePage is Pages.InfoExchangePage info:
+					info.ShowOptions();
+					break;
 				case Commands.Options when ActivePage is Pages.PatcherPage patcher:
 					patcher.ShowOptions();
 					break;
@@ -503,8 +516,13 @@ namespace PDFPatcher.Views
 			if (_Closing || HasFileTask) {
 				return;
 			}
+			if (function == Function.InfoFileOptions) {
+				Dialogs.InfoOptionsDialog.Edit(this);
+				return;
+			}
 			if (function == Function.PatcherOptions) {
 				if (ActivePage is Pages.PatcherPage patcher) patcher.ShowOptions();
+				else if (ActivePage is Pages.InfoExchangePage info) info.ShowOptions();
 				else Dialogs.PatcherOptionsDialog.Edit(this, null);
 				return;
 			}

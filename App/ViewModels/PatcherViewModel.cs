@@ -23,12 +23,7 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 		var open = AppContext.MainForm.ShellBridge.OtherDocumentPaths(null);
 		var dispatcher = Dispatcher.CurrentDispatcher;
 		var importInfo = ImportInfo;
-		var i = AppContext.Importer;
-		var batch = new PatchDocumentBatch(Copy(AppContext.Patcher), new ImporterOptions {
-			ImportDocProperties = i.ImportDocProperties, ImportBookmarks = i.ImportBookmarks,
-			ImportPageLinks = i.ImportPageLinks, KeepPageLinks = i.KeepPageLinks,
-			ImportViewerPreferences = i.ImportViewerPreferences, ImportPageSettings = i.ImportPageSettings
-		});
+		var batch = new PatchDocumentBatch(Copy(AppContext.Patcher), InfoSettings.Copy(AppContext.Importer));
 		void Accepted() => dispatcher.Invoke(() => {
 			AppContext.SourceFiles = paths;
 			AppContext.TargetFile = template;
@@ -75,7 +70,7 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 		return result;
 	}
 
-	static GeneralInfo Copy(GeneralInfo m) => new() {
+	internal static GeneralInfo Copy(GeneralInfo m) => new() {
 		SpecifyMetaData = m.SpecifyMetaData, RewriteXmp = m.RewriteXmp, Title = m.Title, Author = m.Author,
 		Subject = m.Subject, Keywords = m.Keywords, Creator = m.Creator, Producer = m.Producer,
 		CreationDate = m.CreationDate, ModDate = m.ModDate

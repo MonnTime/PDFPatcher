@@ -210,6 +210,11 @@ partial class SaveDocumentTests {
 		Require(_Error!=null,"Bookmark default command");
 		_Error=null;
 		nav.SelectedIndex=9;
+		var exchange=(FrameworkElement)body.Content;
+		Require(((Button)exchange.FindName("_Apply")).IsDefault && main.AcceptButton==null,"Info default");
+		Choose(a,()=>Click(open));
+		Until(()=>exchange.IsEnabled && ((DataGrid)exchange.FindName("_Files")).Items.Count==1);
+		nav.SelectedIndex=1;
 		var auto=(FunctionControl)Page();
 		// 在剩余托管页隔离按键路由，避免实际启动导入。
 		auto.DefaultButton.Click-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),auto,
