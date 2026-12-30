@@ -9,6 +9,8 @@ using PDFPatcher.Common;
 using PDFPatcher.Processor;
 using C = PDFPatcher.Constants.Coordinates;
 using O = PDFPatcher.Constants.Ocr;
+using Matrix = System.Windows.Media.Matrix;
+using Rect = System.Windows.Rect;
 
 namespace PDFPatcher.Services.Ocr;
 
@@ -69,8 +71,6 @@ internal static class OcrXmlValidator
 		return n;
 	}
 
-	// 提图器读取完整位图，写回的文字却不继承绘图时的裁切路径。
-	// 在提图合并前按实际绘制次数核对，避免用首片矩阵定位整幅拼图。
 	// GDI+ 保存的 RGB 图也可能带全白 alpha 通道。只接受能逐字节核实的简单灰度蒙版。
 	static bool HasOpaqueAlpha(PdfStream image) {
 		if (!image.Contains(PdfName.SMASK)) return true;
@@ -100,15 +100,45 @@ internal static class OcrXmlValidator
 		return input.Read(buffer, 0, 1) <= 0;
 	}
 
+	static double Coordinate(PdfObject value, int p) {
+		if (value is not PdfNumber number || Double.IsNaN(number.DoubleValue) || Double.IsInfinity(number.DoubleValue))
+			throw new InvalidDataException($"第 {p} 页坐标异常，无法排除遮挡。");
+		return number.DoubleValue;
+	}
+
+	static void CheckOverlap(List<Rect> images, Rect bounds, int p) {
+		foreach (var previous in images) {
+			OcrBatch.CheckCancellation();
+			var overlap = Rect.Intersect(previous, bounds);
+			if (overlap.Width > 0 && overlap.Height > 0)
+				throw new InvalidDataException($"第 {p} 页图片与后绘图片或批注重叠，无法排除遮挡。");
+		}
+	}
+
+	static void CheckAnnotations(PdfDictionary page, List<Rect> images, int p) {
+		if (!page.Contains(PdfName.ANNOTS)) return;
+		var notes = page.GetAsArray(PdfName.ANNOTS);
+		if (notes == null) throw new InvalidDataException($"第 {p} 页批注列表异常，无法排除遮挡。");
+		for (int i = 0; i < notes.Size; i++) {
+			var rect = notes.GetAsDict(i)?.GetAsArray(PdfName.RECT);
+			if (rect?.Size != 4) throw new InvalidDataException($"第 {p} 页批注范围异常，无法排除遮挡。");
+			System.Windows.Point Point(int n) => new(Coordinate(rect.GetAsNumber(n), p), Coordinate(rect.GetAsNumber(n + 1), p));
+			CheckOverlap(images, new Rect(Point(0), Point(2)), p);
+		}
+	}
+
+	// 提图器读取完整位图。按绘制顺序核对裁切和遮挡，并在合并前核对绘制次数。
 	static void CheckImageDraws(PdfReader pdf, int p, int expected) {
-		var resources = pdf.GetPageN(p).GetAsDict(PdfName.RESOURCES);
+		var page = pdf.GetPageN(p);
+		var resources = page.GetAsDict(PdfName.RESOURCES);
 		var objects = resources?.GetAsDict(PdfName.XOBJECT);
-		var states = new Stack<(bool Clipped, bool Transparency)>();
-		bool clipped = false, transparency = false;
+		var states = new Stack<(bool Clipped, bool Transparency, bool InvisibleText, Matrix Transform)>();
+		bool clipped = false, transparency = false, invisibleText = false;
+		var transform = Matrix.Identity;
+		var images = new List<Rect>();
 		// 标记内容的嵌套独立于 q/Q。普通结构标签和已有 OCR 层仍可使用。
 		var marked = new Stack<bool>();
 		bool optional = false;
-		int count = 0;
 		var tokenizer = new PRTokeniser(new RandomAccessFileOrArray(pdf.GetPageContent(p)));
 		try {
 			var parser = new PdfContentParser(tokenizer);
@@ -116,10 +146,15 @@ internal static class OcrXmlValidator
 			while (parser.Parse(args).Count > 0) {
 				OcrBatch.CheckCancellation();
 				switch (args[args.Count - 1].ToString()) {
-					case "q": states.Push((clipped, transparency)); break;
+					case "q": states.Push((clipped, transparency, invisibleText, transform)); break;
 					case "Q":
 						if (states.Count == 0) throw new InvalidDataException($"第 {p} 页裁切状态异常。");
-						(clipped, transparency) = states.Pop();
+						(clipped, transparency, invisibleText, transform) = states.Pop();
+						break;
+					case "cm":
+						if (args.Count != 7) throw new InvalidDataException($"第 {p} 页变换矩阵异常。");
+						transform.Prepend(new Matrix(Coordinate(args[0], p), Coordinate(args[1], p), Coordinate(args[2], p),
+							Coordinate(args[3], p), Coordinate(args[4], p), Coordinate(args[5], p)));
 						break;
 					case "gs":
 						var state = args[0] is PdfName key ? resources?.GetAsDict(PdfName.EXTGSTATE)?.GetAsDict(key) : null;
@@ -138,11 +173,16 @@ internal static class OcrXmlValidator
 						break;
 					case "f": case "F": case "f*": case "B": case "B*": case "b": case "b*":
 					case "S": case "s": case "sh":
-						if (count > 0) throw new InvalidDataException($"第 {p} 页图片之后绘制了图形，无法排除遮挡。");
+						if (images.Count > 0) throw new InvalidDataException($"第 {p} 页图片之后绘制了图形，无法排除遮挡。");
 						break;
 					case "W": case "W*": clipped = true; break;
 					case "Tr":
+						invisibleText = args.Count == 2 && args[0] is PdfNumber tr && tr.DoubleValue == 3;
 						if (args[0] is not PdfNumber mode || mode.IntValue >= 4) clipped = true;
+						break;
+					case "Tj": case "TJ": case "'": case "\"":
+						if (images.Count > 0 && !invisibleText)
+							throw new InvalidDataException($"第 {p} 页图片之后绘制了文字，无法排除遮挡。");
 						break;
 					case "BI":
 						throw new InvalidDataException($"第 {p} 页无法核实内联图片的裁切范围。");
@@ -151,6 +191,12 @@ internal static class OcrXmlValidator
 						if (!PdfName.IMAGE.Equals(image?.GetAsName(PdfName.SUBTYPE))) {
 							throw new InvalidDataException($"第 {p} 页无法核实嵌套对象的裁切范围。");
 						}
+						// 小图也可能放大到整页。先用页面坐标检查，再应用提图尺寸门槛。
+						var bounds = Rect.Transform(new Rect(0, 0, 1, 1), transform);
+						if (!(bounds.Width > 0 && bounds.Height > 0) || Double.IsInfinity(bounds.Width + bounds.Height)
+							|| Double.IsNaN(bounds.X + bounds.Y) || Double.IsInfinity(bounds.X + bounds.Y))
+							throw new InvalidDataException($"第 {p} 页图片范围异常，无法排除遮挡。");
+						CheckOverlap(images, bounds, p);
 						if (image.GetAsNumber(PdfName.WIDTH)?.IntValue < 100 || image.GetAsNumber(PdfName.HEIGHT)?.IntValue < 100) break;
 						if (clipped) throw new InvalidDataException($"第 {p} 页图片使用裁切路径，无法确认文字是否可见。");
 						if (optional || image.Contains(PdfName.OC)) throw new InvalidDataException($"第 {p} 页图片属于可选图层，无法确认文字是否可见。");
@@ -158,7 +204,7 @@ internal static class OcrXmlValidator
 							|| image.Contains(PdfName.SMASKINDATA) || !HasOpaqueAlpha(image)) {
 							throw new InvalidDataException($"第 {p} 页图片使用透明度、混合模式或蒙版，无法确认文字是否可见。");
 						}
-						count++;
+						images.Add(bounds);
 						break;
 				}
 			}
@@ -166,7 +212,8 @@ internal static class OcrXmlValidator
 		finally { tokenizer.Close(); }
 		if (states.Count != 0) throw new InvalidDataException($"第 {p} 页裁切状态未还原。");
 		if (marked.Count != 0) throw new InvalidDataException($"第 {p} 页标记内容未闭合。");
-		if (count != expected) throw new InvalidDataException($"第 {p} 页图片绘制次数与识别结果不符，无法可靠定位分片或缺失图片。");
+		if (images.Count != expected) throw new InvalidDataException($"第 {p} 页图片绘制次数与识别结果不符，无法可靠定位分片或缺失图片。");
+		CheckAnnotations(page, images, p);
 	}
 
 	static void ValidatePage(XmlElement page, int p, PdfReader pdf, List<OcrTextPlacement> placements) {

@@ -160,6 +160,41 @@ class OcrWritebackTests : IDialogService {
 		Console.WriteLine("PASS clipping, form, tiles, gap, restored graphics state and offset crop");
 	}
 
+	static void Overlay(PdfWriter writer,string mode) {
+		var c=writer.DirectContent;
+		if(mode=="tiny") {
+			var white=iTextSharp.text.Image.GetInstance(2,2,1,8,new byte[]{255,255,255,255});
+			c.AddImage(white,400,0,0,120,0,0);
+		}
+		if(mode=="nested") {
+			c.SaveState();
+			c.ConcatCTM(0.5f,0,0,0.5f,-200,0);
+			c.AddImage(iTextSharp.text.Image.GetInstance(Path.GetFullPath("pic.png")),800,0,0,240,410,0);
+			c.RestoreState();
+		}
+		if(mode=="text" || mode=="invisible" || mode=="restoreText") {
+			if(mode=="restoreText")c.SetLiteral("q BT 3 Tr ET Q\n");
+			c.BeginText();
+			c.SetFontAndSize(BaseFont.CreateFont(),650);
+			if(mode=="invisible")c.SetTextRenderingMode(3);
+			if(mode=="text")c.SetTextRenderingMode(0);
+			c.SetGrayFill(1);
+			c.SetTextMatrix(-50,0);
+			c.ShowText("I");
+			c.EndText();
+		}
+		if(mode=="annotation" || mode=="outside") {
+			int x=mode=="outside"?410:0;
+			var note=PdfAnnotation.CreateSquareCircle(writer,new iTextSharp.text.Rectangle(x,0,x+400,120),"",true);
+			var ap=PdfAppearance.CreateAppearance(writer,400,120);
+			ap.SetGrayFill(1);
+			ap.Rectangle(0,0,400,120);
+			ap.Fill();
+			note.SetAppearance(PdfAnnotation.APPEARANCE_NORMAL,ap);
+			writer.AddAnnotation(note);
+		}
+	}
+
 	static void Visibility() {
 		Directory.CreateDirectory("visibility-out");
 		File.WriteAllText("visibility-out/image.pdf","keep");
@@ -168,8 +203,9 @@ class OcrWritebackTests : IDialogService {
 			bmp.SetPixel(799,239,System.Drawing.Color.Transparent);
 			bmp.Save("soft.png",System.Drawing.Imaging.ImageFormat.Png);
 		}
-		foreach(var mode in new[]{"alpha","layer","cover","soft","restored","background","opaque","ended"}) {
-			var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(400,120));
+		foreach(var mode in new[]{"alpha","layer","cover","soft","restored","background","opaque","ended",
+			"tiny","nested","text","invisible","restoreText","annotation","outside"}) {
+			var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(mode=="outside"?820:400,120));
 			var writer=PdfWriter.GetInstance(doc,File.Create("image.pdf"));
 			doc.Open();
 			var c=writer.DirectContent;
@@ -188,9 +224,11 @@ class OcrWritebackTests : IDialogService {
 			c.AddImage(image,400,0,0,120,0,0);
 			if(mode=="layer")c.EndLayer();
 			if(mode=="cover"){c.SetGrayFill(1);c.Rectangle(0,0,400,120);c.Fill();}
+			Overlay(writer,mode);
 			c.RestoreState();
 			doc.Close();
-			if(mode=="restored" || mode=="background" || mode=="opaque" || mode=="ended") {
+			if(mode=="restored" || mode=="background" || mode=="opaque" || mode=="ended"
+				|| mode=="invisible" || mode=="outside") {
 				Run(new[]{"image.pdf"},"image.xml","visible-"+mode+".pdf");
 				Require(File.Exists("visible-"+mode+".pdf"),mode);
 				continue;
@@ -201,12 +239,13 @@ class OcrWritebackTests : IDialogService {
 				throw new Exception("unsafe writeback: "+mode);
 			}
 			catch(InvalidDataException ex) {
-				Require(ex.Message.Contains(mode=="layer"?"图层":mode=="cover"?"遮挡":"透明度"),mode+": "+ex.Message);
+				string reason=mode=="layer"?"图层":mode=="alpha" || mode=="soft"?"透明度":"遮挡";
+				Require(ex.Message.Contains(reason),mode+": "+ex.Message);
 			}
 			Require(!File.Exists("visibility-out/a.pdf") && File.ReadAllText("visibility-out/image.pdf")=="keep"
 				&& source.SequenceEqual(File.ReadAllBytes("image.pdf")) && File.ReadAllText("image.xml")==Xml,mode);
 		}
-		Console.WriteLine("PASS transparency, optional content, overlay, mask and visible controls");
+		Console.WriteLine("PASS transparency, optional content, paths, mask, images, text, annotations and visible controls");
 	}
 
 	static void Encrypted() {
