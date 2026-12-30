@@ -96,6 +96,78 @@ class InfoExchangeTests : ExtractPageTests, IDialogService {
 				root.GetAsDict(PdfName.FIRST).GetAsString(PdfName.TITLE).ToUnicodeString()=="Child","nested");
 		}
 	}
+	static void PageSample(string name,params int[] styles) {
+		var seed=Sample(name+"-seed.pdf","sample",styles.Length);
+		using(var pdf=new PdfReader(seed))
+		using(var stamp=new PdfStamper(pdf,File.Open(name+".pdf",FileMode.CreateNew))) {
+			for(int i=0;i<styles.Length;i++) {
+				var page=pdf.GetPageN(i+1);
+				switch(styles[i]) {
+					case 1: page.Put(PdfName.MEDIABOX,new PdfRectangle(0,0,420,595));break;
+					case 2: page.Put(PdfName.ROTATE,new PdfNumber(90));break;
+					case 3: page.Put(PdfName.CROPBOX,new PdfRectangle(12,16,500,730));break;
+					case 4: page.Put(PdfName.TRIMBOX,new PdfRectangle(21,22,480,710));break;
+					case 5: page.Put(PdfName.ARTBOX,new PdfRectangle(24,25,460,690));break;
+					case 6: page.Put(PdfName.BLEEDBOX,new PdfRectangle(9,10,510,740));break;
+				}
+			}
+		}
+	}
+	static void RoundTrip(string name,string ranges,string unit) {
+		var source=Path.GetFullPath(name+".pdf");
+		var hash=Hash(source);
+		var xml=name+"-pages.xml";
+		var output=name+"-roundtrip.pdf";
+		Add(source);
+		Exporter.UnitConverter.Unit=unit;
+		Run("page export "+name,xml);
+		var nodes=Read(xml).SelectNodes("/PDF信息/页面设置/页面").Cast<XmlElement>().ToArray();
+		Require(String.Join(",",nodes.Select(n=>n.GetAttribute("页码范围")))==ranges,"ranges "+name);
+		LastPageWarning=false;
+		Run("page import "+name,xml,output);
+		Require(!LastPageWarning && hash==Hash(source),"unexpected warning or source change");
+		using(var before=new PdfReader(source))
+		using(var after=new PdfReader(output)) {
+			Require(before.NumberOfPages==after.NumberOfPages,"page count");
+			for(int i=1;i<=before.NumberOfPages;i++) {
+				Require(before.GetPageRotation(i)==after.GetPageRotation(i) &&
+					before.GetPageContent(i).SequenceEqual(after.GetPageContent(i)),name+" rotation/content "+i);
+				foreach(var key in new[]{"media","crop","art","bleed","trim"}) {
+					var left=key=="media"?before.GetPageSize(i):key=="crop"?before.GetCropBox(i):before.GetBoxSize(i,key);
+					var right=key=="media"?after.GetPageSize(i):key=="crop"?after.GetCropBox(i):after.GetBoxSize(i,key);
+					if(left==null || right==null)Require(left==right,name+" missing "+key);
+					else {
+						float tolerance=unit=="点"?0.001f:0.04f;
+						Require(Math.Abs(left.Left-right.Left)<tolerance && Math.Abs(left.Bottom-right.Bottom)<tolerance &&
+							Math.Abs(left.Right-right.Right)<tolerance && Math.Abs(left.Top-right.Top)<tolerance,name+" "+key+" "+i);
+					}
+				}
+			}
+		}
+	}
+	static void CheckInvalidGroups() {
+		var type=typeof(App).Assembly.GetType("PDFPatcher.Services.InfoExportBatch");
+		var batch=Activator.CreateInstance(type,Instance,null,new object[]{Exporter,new string[0]},null);
+		var verify=type.GetMethod("VerifyPageSettings",Instance);
+		using(var pdf=new PdfReader("mixed.pdf")) {
+			foreach(var test in new[]{"old","gap","overlap","missing","rotation","crop","empty"}) {
+				var doc=Read(test=="old"?"baseline/mixed.xml":"mixed-pages.xml");
+				var pages=doc.DocumentElement["页面设置"];
+				var last=(XmlElement)pages.LastChild;
+				switch(test) {
+					case "gap":last.SetAttribute("页码范围","3");break;
+					case "overlap":last.SetAttribute("页码范围","1-2");break;
+					case "missing":pages.RemoveChild(last);break;
+					case "rotation":last.SetAttribute("旋转角度","90");break;
+					case "crop":last.SetAttribute("截取边框","1 2 3 4");break;
+					case "empty":last.RemoveAttribute("页码范围");break;
+				}
+				try {verify.Invoke(batch,new object[]{pdf,doc,"mixed.pdf"});throw new Exception("accepted "+test);}
+				catch(System.Reflection.TargetInvocationException ex){Require(ex.InnerException is InvalidDataException,ex.ToString());}
+			}
+		}
+		Console.WriteLine("PASS 7 invalid page settings rejected");
+	}
 	static void Test() {
 		string a=Path.GetFullPath("A.pdf"),b=Sample("B.pdf","B",2);
 		string ha=Hash(a),hb=Hash(b);
@@ -132,9 +204,21 @@ class InfoExchangeTests : ExtractPageTests, IDialogService {
 		File.WriteAllText("old.xml","old");
 		Run("Big5 refused","old.xml",null,"失败",0);
 		Exporter.Encoding="UTF-8";
-		Add(Path.GetFullPath("mixed.pdf"));
-		Run("mixed last page blocked","old.xml",null,"失败",0,6);
-		Require(File.ReadAllText("old.xml")=="old","mixed corrupted target");
+		Require(File.ReadAllText("old.xml")=="old","Big5 corrupted target");
+		PageSample("single",0);
+		PageSample("same",0,0,0,0);
+		PageSample("groups",0,0,1,1,0,0);
+		PageSample("changes",0,1,2,3,4,5,6);
+		PageSample("rotate",0,0,0,2);
+		PageSample("crop",0,0,0,3);
+		RoundTrip("single","1","点");
+		RoundTrip("same","1-4","毫米");
+		RoundTrip("groups","1-2,3-4,5-6","厘米");
+		RoundTrip("changes","1,2,3,4,5,6,7","点");
+		RoundTrip("rotate","1-3,4","英寸");
+		RoundTrip("crop","1-3,4","点");
+		RoundTrip("mixed","1,2","厘米");
+		CheckInvalidGroups();
 		Exporter.ExtractPageSettings=false;
 		Run("mixed metadata only","mixed.xml");
 		Require(Read("mixed.xml").DocumentElement["页面设置"]==null,"mixed settings omitted");

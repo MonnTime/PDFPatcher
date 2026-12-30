@@ -316,28 +316,24 @@ namespace PDFPatcher.Processor
 
 		internal void ExtractPageSettings(XmlWriter w) {
 			int n = _reader.NumberOfPages;
-			PageSettings active = null, current;
-			int fromP = 1, toP;
-			for (int i = 1; i <= n; i++) {
-				Tracker.IncrementProgress(1);
-				current = PageSettings.FromReader(_reader, i, _options.UnitConverter);
-				if (PageSettings.HavingSameDimension(active, current) && i != n) {
-					continue;
-				}
-				if (i == 1) {
-					active = current;
-					if (n > i) {
-						continue;
-					}
-				}
-				toP = i == n ? n : i - 1;
-				active.PageRange = (fromP != toP) ? String.Concat(fromP.ToText(), '-', toP.ToText()) : toP.ToText();
+			PageSettings active = null;
+			int first = 1;
+			void WriteGroup(int last) {
+				active.PageRange = first == last ? last.ToText() : String.Concat(first.ToText(), '-', last.ToText());
 				w.WriteStartElement(Constants.Content.Page);
 				active.WriteXml(w);
 				w.WriteEndElement();
-				fromP = i;
+			}
+			for (int i = 1; i <= n; i++) {
+				Tracker.IncrementProgress(1);
+				var current = PageSettings.FromReader(_reader, i, _options.UnitConverter);
+				if (PageSettings.HavingSameDimension(active, current)) continue;
+				if (active != null) WriteGroup(i - 1);
+				first = i;
 				active = current;
 			}
+			// 末页也可能单独成组，所有页面比较完毕后再写出最后一组。
+			if (active != null) WriteGroup(n);
 		}
 
 		private static void ExportViewerPreferences(PdfDictionary preferences, XmlWriter w) {

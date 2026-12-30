@@ -9,6 +9,7 @@ using iTextSharp.text.pdf;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
 using PDFPatcher.Processor;
+using PageFields = PDFPatcher.Constants.Content.PageSettings;
 
 namespace PDFPatcher.Services;
 
@@ -253,12 +254,34 @@ internal sealed class InfoExportBatch(ExporterOptions options, string[] openDocu
 			if (xml.PdfDocumentPath != source || xml.DocumentElement.GetAttribute(Constants.Info.PageNumber) != pdf.NumberOfPages.ToString()
 				|| options.ExportBookmarks && xml.DocumentElement[Constants.DocumentBookmark] == null)
 				throw new IOException("导出的信息文件不完整：" + source);
-			// 旧导出器可能将最后一页并入上一组，即使两页尺寸或旋转不同。
-			if (options.ExtractPageSettings && pdf.NumberOfPages > 1 && !PageSettings.HavingSameDimension(
-				PageSettings.FromReader(pdf, pdf.NumberOfPages - 1, options.UnitConverter),
-				PageSettings.FromReader(pdf, pdf.NumberOfPages, options.UnitConverter)))
-				throw new IOException("末页设置与前页不同，旧导出器无法完整保存。请取消导出页面设置：" + source);
+			if (options.ExtractPageSettings) VerifyPageSettings(pdf, xml, source);
 		}
+	}
+
+	void VerifyPageSettings(PdfReader pdf, PdfInfoXmlDocument xml, string source) {
+		// 生成器只写连续正向区间。不能让通用页码解析器把空范围回退成全页。
+		int next = 1;
+		var groups = xml.DocumentElement.SelectNodes(PageFields.ThisName + "/" + Constants.Content.Page);
+		foreach (XmlElement group in groups) {
+			var range = group.GetAttribute(Constants.PageRange);
+			var ends = range.Split('-');
+			if (ends.Length > 2 || !Int32.TryParse(ends[0], out int first) || first != next
+				|| !Int32.TryParse(ends[ends.Length - 1], out int last) || last < first || last > pdf.NumberOfPages
+				|| group.HasAttribute(Constants.PageFilterTypes.ThisName))
+				throw new InvalidDataException($"导出的页面设置范围不连续或无效：{range}，文件：{source}");
+			var actual = new PageSettings {
+				PageSize = group.GetValue(PageFields.MediaBox), CropBox = group.GetValue(PageFields.CropBox),
+				TrimBox = group.GetValue(PageFields.TrimBox), ArtBox = group.GetValue(PageFields.ArtBox),
+				BleedBox = group.GetValue(PageFields.BleedBox), Rotation = Int32.Parse(group.GetValue(PageFields.Rotation, "0"))
+			};
+			for (; next <= last; next++) {
+				CancelIfRequested();
+				var expected = PageSettings.FromReader(pdf, next, options.UnitConverter);
+				if (!PageSettings.HavingSameDimension(expected, actual))
+					throw new InvalidDataException($"导出后第 {next} 页尺寸、裁剪或旋转复读不一致：{source}");
+			}
+		}
+		if (next <= pdf.NumberOfPages) throw new InvalidDataException($"导出的页面设置缺少第 {next} 页：{source}");
 	}
 
 	static IEnumerable<(int, string, string)> Entries(XmlElement parent, int depth = 0) {
