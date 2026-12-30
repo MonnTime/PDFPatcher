@@ -69,7 +69,54 @@ internal static class OcrXmlValidator
 		return n;
 	}
 
+	// 提图器读取完整位图，写回的文字却不继承绘图时的裁切路径。
+	// 在提图合并前按实际绘制次数核对，避免用首片矩阵定位整幅拼图。
+	static void CheckImageDraws(PdfReader pdf, int p, int expected) {
+		var objects = pdf.GetPageN(p).GetAsDict(PdfName.RESOURCES)?.GetAsDict(PdfName.XOBJECT);
+		var states = new Stack<bool>();
+		bool clipped = false;
+		int count = 0;
+		var tokenizer = new PRTokeniser(new RandomAccessFileOrArray(pdf.GetPageContent(p)));
+		try {
+			var parser = new PdfContentParser(tokenizer);
+			var args = new List<PdfObject>();
+			while (parser.Parse(args).Count > 0) {
+				OcrBatch.CheckCancellation();
+				switch (args[args.Count - 1].ToString()) {
+					case "q": states.Push(clipped); break;
+					case "Q":
+						if (states.Count == 0) throw new InvalidDataException($"第 {p} 页裁切状态异常。");
+						clipped = states.Pop();
+						break;
+					case "W": case "W*": clipped = true; break;
+					case "Tr":
+						if (args[0] is not PdfNumber mode || mode.IntValue >= 4) clipped = true;
+						break;
+					case "BI":
+						throw new InvalidDataException($"第 {p} 页无法核实内联图片的裁切范围。");
+					case "Do":
+						var image = args[0] is PdfName name ? objects?.GetAsStream(name) : null;
+						if (!PdfName.IMAGE.Equals(image?.GetAsName(PdfName.SUBTYPE))) {
+							throw new InvalidDataException($"第 {p} 页无法核实嵌套对象的裁切范围。");
+						}
+						if (image.GetAsNumber(PdfName.WIDTH)?.IntValue < 100 || image.GetAsNumber(PdfName.HEIGHT)?.IntValue < 100) break;
+						if (clipped) throw new InvalidDataException($"第 {p} 页图片使用裁切路径，无法确认文字是否可见。");
+						count++;
+						break;
+				}
+			}
+		}
+		finally { tokenizer.Close(); }
+		if (states.Count != 0) throw new InvalidDataException($"第 {p} 页裁切状态未还原。");
+		if (count != expected) throw new InvalidDataException($"第 {p} 页图片绘制次数与识别结果不符，无法可靠定位分片或缺失图片。");
+	}
+
 	static void ValidatePage(XmlElement page, int p, PdfReader pdf, List<OcrTextPlacement> placements) {
+		CheckImageDraws(pdf, p, page.ChildNodes.Count);
+		var crop = pdf.GetCropBox(p);
+		var media = pdf.GetPageSize(p);
+		bool Inside(double x, double y) => x >= Math.Max(media.Left, crop.Left) && x <= Math.Min(media.Right, crop.Right)
+			&& y >= Math.Max(media.Bottom, crop.Bottom) && y <= Math.Min(media.Top, crop.Top);
 		using var workspace = new OcrWorkspace();
 		var extractor = workspace.Extract(pdf, p);
 		if (extractor.PosList.Count != page.ChildNodes.Count) {
@@ -90,6 +137,12 @@ internal static class OcrXmlValidator
 				throw new InvalidDataException($"第 {p} 页第 {index} 幅图片的尺寸、位置或内容无效。");
 			}
 			OcrProtocol.CheckSize(w, h);
+			double left = matrix[4], bottomEdge = matrix[5];
+			if (!Inside(left, bottomEdge) || !Inside(left + matrix[0], bottomEdge + matrix[1])
+				|| !Inside(left + matrix[2], bottomEdge + matrix[3])
+				|| !Inside(left + matrix[0] + matrix[2], bottomEdge + matrix[1] + matrix[3])) {
+				throw new InvalidDataException($"第 {p} 页第 {index} 幅图片超出页面裁切范围，无法确认文字是否可见。");
+			}
 			using var raw = new FreeImageAPI.FreeImageBitmap(actual.Image.FileName);
 			using var bitmap = raw.ToBitmap();
 			if (bitmap.Width != w || bitmap.Height != h) throw new InvalidDataException($"第 {p} 页源图尺寸变化。");

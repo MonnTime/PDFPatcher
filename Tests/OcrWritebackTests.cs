@@ -110,6 +110,56 @@ class OcrWritebackTests : IDialogService {
 		Console.WriteLine("PASS forms, outline, native text, rotation, skew, repeated image, unselected page and repeat");
 	}
 
+	static void Clipping() {
+		Directory.CreateDirectory("clip-out");
+		File.WriteAllText("clip-out/clip.pdf","keep");
+		File.WriteAllText("clip.xml",Xml);
+		foreach(var mode in new[]{"W","W*","crop","tiles","gap","form","restored","offset"}) {
+			var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(420,350));
+			var writer=PdfWriter.GetInstance(doc,File.Create("clip.pdf"));
+			if(mode=="crop" || mode=="offset")
+				writer.CropBoxSize=new iTextSharp.text.Rectangle(mode=="crop"?200:10,10,415,340);
+			doc.Open();
+			var canvas=writer.DirectContent;
+			var image=iTextSharp.text.Image.GetInstance(Path.GetFullPath("pic.png"));
+			if(mode=="W" || mode=="W*" || mode=="restored") {
+				canvas.SaveState();
+				canvas.Rectangle(200,0,200,120);
+				if(mode=="W*")canvas.EoClip();else canvas.Clip();
+				canvas.NewPath();
+				if(mode=="restored")canvas.RestoreState();
+			}
+			if(mode=="form") {
+				var template=canvas.CreateTemplate(400,120);
+				template.BoundingBox=new iTextSharp.text.Rectangle(200,0,400,120);
+				template.AddImage(image,400,0,0,120,0,0);
+				canvas.AddTemplate(template,0,0);
+			}
+			else if(mode=="offset")canvas.AddImage(image,400,0,0,120,10,10);
+			else canvas.AddImage(image,400,0,0,120,0,0);
+			if(mode=="W" || mode=="W*")canvas.RestoreState();
+			if(mode=="tiles" || mode=="gap")canvas.AddImage(image,400,0,0,120,0,mode=="tiles"?120:180);
+			doc.Close();
+			if(mode=="offset" || mode=="restored") {
+				File.WriteAllText("clip.xml",mode=="offset"?Xml.Replace("120 0 0","120 10 10"):Xml);
+				Run(new[]{"clip.pdf"},"clip.xml",mode+".pdf");
+				Require(File.Exists(mode+".pdf"),mode);
+				continue;
+			}
+			var source=File.ReadAllBytes("clip.pdf");
+			try {
+				Run(new[]{"a.pdf","clip.pdf"},"a.xml","clip-out");
+				throw new Exception("unsafe writeback: "+mode);
+			}
+			catch(InvalidDataException ex) {
+				Require(ex.Message.Contains("裁切") || ex.Message.Contains("分片"),mode+": "+ex.Message);
+			}
+			Require(!File.Exists("clip-out/a.pdf") && File.ReadAllText("clip-out/clip.pdf")=="keep"
+				&& source.SequenceEqual(File.ReadAllBytes("clip.pdf")) && File.ReadAllText("clip.xml")==Xml,mode);
+		}
+		Console.WriteLine("PASS clipping, form, tiles, gap, restored graphics state and offset crop");
+	}
+
 	static void Encrypted() {
 		var doc=new iTextSharp.text.Document();
 		var writer=PdfWriter.GetInstance(doc,File.Create("encrypted.pdf"));
@@ -160,6 +210,7 @@ class OcrWritebackTests : IDialogService {
 			var good = File.ReadAllBytes("first.pdf");
 			File.WriteAllText("old.pdf","keep");
 			Encrypted();
+			Clipping();
 			Compound();
 			foreach(var bad in new[]{Xml.Replace("矩阵","丢失"),Xml.Replace("400 0 0","400 0 1 0"),
 				Xml.Replace("400 0 0","0 0 0"),Xml.Replace("400 0 0","NaN 0 0"),Xml.Replace("400 0 0","399 0 0"),
