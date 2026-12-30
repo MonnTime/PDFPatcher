@@ -7,6 +7,7 @@ try {
     Copy-Item "$PSScriptRoot\..\bin\Release\*" $work -Recurse -Exclude AppConfig.json,OCR
     Copy-Item "$work\PDFPatcher.exe.config" "$work\$Suite.exe.config"
     $sources = @("$PSScriptRoot\$Suite.cs")
+    if ($Suite -eq 'MergeDocumentTests') { $sources += "/r:$work\FreeImageNET.dll" }
     if ($Suite -eq 'OcrPageTests') {
         $sources += "$PSScriptRoot\ExtractPageTests.cs"
         if ($OcrArchives) {

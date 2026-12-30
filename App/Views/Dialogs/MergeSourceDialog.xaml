@@ -17,7 +17,7 @@
 		</StackPanel>
 		<StackPanel x:Name="_Crop">
 			<TextBlock Text="裁剪图片（像素）" Margin="0,4,0,8"/>
-			<TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Text="JPEG 无损裁剪受图像块边界限制。尺寸不符时将停止合并，可尝试将左、上边界改为 16 的倍数。"/>
+			<TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Text="JPEG 无损裁剪尺寸不符时，将按像素精确裁剪并使用无损 PNG，文件可能增大。"/>
 			<UniformGrid Columns="4">
 				<Label Content="左"/><ui:NumberBox x:Name="_Left" Minimum="0" Maximum="100000"/>
 				<Label Content="右"/><ui:NumberBox x:Name="_Right" Minimum="0" Maximum="100000"/>

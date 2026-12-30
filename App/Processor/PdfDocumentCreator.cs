@@ -483,39 +483,49 @@ sealed class PdfDocumentCreator
 	//}
 
 	static iTextImage LoadImage(SourceItem sourceFile, string ext) {
-		var imageItem = sourceFile as SourceItem.Image;
-		var cropOptions = imageItem.Cropping;
-		if (imageItem == null || !cropOptions.NeedCropping) {
+		if (sourceFile is not SourceItem.Image imageItem || !imageItem.Cropping.NeedCropping) {
 			return Image.GetInstance(sourceFile.FilePath.ToString());
 		}
+		var cropOptions = imageItem.Cropping;
 		ext = ext.ToLowerInvariant();
 		using (var fi = new FreeImageBitmap(sourceFile.FilePath)) {
-			if (fi.Height < cropOptions.MinHeight // 不满足尺寸限制
-				|| fi.Width < cropOptions.MinWidth
-				|| fi.Height <= cropOptions.Top + cropOptions.Bottom // 裁剪后尺寸小于 0
-				|| fi.Width <= cropOptions.Left + cropOptions.Right
-				) {
+			if (fi.Height < cropOptions.MinHeight || fi.Width < cropOptions.MinWidth) {
 				return Image.GetInstance(sourceFile.FilePath.ToString());
 			}
-			if (ext == Constants.FileExtensions.Jpg || ext == Constants.FileExtensions.Jpeg) {
-				// is JPEG file
-				var t = sourceFile.FilePath.EnsureExtension(Constants.FileExtensions.Jpg);
-				if (FreeImageBitmap.JPEGCrop(sourceFile.FilePath, t, cropOptions.Left, cropOptions.Top, fi.Width - cropOptions.Right, fi.Height - cropOptions.Bottom)) {
-					iTextImage image;
-					using (var fs = new FileStream(t, FileMode.Open)) {
-						image = Image.GetInstance(fs);
+			var jpeg = ext == Constants.FileExtensions.Jpg || ext == Constants.FileExtensions.Jpeg;
+			var right = fi.Width - cropOptions.Right;
+			var bottom = fi.Height - cropOptions.Bottom;
+			bool Matches(iTextImage image) => image.Width == right - cropOptions.Left && image.Height == bottom - cropOptions.Top;
+			if (jpeg) {
+				if (cropOptions.Left < 0 || cropOptions.Top < 0 || cropOptions.Right < 0 || cropOptions.Bottom < 0
+					|| right <= cropOptions.Left || bottom <= cropOptions.Top)
+					throw new IOException("JPEG 裁剪范围无效。");
+				var t = Path.Combine(Path.GetDirectoryName(sourceFile.FilePath), Guid.NewGuid().ToString("N") + ".jpg");
+				try {
+					if (!FreeImageBitmap.JPEGCrop(sourceFile.FilePath, t, cropOptions.Left, cropOptions.Top, right, bottom))
+						throw new IOException("JPEG 无损裁剪失败。");
+					using (var fs = File.OpenRead(t)) {
+						var image = Image.GetInstance(fs);
+						if (Matches(image)) return image;
 					}
-					File.Delete(t);
-					return image;
 				}
+				finally {
+					File.Delete(t);
+				}
+				// 块边界取整会保留应移除的像素。重新从原图裁剪，避免再次有损压缩。
+			}
+			else if (fi.Height <= cropOptions.Top + cropOptions.Bottom || fi.Width <= cropOptions.Left + cropOptions.Right) {
+				return Image.GetInstance(sourceFile.FilePath.ToString());
 			}
 
-			using (var tmp = fi.Copy(cropOptions.Left, cropOptions.Top, fi.Width - cropOptions.Right, fi.Height - cropOptions.Bottom))
+			using (var tmp = fi.Copy(cropOptions.Left, cropOptions.Top, right, bottom))
 			using (MemoryStream ms = new MemoryStream()) {
-				tmp.Save(ms, fi.ImageFormat);
+				tmp.Save(ms, jpeg ? FREE_IMAGE_FORMAT.FIF_PNG : fi.ImageFormat);
 				ms.Flush();
 				ms.Position = 0;
-				return Image.GetInstance(ms);
+				var result = Image.GetInstance(ms);
+				if (jpeg && !Matches(result)) throw new IOException("JPEG 精确裁剪后尺寸不符。");
+				return result;
 			}
 		}
 	}

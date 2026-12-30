@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using FreeImageAPI;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
@@ -128,10 +127,8 @@ internal sealed class MergeDocumentBatch
 			}
 			if (item is SourceItem.Image image && image.Cropping.NeedCropping
 				&& image.FilePath.HasExtension(Constants.FileExtensions.Jpg, Constants.FileExtensions.Jpeg)) {
-				// 使用 .jpeg，让 EnsureExtension(".jpg") 另建文件。
 				var file = Path.Combine(stage, Guid.NewGuid().ToString("N") + ".jpeg");
 				File.Copy(image.FilePath, file);
-				CheckJpegCrop(file, image);
 				var copy = new SourceItem.Image(file) { Cropping = image.Cropping, Bookmark = image.Bookmark };
 				if (image.HasSubItems) {
 					copy.Items.AddRange(image.Items);
@@ -142,23 +139,6 @@ internal sealed class MergeDocumentBatch
 				PrepareImages(item.Items, stage);
 			}
 		}
-	}
-
-	// FreeImage 无损裁剪可能把左、上边界向外取整到图像块。先用隔离副本验证，
-	// 防止用户要求移除的内容仍出现在已提交的 PDF 中。
-	static void CheckJpegCrop(string file, SourceItem.Image image) {
-		using var source = new FreeImageBitmap(file);
-		var crop = image.Cropping;
-		if (source.Width < crop.MinWidth || source.Height < crop.MinHeight) return;
-		var right = source.Width - crop.Right;
-		var bottom = source.Height - crop.Bottom;
-		if (right <= crop.Left || bottom <= crop.Top) throw new IOException("JPEG 裁剪后尺寸必须大于零：" + image.FileName);
-		var test = Path.ChangeExtension(file, ".check.jpg");
-		if (!FreeImageBitmap.JPEGCrop(file, test, crop.Left, crop.Top, right, bottom))
-			throw new IOException("无法验证 JPEG 裁剪尺寸：" + image.FileName);
-		using var result = new FreeImageBitmap(test);
-		if (result.Width != right - crop.Left || result.Height != bottom - crop.Top)
-			throw new IOException($"JPEG 无损裁剪尺寸不符：{image.FileName}，要求 {right - crop.Left}×{bottom - crop.Top}，实际 {result.Width}×{result.Height}。请调整裁剪边界。");
 	}
 
 	void Merge(List<SourceItem> items, string target, string info, Dictionary<string, string> originals, string original) {

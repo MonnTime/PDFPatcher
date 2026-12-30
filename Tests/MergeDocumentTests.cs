@@ -67,6 +67,25 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 			Require(index == pdf.NumberOfPages && !pdf.IsRebuilt(), target);
 		}
 	}
+	static void CheckCrop(string file,int page,int left,int top,int right,int bottom,bool jpeg) {
+		using(var pdf=new PdfReader(file)) {
+			var images=pdf.GetPageResources(page).GetAsDict(PdfName.XOBJECT);
+			var stream=(PRStream)images.GetAsStream(images.Keys.Single());
+			int width=128-left-right,height=128-top-bottom;
+			Require(stream.GetAsNumber(PdfName.WIDTH).IntValue==width && stream.GetAsNumber(PdfName.HEIGHT).IntValue==height,file+" dimensions");
+			Require((jpeg?PdfName.DCTDECODE:PdfName.FLATEDECODE).Equals(stream.Get(PdfName.FILTER)),file+" encoding");
+			if(jpeg)return;
+			var pixels=PdfReader.GetStreamBytes(stream);
+			Require(pixels.Length==width*height*3,file+" RGB");
+			using(var raw=new FreeImageAPI.FreeImageBitmap("pic.jpg"))
+			using(var src=raw.ToBitmap())
+				for(int y=0;y<height;y++)for(int x=0;x<width;x++) {
+					var color=src.GetPixel(left+x,top+y);
+					int k=(y*width+x)*3;
+					Require(pixels[k]==color.R && pixels[k+1]==color.G && pixels[k+2]==color.B,file+" pixel "+x+","+y+" expected "+color+" got "+pixels[k]);
+				}
+		}
+	}
 	static void Test() {
 		string a = Sample("A.pdf", "B", 12), b = Sample("B.pdf", "C", 2);
 		string ha = Hash(a), hb = Hash(b);
@@ -152,6 +171,10 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 		timer.Stop();
 		Require(cancelled && log.Contains("已经取消操作") && Hash("old.pdf") == old, "Cancel writing");
 		using (var bmp = new System.Drawing.Bitmap(128, 128)) {
+			for(int y=0;y<128;y++)for(int x=0;x<128;x++) {
+				int v=(x*9+y*17)%256;
+				bmp.SetPixel(x,y,System.Drawing.Color.FromArgb(v,x*2,y*2));
+			}
 			bmp.Save("pic.jpg", System.Drawing.Imaging.ImageFormat.Jpeg);
 		}
 		var pic = Item("pic.jpg");
@@ -167,6 +190,25 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 			var images = pdf.GetPageResources(1).GetAsDict(PdfName.XOBJECT);
 			Require(images.GetAsStream(images.Keys.First()).GetAsNumber(PdfName.WIDTH).IntValue == 112, "JPEG crop");
 		}
+		CheckCrop("photo.pdf",1,16,0,0,0,true);
+		SetItems(pic);
+		crop.GetType().GetProperty("Left").SetValue(crop,7,null);
+		crop.GetType().GetProperty("Top").SetValue(crop,9,null);
+		crop.GetType().GetProperty("Right").SetValue(crop,11,null);
+		crop.GetType().GetProperty("Bottom").SetValue(crop,13,null);
+		Merge("four edges","edges.pdf");
+		CheckCrop("edges.pdf",1,7,9,11,13,false);
+		crop.GetType().GetProperty("MinWidth").SetValue(crop,129,null);
+		Merge("skip small JPEG","small.pdf");
+		CheckCrop("small.pdf",1,0,0,0,0,true);
+		crop.GetType().GetProperty("MinWidth").SetValue(crop,128,null);
+		crop.GetType().GetProperty("Right").SetValue(crop,120,null);
+		crop.GetType().GetProperty("Bottom").SetValue(crop,118,null);
+		Merge("one pixel JPEG","pixel.pdf");
+		CheckCrop("pixel.pdf",1,7,9,120,118,false);
+		crop.GetType().GetProperty("Right").SetValue(crop,121,null);
+		Merge("empty JPEG crop","old.pdf",error:true,reply:6);
+		Require(Hash("old.pdf")==old && Hash("pic.jpg")==hash && !Directory.GetDirectories(".",".pdfpatcher-*").Any(),"crop failure protection");
 		File.Copy("pic.jpg", "0001.jpg");
 		var source = Item("photo.pdf");
 		source.GetType().GetProperty("ImportImagesOnly").SetValue(source, true, null);
@@ -176,6 +218,7 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 		using (var pdf = new PdfReader("images.pdf")) Require(pdf.NumberOfPages == 1, "Extracted image");
 		CheckBookmarkImport();
 		CheckPage(a,b);
+		Require(Hash("pic.jpg")==hash && !Directory.GetDirectories(".",".pdfpatcher-*").Any(),"JPEG cleanup");
 		Require(Hash(a) == ha && Hash(b) == hb, "Original PDFs");
 		Console.WriteLine("PASS merge");
 	}
@@ -310,8 +353,8 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 		},true);
 		var crop=Root.Items[0].GetType().GetProperty("Cropping").GetValue(Root.Items[0],null);
 		Require((int)crop.GetType().GetProperty("Left").GetValue(crop,null)==12,"crop option");
-		Merge("unaligned JPEG","loaded.pdf",error:true,reply:6);
-		Require(_Error.Contains("JPEG") && Hash("loaded.pdf")==before,"unaligned target");
+		Merge("unaligned JPEG","loaded.pdf",reply:6);
+		for(int i=1;i<=2;i++)CheckCrop("loaded.pdf",i,12,0,0,0,false);
 		Edit("_SetCroppingOptions",delegate(Window w) {
 			var left=w.FindName("_Left");
 			left.GetType().GetProperty("Value").SetValue(left,16d,null);

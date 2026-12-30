@@ -61,6 +61,7 @@ class MergeComparison {
 				var images=pdf.GetPageResources(1).GetAsDict(PdfName.XOBJECT);
 				int width=images.GetAsStream(images.Keys.First()).GetAsNumber(PdfName.WIDTH).IntValue;
 				Console.WriteLine("Legacy JPEG left={0}, width={1}",left,width);
+				if(width!=(left==12?128:112))throw new Exception("Legacy JPEG baseline changed");
 			}
 		}
 		var disabled = Path.GetFullPath("baseline/disabled.pdf");
