@@ -30,6 +30,10 @@ try {
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     Push-Location $work
     try {
+        if ($Suite -eq 'OcrPageTests') {
+            & "$work\$Suite.exe" engines
+            if ($LASTEXITCODE) { throw 'Simulated engine selection failed' }
+        }
         & "$work\$Suite.exe"
         if ($LASTEXITCODE) { throw "$Suite failed" }
         if ($Suite -eq 'OcrPageTests' -and $OcrArchives) {

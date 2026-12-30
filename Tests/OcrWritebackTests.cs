@@ -301,12 +301,14 @@ class OcrWritebackTests : IDialogService {
 			Clipping();
 			Visibility();
 			Compound();
+			File.WriteAllText("existing-local.txt","<PDF信息/>");
 			foreach(var bad in new[]{Xml.Replace("矩阵","丢失"),Xml.Replace("400 0 0","400 0 1 0"),
 				Xml.Replace("400 0 0","0 0 0"),Xml.Replace("400 0 0","NaN 0 0"),Xml.Replace("400 0 0","399 0 0"),
 				Xml.Replace("800","799"),Xml.Replace("测试","𠮷"),Xml.Replace("测试"," "),
 				Xml.Replace("136","40"),Xml.Replace("136","801"),Xml.Replace("页码=\"1\"","页码=\"3\""),
 				Xml.Replace("文本=","方向=\"纵向\" 文本="),Xml.Replace("</PDF信息>","")+Xml.Replace("<PDF信息>",""),
-				"<PDF信息/>","<PDF信息><识别结果 页码=\"1\"/></PDF信息>","<!DOCTYPE PDF信息>"+Xml,"<bad"}) {
+				"<PDF信息/>","<PDF信息><识别结果 页码=\"1\"/></PDF信息>","<!DOCTYPE PDF信息>"+Xml,
+				"<!DOCTYPE PDF信息 [<!ENTITY ext SYSTEM \"existing-local.txt\">]>"+Xml.Replace("</PDF信息>","&ext;</PDF信息>"),"<bad"}) {
 				File.WriteAllText("b.xml",bad);
 				Reject(delegate{Run(new[]{"first.pdf"},"b.xml","old.pdf");});
 				Require(File.ReadAllText("old.pdf")=="keep" && File.ReadAllText("b.xml")==bad,"changed old target or xml");

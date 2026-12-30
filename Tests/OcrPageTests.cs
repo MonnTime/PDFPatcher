@@ -82,6 +82,81 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		using(File.Open(second,FileMode.Open,FileAccess.Read,FileShare.Read)) run();
 		Require(File.Exists(first) && Hash(second)==old,"partial commit: "+second);
 	}
+	// 仅在本测试进程临时模拟已检测到的 MODI 语言，不创建或注册 COM 对象。
+	static void SimulateEngines() {
+		const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic;
+		var modi=typeof(PDFPatcher.Processor.ModiOcr);
+		var installed=modi.GetField("__ModiInstalled",flags);
+		var languages=(System.Collections.Generic.List<int>)modi.GetField("__InstalledLanguage",flags).GetValue(null);
+		// 独立宿主，在首次构造视图模型前设置；避免 JIT 已内联静态只读值。
+		languages.Clear();
+		languages.Add(2052);
+		installed.SetValue(null,true);
+		((ListBox)Shell.FindName("_Navigation")).SelectedIndex=2;
+		Page=(OcrPage)((ContentControl)Shell.FindName("_ContentHost")).Content;
+		var engine=Control<ComboBox>("_Engine");
+		var lang=Control<ComboBox>("_Language");
+		var action=Control<Button>("_Recognize");
+		var hint=Control<TextBlock>("_Availability");
+		Require(engine.SelectedIndex==1 && action.IsEnabled && hint.Text.Contains("已安装的 MODI"),hint.Text);
+		lang.SelectedValue=1033;
+		Require(!action.IsEnabled && engine.SelectedIndex==1 && hint.Text.Contains("未安装"),hint.Text);
+		engine.SelectedIndex=2;
+		Pump(delegate{return !hint.Text.Contains("正在检查");});
+		Require(action.IsEnabled==Directory.Exists("OCR") && engine.SelectedIndex==2,hint.Text);
+		engine.SelectedIndex=1;
+		Require(!action.IsEnabled,"missing MODI language");
+		lang.SelectedValue=2052;
+		Require(action.IsEnabled,"MODI reselection");
+		engine.SelectedIndex=0;
+		Require(!action.IsEnabled,"explicit none");
+		Console.WriteLine("PASS simulated MODI language and explicit engine selection");
+	}
+	// 调用真实 OcrBatch 和外壳，将生成回调换成可中断的样本复制，卷本身不受影响。
+	static void SimulateDiskFull(string ext,bool overwrite) {
+		var folder=Directory.CreateDirectory("容错 "+ext+overwrite).FullName;
+		var dest=Directory.CreateDirectory(Path.Combine(folder,"输出")).FullName;
+		var files=new[]{"a","b"}.Select(n=>Path.Combine(folder,n+".pdf")).ToArray();
+		foreach(var f in files) {
+			File.Copy("sample.pdf",f);
+			if(ext==".pdf")File.Copy("existing.xml",Path.ChangeExtension(f,".xml"));
+		}
+		var inputs=Directory.GetFiles(folder).ToDictionary(f=>f,Hash);
+		var first=Path.Combine(dest,"a"+ext);
+		var second=Path.Combine(dest,"b"+ext);
+		if(overwrite)File.WriteAllText(second,"keep");
+		var old=overwrite?Hash(second):null;
+		var bytes=ext==".txt"?System.Text.Encoding.UTF8.GetBytes("简体中文测试 2026"):
+			File.ReadAllBytes(ext==".pdf"?"out.pdf":"existing.xml");
+		var batchType=typeof(OcrPage).Assembly.GetType("PDFPatcher.Services.Ocr.OcrBatch",true);
+		foreach(bool fail in new[]{true,false}) {
+			var xml=ext==".pdf"?Path.Combine(folder,"a.xml"):first;
+			var batch=Activator.CreateInstance(batchType,Instance,null,new object[]{files,xml,dest,ext==".pdf"},null);
+			int generated=0;
+			Action<object,string> generate=delegate(object job,string path) {
+				using(var stream=File.Open(path,FileMode.CreateNew)) {
+					bool interrupt=++generated==2 && fail;
+					stream.Write(bytes,0,interrupt?bytes.Length/2:bytes.Length);
+					stream.Flush(true);
+					if(interrupt)throw new IOException("模拟磁盘空间不足",unchecked((int)0x80070070));
+				}
+			};
+			Action run=delegate {
+				try {
+					batchType.GetMethod("Run",Instance).Invoke(batch,new object[]{new Action<object>(delegate{}),generate,true,null,null});
+				}
+				catch(System.Reflection.TargetInvocationException ex) { throw ex.InnerException; }
+			};
+			var log=Execute("disk full simulation "+ext+" overwrite="+overwrite+" fail="+fail,false,overwrite||!fail?6:0,
+				delegate{_Runner.GetType().GetMethod("Run").Invoke(_Runner,new object[]{run,null});});
+			CheckProgress(log,fail?1:2);
+			Require(generated==2 && log.Contains("模拟磁盘空间不足")==fail && !log.Contains(".ocr-"),log);
+			Require(inputs.All(k=>Hash(k.Key)==k.Value) && !Directory.GetDirectories(dest).Any(),"inputs and stage");
+			Require(File.ReadAllBytes(first).SequenceEqual(bytes),"first result");
+			if(fail) Require(overwrite?Hash(second)==old:!File.Exists(second),"second result changed");
+			else Require(File.ReadAllBytes(second).SequenceEqual(bytes),"retry");
+		}
+	}
 	static void CheckPrivacyNotice() {
 		var notice=Control<TextBlock>("_PrivacyNotice");
 		var scroll=Control<ScrollViewer>("_OptionsScroll");
@@ -137,6 +212,10 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		Require(!File.Exists("out.pdf"),"cancelled preview");
 		Preview(true,1);
 		Require(File.Exists("out.pdf") && Hash("sample.pdf")==original,"independent writeback");
+		if(!Directory.Exists("OCR"))foreach(var ext in new[]{".xml",".txt",".pdf"}) {
+			SimulateDiskFull(ext,false);
+			SimulateDiskFull(ext,true);
+		}
 		engine.SelectedIndex=2;
 		lang.SelectedValue=1041;
 		Require(!recognize.IsEnabled,"unsupported language");
@@ -233,14 +312,15 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 				Dialogs.Current=new OcrPageTests();
 				Shell=app.MainWindow;
 				_Runner=Shell.GetType().GetField("_Runner",Instance).GetValue(Shell);
-				if(CloseMode!=null) {CloseDuringOcr();return;}
-				Test();
+				if(CloseMode=="engines") SimulateEngines();
+				else if(CloseMode!=null) {CloseDuringOcr();return;}
+				else Test();
 				Shell.Close();
 			}
 			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
 		}));
 		int code=app.Run();
-		if(code==0 && CloseMode!=null) {
+		if(code==0 && CloseMode!=null && CloseMode!="engines") {
 			Require(Asked && File.Exists(CloseMode+".xml")== (CloseMode=="wait")
 				&& !Directory.GetDirectories(".",".ocr-*").Any(),"close during OCR: "+CloseMode);
 			Console.WriteLine("PASS close during OCR "+CloseMode);

@@ -16,9 +16,9 @@ class OcrIntegrationTests {
 	static Type Engine = App.GetType("PDFPatcher.Services.Ocr.OcrEngine");
 	const BindingFlags Static = BindingFlags.NonPublic | BindingFlags.Static;
 	static void Require(bool ok, string message) { if (!ok) throw new Exception(message); }
-	static void Export(string[] files,string target,bool raw,bool color) {
+	static void Export(string[] files,string target,bool raw,bool color,string range=null) {
 		var method=Worker.GetMethod("Ocr",Static,null,new Type[]{typeof(string[]),typeof(string),typeof(OcrOptions),typeof(bool),Engine},null);
-		var options=new OcrOptions{OutputOriginalOcrResult=raw,PreserveColor=color};
+		var options=new OcrOptions{OutputOriginalOcrResult=raw,PreserveColor=color,PageRanges=range};
 		method.Invoke(null,new object[]{files,target,options,true,Enum.Parse(Engine,"Rapid")});
 	}
 	static void Import(string[] files,string xml,string target) {
@@ -32,6 +32,38 @@ class OcrIntegrationTests {
 		doc.Open();
 		writer.DirectContent.AddImage(image,image.Width/2,0,0,image.Height/2,0,0);
 		doc.Close();
+	}
+	static void SelectedPages() {
+		var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(700,180));
+		var writer=PdfWriter.GetInstance(doc,File.Open("pages.pdf",FileMode.CreateNew));
+		var image=iTextSharp.text.Image.GetInstance(Path.GetFullPath("single.png"));
+		doc.Open();
+		writer.DirectContent.AddImage(image,700,0,0,180,0,0);
+		doc.NewPage();
+		doc.Add(new iTextSharp.text.Paragraph("Only native text"));
+		doc.NewPage();
+		writer.DirectContent.AddImage(image,700,0,0,180,0,0);
+		doc.Close();
+		var source=File.ReadAllBytes("pages.pdf");
+		var files=new[]{"pages.pdf"};
+		try {
+			Export(files,"empty.xml",true,true,"2");
+			throw new Exception("native page exported");
+		}
+		catch(TargetInvocationException ex) {
+			Require(ex.InnerException is InvalidDataException && !File.Exists("empty.xml"),ex.ToString());
+		}
+		Export(files,"pages.xml",true,true,"1,3");
+		var xml=File.ReadAllBytes("pages.xml");
+		Require(XElement.Load("pages.xml").Descendants("识别结果").Select(p=>(int)p.Attribute("页码")).SequenceEqual(new[]{1,3}),"range");
+		Import(files,"pages.xml","selected.pdf");
+		using(var input=new PdfReader("pages.pdf"))
+		using(var output=new PdfReader("selected.pdf")) {
+			Require(output.NumberOfPages==3 && !output.IsRebuilt() && input.GetPageContent(2).SequenceEqual(output.GetPageContent(2)),"native page");
+			foreach(int p in new[]{1,3})Require(System.Text.Encoding.ASCII.GetString(output.GetPageContent(p)).Contains("3 Tr"),"missing OCR");
+		}
+		Require(source.SequenceEqual(File.ReadAllBytes("pages.pdf")) && xml.SequenceEqual(File.ReadAllBytes("pages.xml")),"changed inputs");
+		Console.WriteLine("PASS real range 1,3, unchanged native page and no-image refusal");
 	}
 	static int Distance(string a,string b) {
 		var last=Enumerable.Range(0,b.Length+1).ToArray();
@@ -160,6 +192,7 @@ class OcrIntegrationTests {
 			Require(text.Replace(" ","")=="简体中文测试2026" && File.ReadAllText("single.txt").Contains("2026"),"exports");
 			Import(one,"single.xml","search.pdf");
 			Console.WriteLine("PASS real PDF analysis, TXT, XML and import");
+			SelectedPages();
 			if(args.Length>0 && args[0].Length>0) Samples(args[0]);
 			return 0;
 		}
