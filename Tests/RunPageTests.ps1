@@ -1,4 +1,4 @@
-param([ValidateSet('ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -15,7 +15,7 @@ try {
             & "$PSScriptRoot\..\Components\RapidOCR\BuildOffline.ps1" -Archives $OcrArchives -Destination "$work\OCR\RapidOCR\1"
         }
     }
-    if ($Suite -in 'TaskExclusionTests','NavigationTests','ConfigurationTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\SaveDocumentTests.cs" }
+    if ($Suite -in 'TaskExclusionTests','NavigationTests','ConfigurationTests','UndoBranchTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\SaveDocumentTests.cs" }
     if ($Suite -eq 'ConfigurationTests') { $sources += '/r:System.Web.Extensions.dll' }
     if ($Suite -eq 'RecentExitTests') {
         $sources += "$PSScriptRoot\ExtractPageTests.cs","/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
