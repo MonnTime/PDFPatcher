@@ -1,4 +1,4 @@
-param([ValidateSet('PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -22,7 +22,7 @@ try {
         $sources += "$PSScriptRoot\SaveDocumentTests.cs","$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\ReleaseClose.cs",
             "/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }
-    if ($Suite -in 'PatcherPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
+    if ($Suite -in 'AutoBookmarkPageTests','PatcherPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
     & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$work\$Suite.exe" "/main:$Suite" `
         "/r:$fx\WPF\PresentationFramework.dll" "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" `
         /r:System.Xaml.dll /r:System.Windows.Forms.dll "/r:$work\PDFPatcher.exe" "/r:$work\itextsharp.dll" `
@@ -33,6 +33,16 @@ try {
         if ($Suite -eq 'OcrPageTests') {
             & "$work\$Suite.exe" engines
             if ($LASTEXITCODE) { throw 'Simulated engine selection failed' }
+        }
+        if ($Suite -eq 'AutoBookmarkPageTests') {
+            $old = New-Item -ItemType Directory -Path "$work\baseline"
+            Copy-Item "$PSScriptRoot\..\baseline\*" $old -Recurse -Exclude AppConfig.json,OCR
+            Copy-Item "$old\PDFPatcher.exe.config" "$old\BookmarkComparison.exe.config"
+            & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$old\BookmarkComparison.exe" `
+                "/r:$old\PDFPatcher.exe" "/r:$old\itextsharp.dll" "$PSScriptRoot\BookmarkComparison.cs"
+            if ($LASTEXITCODE) { throw 'Bookmark baseline compilation failed' }
+            & "$old\BookmarkComparison.exe"
+            if ($LASTEXITCODE) { throw 'Bookmark baseline failed' }
         }
         & "$work\$Suite.exe"
         if ($LASTEXITCODE) { throw "$Suite failed" }
@@ -49,6 +59,8 @@ try {
                 if ($LASTEXITCODE) { throw 'Patch comparison failed' }
             }
             else { Write-Warning 'No baseline (05a05fa); patch comparison NOT RUN' }
+        }
+        if ($Suite -in 'PatcherPageTests','AutoBookmarkPageTests') {
             $saved = [IO.File]::ReadAllBytes("$work\AppConfig.json")
             foreach ($mode in 'cancel','wait') {
                 [IO.File]::WriteAllBytes("$work\AppConfig.json",$saved)

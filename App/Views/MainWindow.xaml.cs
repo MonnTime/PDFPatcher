@@ -231,6 +231,7 @@ namespace PDFPatcher.Views
 					case Function.Patcher: page = new Pages.PatcherPage(_Runner); break;
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
 					case Function.Ocr: page = new Pages.OcrPage(_Runner); break;
+					case Function.BookmarkGenerator: page = new Pages.AutoBookmarkPage(_Runner); break;
 					case Function.ExtractPages: page = new Pages.ExtractPagesPage(_Runner); break;
 					case Function.ExtractImages: page = new Pages.ExtractImagePage(_Runner); break;
 					case Function.RenderPages: page = new Pages.RenderImagePage(_Runner); break;
@@ -290,6 +291,9 @@ namespace PDFPatcher.Views
 				if (page is Pages.OcrPage ocr) {
 					ocr.SetSource(path);
 				}
+				else if (page is Pages.AutoBookmarkPage bookmarks) {
+					bookmarks.SetSource(path);
+				}
 				else if (page is Pages.ExtractPagesPage extract) {
 					extract.SetSource(path);
 				}
@@ -304,7 +308,7 @@ namespace PDFPatcher.Views
 				}
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.OcrPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
+			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -337,6 +341,12 @@ namespace PDFPatcher.Views
 					if (ActivePage is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
 						r.Reset();
 					}
+					break;
+				case Commands.Open when ActivePage is Pages.AutoBookmarkPage bookmarks:
+					bookmarks.OpenFiles();
+					break;
+				case Commands.Action when ActivePage is Pages.AutoBookmarkPage bookmarks:
+					bookmarks.RunDefaultAction();
 					break;
 				case Commands.Open when ActivePage is Pages.OcrPage ocr:
 					ocr.OpenFiles();

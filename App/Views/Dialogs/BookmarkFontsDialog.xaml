@@ -1,0 +1,29 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.BookmarkFontsDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019"
+	Title="从信息文件添加筛选条件" Width="720" Height="460" MinWidth="480" MinHeight="320"
+	WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ui:WindowHelper.UseModernWindowStyle="True">
+	<DockPanel Margin="16">
+		<WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+			<ComboBox x:Name="_Mode" SelectedIndex="0" Width="172">
+				<ComboBoxItem>匹配字体全名</ComboBoxItem>
+				<ComboBoxItem>包含去掉子集前缀的名称</ComboBoxItem>
+				<ComboBoxItem>包含字体系列名称</ComboBoxItem>
+			</ComboBox>
+			<CheckBox x:Name="_Size" Content="同时匹配字号" IsChecked="True" Margin="12,0"/>
+			<Button Content="添加选中项" IsDefault="True" Click="Ok_Click" Style="{StaticResource AccentButtonStyle}"/>
+			<Button Content="取消" IsCancel="True" Margin="8,0"/>
+		</WrapPanel>
+		<TextBlock DockPanel.Dock="Top" Text="可多选。新条件的调整级别为 0，可在高级筛选中编辑。" TextWrapping="Wrap" Margin="0,0,0,8"/>
+		<DataGrid x:Name="_Fonts" AutoGenerateColumns="False" IsReadOnly="True">
+			<DataGrid.Columns>
+				<DataGridTextColumn Header="字体名称" Binding="{Binding Name}" Width="*" MinWidth="130"/>
+				<DataGridTextColumn Header="字号" Binding="{Binding Size}"/>
+				<DataGridTextColumn Header="出现次数" Binding="{Binding Count}"/>
+				<DataGridTextColumn Header="首次出现页码" Binding="{Binding Page}"/>
+				<DataGridTextColumn Header="首段文本" Binding="{Binding Example}" Width="*" MinWidth="90"/>
+			</DataGrid.Columns>
+		</DataGrid>
+	</DockPanel>
+</Window>

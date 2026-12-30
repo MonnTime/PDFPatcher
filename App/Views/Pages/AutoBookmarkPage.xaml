@@ -1,0 +1,118 @@
+<UserControl x:Class="PDFPatcher.Views.Pages.AutoBookmarkPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019"
+	xmlns:controls="clr-namespace:PDFPatcher.Views.Controls"
+	FontSize="14" AllowDrop="True" PreviewDragOver="DragFiles" PreviewDrop="DropFiles">
+	<DockPanel Margin="0,4,0,12">
+		<Button DockPanel.Dock="Bottom" x:Name="_Generate" Margin="0,10,0,0" HorizontalAlignment="Right"
+			Content="生成书签(_S)" IsDefault="True" Click="Generate_Click" Style="{StaticResource AccentButtonStyle}" />
+		<DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+			<Label Content="源 _PDF 文件：" Width="116" Target="{Binding ElementName=_Source}" />
+			<controls:FilePickerBox x:Name="_Source" Multiselect="True" />
+		</DockPanel>
+		<DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+			<Label Content="P_DF 信息文件：" Width="116" Target="{Binding ElementName=_Target}" />
+			<Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="浏览…" Click="Browse_Click" />
+			<ComboBox x:Name="_Target" IsEditable="True" IsTextSearchEnabled="False" DropDownOpened="History_Opened"
+				ToolTip="XML 保留位置和字体；简易文本 TXT 保留标题、层级与页码。批量输出使用各源文件名。" />
+		</DockPanel>
+		<TabControl x:Name="_Tabs">
+			<TabItem Header="标题识别">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="8">
+						<DockPanel Margin="0,0,0,8">
+							<Label Content="识别页码范围：" Width="142" />
+							<TextBox x:Name="_Range" ToolTip="留空识别所有页，例如 1-3,5" />
+						</DockPanel>
+						<WrapPanel ItemHeight="42">
+							<Label Content="标题文本尺寸：" Width="142" />
+							<ui:NumberBox x:Name="_Size" Minimum="0" Maximum="9999" SmallChange="0.5" Width="106" ToolTip="小于此尺寸的文本将被忽略" />
+							<Label Content="文字排版方向：" Margin="12,0,0,0"/>
+							<ComboBox x:Name="_Direction" Width="118">
+								<ComboBoxItem>自动检测</ComboBoxItem><ComboBoxItem>横向</ComboBoxItem><ComboBoxItem>纵向</ComboBoxItem>
+							</ComboBox>
+						</WrapPanel>
+						<WrapPanel ItemHeight="42">
+							<Label Content="定位位置向上偏移：" Width="142" />
+							<ui:NumberBox x:Name="_Offset" Minimum="-10" Maximum="10" SmallChange="0.1" Width="106" />
+							<Label Content="倍行距" />
+							<ui:NumberBox x:Name="_Top" Minimum="0" Maximum="9" Width="90" Margin="12,0,0,0" />
+							<Label Content="层标题定位到页首" />
+						</WrapPanel>
+						<WrapPanel ItemHeight="42">
+							<Label Content="合并连续标题不大于" Width="142" />
+							<ui:NumberBox x:Name="_Distance" Minimum="0" Maximum="9" SmallChange="0.1" Width="106" />
+							<Label Content="倍行距" />
+						</WrapPanel>
+						<WrapPanel ItemWidth="240">
+							<CheckBox Content="合并连续出现的标题" IsChecked="{Binding Options.MergeAdjacentTitles}" />
+							<CheckBox Content="合并不同文本尺寸的标题" IsChecked="{Binding Options.MergeDifferentSizeTitles}" />
+							<CheckBox Content="合并不同字体的标题" IsChecked="{Binding Options.MergeDifferentFontTitles}" />
+							<CheckBox Content="忽略重叠的文本" IsChecked="{Binding Options.IgnoreOverlappedText}" />
+							<CheckBox Content="文件名作为首页书签" IsChecked="{Binding Options.CreateBookmarkForFirstPage}" ToolTip="启用后不分析第一页的标题" />
+							<CheckBox Content="自动组织标题层次" IsChecked="{Binding Options.AutoHierarchicalArrangement}" />
+						</WrapPanel>
+						<CheckBox Content="将每页第一行文本作为标题（当前处理器未实现）" IsEnabled="False" IsChecked="{Binding Options.FirstLineAsTitle}" />
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="文本过滤">
+				<DockPanel Margin="6">
+					<WrapPanel DockPanel.Dock="Top">
+						<CheckBox Content="忽略只有数字的标题" IsChecked="{Binding Options.IgnoreNumericTitle}" Margin="0,0,16,0"/>
+						<CheckBox Content="忽略只有一个字符的标题" IsChecked="{Binding Options.IgnoreSingleCharacterTitle}"/>
+					</WrapPanel>
+					<WrapPanel DockPanel.Dock="Top" Margin="0,6">
+						<Label Content="忽略匹配以下内容的文本：" />
+						<Button Content="添加" Click="AddPattern_Click" />
+						<Button Content="删除" Click="DeletePattern_Click" Margin="6,0" />
+						<Button Content="清空列表" Click="Clear_Click" />
+					</WrapPanel>
+					<DataGrid x:Name="_Patterns" ItemsSource="{Binding Patterns}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False">
+						<DataGrid.Columns>
+							<DataGridTextColumn Header="忽略内容" Width="*" MinWidth="100" Binding="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+							<DataGridCheckBoxColumn Header="区分大小写" Binding="{Binding MatchCase}" />
+							<DataGridCheckBoxColumn Header="匹配全标题" Binding="{Binding FullMatch}" />
+							<DataGridCheckBoxColumn Header="正则表达式" Binding="{Binding UseRegularExpression}" />
+						</DataGrid.Columns>
+					</DataGrid>
+				</DockPanel>
+			</TabItem>
+			<TabItem Header="高级筛选处理">
+				<DockPanel Margin="6">
+					<TextBlock DockPanel.Dock="Top" Text="按顺序应用首个匹配条件。绝对级别设为 0 可忽略标题。" TextWrapping="Wrap" />
+					<WrapPanel DockPanel.Dock="Top" Margin="0,6">
+						<Button Content="添加" Click="Add_Click"/>
+						<Button Content="从信息文件添加" Click="Import_Click"/>
+						<Button Content="编辑" Click="Edit_Click"/>
+						<Button Content="删除" Click="Delete_Click"/>
+						<Button Content="复制" Click="Copy_Click"/>
+						<Button Content="粘贴" Click="Paste_Click"/>
+						<Button Content="上移" Tag="-1" Click="Move_Click"/>
+						<Button Content="下移" Tag="1" Click="Move_Click"/>
+					</WrapPanel>
+					<DataGrid x:Name="_Rules" ItemsSource="{Binding Rules}" AutoGenerateColumns="False" IsReadOnly="True"
+						CanUserSortColumns="False" MouseDoubleClick="Edit_Click" PreviewMouseMove="DragRule">
+						<DataGrid.Columns>
+							<DataGridTextColumn Header="筛选条件" Width="*" MinWidth="140" Binding="{Binding Condition.Description}"/>
+							<DataGridTextColumn Header="调整级别" Binding="{Binding AdjustmentLevel}"/>
+							<DataGridCheckBoxColumn Header="相对调整" Binding="{Binding RelativeAdjustment}"/>
+							<DataGridCheckBoxColumn Header="合并文本前筛选" Binding="{Binding FilterBeforeMergeTitle}"/>
+						</DataGrid.Columns>
+					</DataGrid>
+				</DockPanel>
+			</TabItem>
+			<TabItem Header="其它选项">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="8">
+						<CheckBox Content="完成识别后统计用于标题的字体" IsChecked="{Binding Options.DisplayFontStatistics}"/>
+						<CheckBox Content="列出被忽略的字体" IsChecked="{Binding Options.DisplayAllFonts}"/>
+						<CheckBox Content="导出文本位置信息" IsChecked="{Binding Options.ExportTextCoordinates}"/>
+						<TextBlock Text="XML 保留字体及位置。简易文本 TXT 仅保存标题、层级与页码。" TextWrapping="Wrap" Margin="0,12"/>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+		</TabControl>
+	</DockPanel>
+</UserControl>

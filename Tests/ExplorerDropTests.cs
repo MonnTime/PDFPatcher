@@ -95,6 +95,16 @@ partial class SaveDocumentTests {
 				DragMouse(explorer,Inside(other,36),app,Inside(source,60));
 				Require(picker.Current.Value==second,"Source picker");
 				Console.WriteLine("PASS Explorer -> extraction source");
+				((SelectionItemPattern)nav[3].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+				Thread.Sleep(400);
+				source=ById(root,"_PathBox")[0];
+				picker=(ValuePattern)source.GetCurrentPattern(ValuePattern.Pattern);
+				Require(picker.Current.Value==second,"Bookmark transferred source");
+				((SelectionItemPattern)sample.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+				((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).AddToSelection();
+				DragMouse(explorer,Inside(sample,36),app,Inside(source,60));
+				Require(picker.Current.Value.StartsWith("<选定了 2 个文件>") && ById(root,"_Generate").Length==1,"Bookmark drop");
+				Console.WriteLine("PASS Explorer -> bookmark source (two PDFs)");
 				foreach(var index in new[]{0,7}) {
 					((SelectionItemPattern)nav[index].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 					Thread.Sleep(400);

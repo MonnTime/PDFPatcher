@@ -97,15 +97,15 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS search, options, source, reset and hidden editor");
 		nav.SelectedIndex=3;
-		var auto=(FunctionControl)Page();
-		var box=(WF.Control)Field(auto,"_SourceFileControl");
-		Require(box.Text==b && auto.DefaultButton==main.AcceptButton,"Legacy source/default");
+		var generator=(FrameworkElement)body.Content;
+		var box=(FilePickerBox)generator.FindName("_Source");
+		Require(box.Text==b && ((Button)generator.FindName("_Generate")).IsDefault && main.AcceptButton==null,"Bookmark source/default");
 		Choose(a,()=>Click(open));
 		Require(box.Text==a,"Auto bookmark open");
 		nav.SelectedIndex=2;
 		Choose(b,()=>Click(open));
 		nav.SelectedIndex=3;
-		Require(box.Text==a,"Preserve legacy input");
+		Require(box.Text==a,"Preserve bookmark input");
 		nav.SelectedIndex=11;
 		Require(!open.IsEnabled && !reset.IsEnabled && main.AcceptButton==null,"Placeholder");
 		nav.SelectedIndex=10;
@@ -205,16 +205,23 @@ partial class SaveDocumentTests {
 		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
 		Require(_Error!=null,"Extract default command");
 		nav.SelectedIndex=3;
-		// 在剩余托管页隔离按键路由，避免实际启动书签生成器。
+		_Error=null;
+		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
+		Require(_Error!=null,"Bookmark default command");
+		_Error=null;
+		nav.SelectedIndex=9;
+		var auto=(FunctionControl)Page();
+		// 在剩余托管页隔离按键路由，避免实际启动导入。
 		auto.DefaultButton.Click-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),auto,
-			auto.GetType().GetMethod("_ExportBookmarkButton_Click",Instance));
+			auto.GetType().GetMethod("_ImportButton_Click",Instance));
 		int clicks=0;
 		auto.DefaultButton.Click+=delegate { clicks++; };
 		var enter=typeof(FunctionControl).GetMethod("ProcessDialogKey",Instance);
 		Require((bool)enter.Invoke(auto,new object[]{WF.Keys.Enter}) && clicks==1,"Enter action");
 		var key=typeof(FunctionControl).GetMethod("ProcessCmdKey",Instance);
 		Choose(b,()=>key.Invoke(auto,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.D}));
-		Require(box.Text==b,"Ctrl+D");
+		Until(()=>!((System.ComponentModel.BackgroundWorker)Field(auto,"_AddDocumentWorker")).IsBusy);
+		Require(((WF.ListView)Field(auto,"_ItemList")).Items.Count==1,"Ctrl+D");
 		Require((bool)key.Invoke(auto,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.S}) && clicks==2,"Ctrl+S");
 		nav.SelectedIndex=8;
 		main.GetType().GetMethod("SetPageStatus",Instance).Invoke(main,new object[]{auto,"hidden"});
