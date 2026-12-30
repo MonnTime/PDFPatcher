@@ -74,6 +74,7 @@ namespace PDFPatcher.Processor
 			var p = new TextToBookmarkProcessor(options, c);
 			var lp = new LevelProcessor(options.LevelAdjustment);
 			var ranges = PageRangeCollection.Parse(options.PageRanges, 1, reader.NumberOfPages, true);
+			bool firstLine = options.FirstLineAsTitle;
 			var doc = new XmlDocument();
 			var be = doc.AppendChild(doc.CreateElement(Constants.Bookmark)) as XmlElement;
 			float size = -1;
@@ -114,6 +115,7 @@ namespace PDFPatcher.Processor
 					//Tracker.TraceMessage (String.Concat ("分析第 ", i, " 页。"));
 					var box = reader.GetCropBox(i);
 					p.Reset();
+					if (firstLine) p.RotationMatrix = null;
 					c.PageBox = box;
 					c.CurrentPageNumber = i;
 					var pr = reader.GetPageRotation(i);
@@ -135,7 +137,8 @@ namespace PDFPatcher.Processor
 					var ptl = p.TextList;
 					for (int li = ptl.Count - 1; li >= 0; li--) {
 						c.TextInfo = ptl[li];
-						if (lp.ChangeSizeLevel(c) < options.TitleThreshold) {
+						var adjusted = lp.ChangeSizeLevel(c);
+						if (firstLine ? adjusted <= 0 : adjusted < options.TitleThreshold) {
 							ptl.RemoveAt(li);
 						}
 					}
@@ -145,13 +148,25 @@ namespace PDFPatcher.Processor
 					for (int li = tl.Count - 1; li >= 0; li--) {
 						c.TextLine = tl[li];
 						c.TextInfo = c.TextLine.FirstText;
-						if ((c.TextInfo.Size = lp.ChangeSizeLevel(c)) < options.TitleThreshold) {
+						c.TextInfo.Size = lp.ChangeSizeLevel(c);
+						if (firstLine ? c.TextInfo.Size <= 0 : c.TextInfo.Size < options.TitleThreshold) {
 							tl.RemoveAt(li);
 						}
 					}
-					var tr = MergeTextLines(box, tl);
+					// 首行模式保留同行片段，不把相邻正文行合并进标题。
+					var tr = firstLine ? tl.ConvertAll(line => new TextRegion(line)) : MergeTextLines(box, tl);
 					if (tr != null && tr.Count > 0) {
-						if (options.WritingDirection != WritingDirection.Unknown) {
+						if (firstLine) {
+							tr.Sort((a, b) => {
+								var top = b.Region.Top.CompareTo(a.Region.Top);
+								if (options.WritingDirection == WritingDirection.Vertical) {
+									var right = b.Region.Right.CompareTo(a.Region.Right);
+									return right != 0 ? right : top;
+								}
+								return top != 0 ? top : a.Region.Left.CompareTo(b.Region.Left);
+							});
+						}
+						else if (options.WritingDirection != WritingDirection.Unknown) {
 							tr.Sort((a, b) => {
 								var ra = a.Region;
 								var rb = b.Region;
@@ -231,6 +246,8 @@ namespace PDFPatcher.Processor
 #else
 							Tracker.TraceMessage (String.Concat (level < 11 ? indentString.Substring (0, level) : indentString, t, " .... ", ValueHelper.ToText (i)));
 #endif
+							// 文本过滤失败时继续查找，直到本页第一条有效标题写入。
+							if (firstLine) break;
 						}
 						writer.WriteEndElement();
 					}
@@ -410,6 +427,7 @@ namespace PDFPatcher.Processor
 									&& item.Region.IsAlignedWith(li.Region, WritingDirection.Horizontal) // 两者处于同一横行
 									)
 								|| ((cd.IsVerticallyAligned) // 相对位置为垂直
+									&& (!options.FirstLineAsTitle || options.WritingDirection == WritingDirection.Vertical)
 									&& li.Direction != WritingDirection.Horizontal // 文本行方向不为横向
 									&& item.Region.IsAlignedWith(li.Region, WritingDirection.Vertical) // 两者处于同一纵行
 																									   // && Math.Abs (item.Region.Middle - li.Region.Middle) < li.Region.Height // 行间距离小于行高

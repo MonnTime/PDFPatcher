@@ -27,7 +27,17 @@
 						</DockPanel>
 						<WrapPanel ItemHeight="42">
 							<Label Content="标题文本尺寸：" Width="142" />
-							<ui:NumberBox x:Name="_Size" Minimum="0" Maximum="9999" SmallChange="0.5" Width="106" ToolTip="小于此尺寸的文本将被忽略" />
+							<ui:NumberBox x:Name="_Size" Minimum="0" Maximum="9999" SmallChange="0.5" Width="106" ToolTip="小于此尺寸的文本将被忽略">
+								<ui:NumberBox.Style>
+									<Style TargetType="ui:NumberBox" BasedOn="{StaticResource {x:Type ui:NumberBox}}">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsChecked, ElementName=_FirstLine}" Value="True">
+												<Setter Property="IsEnabled" Value="False"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</ui:NumberBox.Style>
+							</ui:NumberBox>
 							<Label Content="文字排版方向：" Margin="12,0,0,0"/>
 							<ComboBox x:Name="_Direction" Width="118">
 								<ComboBoxItem>自动检测</ComboBoxItem><ComboBoxItem>横向</ComboBoxItem><ComboBoxItem>纵向</ComboBoxItem>
@@ -53,7 +63,8 @@
 							<CheckBox Content="文件名作为首页书签" IsChecked="{Binding Options.CreateBookmarkForFirstPage}" ToolTip="启用后不分析第一页的标题" />
 							<CheckBox Content="自动组织标题层次" IsChecked="{Binding Options.AutoHierarchicalArrangement}" />
 						</WrapPanel>
-						<CheckBox Content="将每页第一行文本作为标题（当前处理器未实现）" IsEnabled="False" IsChecked="{Binding Options.FirstLineAsTitle}" />
+						<CheckBox x:Name="_FirstLine" Content="将每页第一行文本作为标题" IsChecked="{Binding Options.FirstLineAsTitle}"
+							ToolTip="每页只取通过过滤的第一行，忽略最小字号，不合并相邻行。竖排请指定纵向。" />
 					</StackPanel>
 				</ScrollViewer>
 			</TabItem>

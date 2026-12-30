@@ -73,6 +73,88 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 		var after=Read(file);
 		Require(before.DocumentElement.InnerXml==after.DocumentElement.InnerXml,"baseline "+file+" "+after.OuterXml);
 	}
+	static void FirstLine(bool enabled) {
+		var check=(CheckBox)Page.FindName("_FirstLine");
+		Require(check.IsEnabled,"first line disabled");
+		check.SetCurrentValue(CheckBox.IsCheckedProperty,(bool?)enabled);
+		Page.UpdateLayout();
+		Require(Options.FirstLineAsTitle==enabled && ((FrameworkElement)Page.FindName("_Size")).IsEnabled!=enabled,"first line binding");
+	}
+	static void VerifyTitles(string path,params string[] expected) {
+		var doc=Read(path);
+		var titles=doc.GetElementsByTagName("书签").Cast<BookmarkElement>().Select(b=>b.Page+":"+b.Title).ToArray();
+		Require(titles.SequenceEqual(expected),path+" "+String.Join(", ",titles));
+	}
+	static void FirstLineTests(string a) {
+		FirstLine(true);
+		Run("first line threshold 20","first.xml");
+		VerifyTitles("first.xml","1:Chapter","2:Section","3:123","4:Hidden","5:Appendix","6:Final");
+		Require(Read("first.xml").BookmarkRoot.OuterXml==Read("default.xml").BookmarkRoot.OuterXml,"first line hierarchy and coordinates");
+		Options.IgnoreNumericTitle=true;
+		Rows("_Patterns").Add(new MatchPattern("^Hidd",false,false,true));
+		Rows("_Rules").Add(new Rule{Condition=new C.TextSizeCondition{MinSize=16,MaxSize=16}});
+		Run("first valid after filters","first.txt");
+		VerifyTitles("first.txt","1:Chapter","2:Section","3:body","4:body","5:Appendix","6:body");
+		Rows("_Patterns").Clear();
+		Rows("_Rules").Clear();
+		Options.IgnoreNumericTitle=false;
+		var path=Path.GetFullPath("Order.pdf");
+		using(var doc=new iTextSharp.text.Document()) {
+			var writer=iTextSharp.text.pdf.PdfWriter.GetInstance(doc,File.Open(path,FileMode.CreateNew));
+			doc.Open();
+			var font=iTextSharp.text.pdf.BaseFont.CreateFont();
+			var canvas=writer.DirectContent;
+			Action<string,float,float> draw=delegate(string s,float x,float y) {
+				canvas.BeginText();
+				canvas.SetFontAndSize(font,9);
+				canvas.SetTextMatrix(x,y);
+				canvas.ShowText(s);
+				canvas.EndText();
+			};
+			draw("Second",50,685);
+			draw("First",50,700);
+			draw("   ",50,750);
+			doc.NewPage();
+			writer.PageEmpty=false;
+			doc.NewPage();
+			draw("Next",50,685);
+			draw("A",50,700);
+			doc.NewPage();
+			draw("Footer",50,650);
+			draw("Joined",50,700);
+			draw("Line",50+font.GetWidthPoint("Joined",9),700);
+			doc.NewPage();
+			draw("Left",50,700);
+			draw("Right",450,700);
+		}
+		var hash=Hash(path);
+		Select(path);
+		Options.IgnoreSingleCharacterTitle=true;
+		Run("first visual order blank split single","order.xml");
+		VerifyTitles("order.xml","1:First","3:Next","4:JoinedLine","5:Left");
+		Options.CreateBookmarkForFirstPage=true;
+		var range=(TextBox)Page.FindName("_Range");
+		range.Text="1-3";
+		Run("first cover range","cover.txt");
+		VerifyTitles("cover.txt","1:Order","3:Next");
+		Options.CreateBookmarkForFirstPage=false;
+		range.Text="2";
+		File.WriteAllText("empty.xml","keep");
+		Run("first only blank","empty.xml","失败",0,6);
+		Require(File.ReadAllText("empty.xml")=="keep","blank replaced output");
+		range.Text="5";
+		((ComboBox)Page.FindName("_Direction")).SelectedIndex=2;
+		Run("first vertical order","vertical.xml");
+		VerifyTitles("vertical.xml","5:Right");
+		((ComboBox)Page.FindName("_Direction")).SelectedIndex=0;
+		range.Text="";
+		Options.IgnoreSingleCharacterTitle=false;
+		Require(Hash(path)==hash,"first line input");
+		Select(a);
+		FirstLine(false);
+		Run("first off restores threshold","restored.xml");
+		Require(Read("restored.xml").DocumentElement.InnerXml==Read("baseline/high.xml").DocumentElement.InnerXml,"off comparison");
+	}
 	static void Modal(string method,Action<Window> action) {
 		Exception failure=null;
 		bool shown=false;
@@ -114,6 +196,7 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 		Call("History_Opened");
 		Require(((ComboBox)Page.FindName("_Target")).Items.Contains("high.xml"),"history");
 		Require(Read("baseline/high.xml").BookmarkRoot.OuterXml==Read("baseline/first-line.xml").BookmarkRoot.OuterXml,"legacy first line");
+		FirstLineTests(a);
 		Size(13);
 		Options.IgnoreNumericTitle=true;
 		tabs.SelectedIndex=1;
@@ -182,8 +265,9 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 			Run("XML fallback "+stem,stem+".xml");
 			Require(((BookmarkElement)Read(stem+".xml").Bookmarks[0]).Title==stem,"XML title");
 		}
+		FirstLine(true);
 		Click(Shell.FindName("_ResetPageButton"));
-		Require(Options.AutoHierarchicalArrangement && Rows("_Rules").Count==0,"reset");
+		Require(!Options.FirstLineAsTitle && Options.AutoHierarchicalArrangement && Rows("_Rules").Count==0,"reset");
 		Select(a);
 		Target("default.xml");
 		tabs.SelectedIndex=2;
@@ -229,6 +313,7 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 		Require(Rows("_Rules").Count==2 && ((Rule)Rows("_Rules")[1]).FilterBeforeMergeTitle,"paste");
 		Rows("_Rules").RemoveAt(1);
 		Rows("_Patterns").Add(new MatchPattern("Hidden",true,true,false));
+		FirstLine(true);
 		Run("group and config","group.xml");
 		var nav=(ListBox)Shell.FindName("_Navigation");
 		nav.SelectedIndex=8;
@@ -261,7 +346,7 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 				Page=(AutoBookmarkPage)((ContentControl)Shell.FindName("_ContentHost")).Content;
 				if(Mode==null)Test();
 				else {
-					Require(Rows("_Rules").Count==1 && ((Rule)Rows("_Rules")[0]).FilterBeforeMergeTitle &&
+					Require(Options.FirstLineAsTitle && Rows("_Rules").Count==1 && ((Rule)Rows("_Rules")[0]).FilterBeforeMergeTitle &&
 						((C.MultiCondition)((Rule)Rows("_Rules")[0]).Condition).Conditions.Count==5 && Rows("_Patterns").Count==1,"restart");
 					Select(Path.GetFullPath("标题 A.pdf"));
 					Target(Mode+".xml");
