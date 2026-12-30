@@ -66,6 +66,8 @@ namespace PDFPatcher.Functions
 
 		public void Reload() {
 			var o = AppContext.ImageExtracter;
+			_TargetBox.Text = o.OutputPath ?? String.Empty;
+			_ExtractPageRangeBox.Text = o.PageRange ?? String.Empty;
 			_AutoOutputDirBox.Checked = o.AutoOutputFolder;
 			_FileNameMaskBox.Text = o.FileMask;
 			_InvertBlackAndWhiteBox.Checked = o.InvertBlackAndWhiteImages;
@@ -137,7 +139,6 @@ namespace PDFPatcher.Functions
 					Services.LegacyOperation.Run(() => Processor.Worker.ExtractImages(files[0], options));
 				}
 			};
-			worker.RunWorkerCompleted += (dummy, arg) => AppContext.ImageExtracter.OutputPath = _ExtractPageRangeBox.Text;
 			var option = AppContext.ImageExtracter;
 			option.ExtractAnnotationImages = _ExportAnnotImagesBox.Checked;
 			option.PageRange = _ExtractPageRangeBox.Text;
@@ -157,7 +158,7 @@ namespace PDFPatcher.Functions
 			option.SuppressCmykInversion = _SuppressCmyKInversionBox.Checked;
 			worker.RunWorkerAsync(
 				new object[] {
-				AppContext.SourceFiles, option
+				AppContext.SourceFiles, option.CopyForWorker()
 			});
 		}
 

@@ -78,6 +78,9 @@ namespace PDFPatcher.Functions
 
 		public void Reload() {
 			var o = AppContext.ImageRenderer;
+			_TargetBox.Text = o.ExtractImagePath ?? String.Empty;
+			_ExtractPageRangeBox.Text = o.ExtractPageRange ?? String.Empty;
+			_RenderToPdfBox.Checked = o.ExtractImagePath?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true;
 			_AutoOutputDirBox.Checked = o.AutoOutputFolder;
 			_ColorSpaceRgbBox.Checked = !(_ColorSpaceGrayBox.Checked = o.ColorSpace == (ColorSpace)ColorspaceKind.Gray);
 			_FileNameMaskBox.Text = o.FileMask;

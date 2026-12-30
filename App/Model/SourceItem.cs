@@ -290,7 +290,7 @@ namespace PDFPatcher.Model
 			public bool ImportImagesOnly { get; set; }
 			public ImageExtracterOptions ExtractImageOptions { get; private set; }
 			internal void CopyImageOptions() {
-				ExtractImageOptions = ExtractImageOptions.CopyForMerge();
+				ExtractImageOptions = ExtractImageOptions.CopyForWorker();
 			}
 			public Model.GeneralInfo DocInfo { get; private set; }
 			public override ItemType Type => ItemType.Pdf;

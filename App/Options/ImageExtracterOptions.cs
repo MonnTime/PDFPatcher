@@ -68,6 +68,6 @@ namespace PDFPatcher
 			MergeJpgToPng = true;
 		}
 
-		internal ImageExtracterOptions CopyForMerge() => (ImageExtracterOptions)MemberwiseClone();
+		internal ImageExtracterOptions CopyForWorker() => (ImageExtracterOptions)MemberwiseClone();
 	}
 }

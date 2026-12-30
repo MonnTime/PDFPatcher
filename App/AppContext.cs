@@ -25,6 +25,7 @@ namespace PDFPatcher
 		};
 
 		internal const int MaxHistoryItemCount = 16;
+		static bool _DefaultSaveBlocked, _LoadedWithSavingDisabled;
 
 		internal static MainForm MainForm { get; set; }
 
@@ -174,21 +175,46 @@ namespace PDFPatcher
 		}
 
 		internal static bool LoadJson(string path) {
-			if (String.IsNullOrEmpty(path)) {
+			var startup = String.IsNullOrEmpty(path);
+			if (startup) {
 				path = AppConfigFilePath;
-			}
-			if (!File.Exists(path)) {
-				return false;
 			}
 			ConfigurationSerialization conf;
 			try {
-				conf = Json.ToObject<ConfigurationSerialization>(File.ReadAllText(path, Encoding.UTF8), JsonSm);
-				if (conf == null || !conf.SaveAppSettings) {
-					SaveAppSettings = false;
-					return false;
+				var text = File.ReadAllText(path, new UTF8Encoding(false, true));
+				// PowerJson 默认忽略根对象之后的内容。用数组边界检查是否只有一个配置对象。
+				if (Json.Parse("[" + text + "]") is not IList<object> { Count: 1 } roots
+					|| roots[0] is not IDictionary<string, object> fields
+					|| !fields.TryGetValue("保存程序设置", out var enabled) || enabled is not bool) {
+					throw new InvalidDataException("缺少有效的“保存程序设置”选项。");
 				}
+				conf = Json.ToObject<ConfigurationSerialization>(text, JsonSm)
+					?? throw new InvalidDataException("配置内容为空。");
 			}
-			catch (Exception) {
+			catch (FileNotFoundException) {
+				return false;
+			}
+			catch (Exception ex) {
+				if (startup) {
+					_DefaultSaveBlocked = true;
+					var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
+					try {
+						File.Copy(path, backup, false);
+					}
+					catch (Exception copyError) {
+						Dialogs.ShowError("无法读取或备份程序设置。本次使用默认设置，退出时不会覆盖原文件。", copyError);
+						return false;
+					}
+					_DefaultSaveBlocked = false;
+					Dialogs.ShowError("无法加载程序设置，将使用默认设置。原文件已备份到：\n" + backup, ex);
+				}
+				return false;
+			}
+			if (!conf.SaveAppSettings) {
+				if (startup) {
+					_LoadedWithSavingDisabled = true;
+					SaveAppSettings = false;
+				}
 				return false;
 			}
 			CheckUpdateDate = conf.CheckUpdateDate;
@@ -249,11 +275,14 @@ namespace PDFPatcher
 		/// <param name="saveHistoryFileList">是否保存历史文件列表。</param>
 		/// <param name="skipReadonly">是否跳过只读文件。</param>
 		internal static void Save(string path, bool saveHistoryFileList, bool skipReadonly) {
+			if (path == null && (_DefaultSaveBlocked || (_LoadedWithSavingDisabled && !SaveAppSettings))) {
+				return;
+			}
 			try {
 				SaveJson(path ?? AppConfigFilePath, saveHistoryFileList, skipReadonly);
 			}
 			catch (Exception ex) {
-				AppContext.MainForm.ErrorBox("保存程序设置时出错", ex);
+				Dialogs.ShowError("保存程序设置时出错", ex);
 			}
 		}
 
@@ -284,7 +313,20 @@ namespace PDFPatcher
 					Recent = saveHistoryFileList ? Recent : null
 				}
 				: new ConfigurationSerialization { SaveAppSettings = false };
-			path.WriteAllText(false, Encoding.UTF8, Json.ToJson(s, JsonSm));
+			var target = path.ToFullPath().ToString();
+			var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+			try {
+				File.WriteAllText(temp, Json.ToJson(s, JsonSm), Encoding.UTF8);
+				if (File.Exists(target)) {
+					File.Replace(temp, target, null);
+				}
+				else {
+					File.Move(temp, target);
+				}
+			}
+			finally {
+				File.Delete(temp);
+			}
 		}
 
 		private static void WriteRecentFiles(XmlWriter writer, IList<string> list, string name) {

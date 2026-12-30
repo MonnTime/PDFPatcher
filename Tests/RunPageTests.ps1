@@ -1,4 +1,4 @@
-param([ValidateSet('RenamePageTests','ExtractPageTests','RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests')][string]$Suite = 'RenamePageTests')
+param([ValidateSet('RenamePageTests','ExtractPageTests','RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests')
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -7,7 +7,8 @@ try {
     Copy-Item "$PSScriptRoot\..\bin\Release\*" $work -Recurse -Exclude AppConfig.json
     Copy-Item "$work\PDFPatcher.exe.config" "$work\$Suite.exe.config"
     $sources = @("$PSScriptRoot\$Suite.cs")
-    if ($Suite -in 'TaskExclusionTests','NavigationTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\SaveDocumentTests.cs" }
+    if ($Suite -in 'TaskExclusionTests','NavigationTests','ConfigurationTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\SaveDocumentTests.cs" }
+    if ($Suite -eq 'ConfigurationTests') { $sources += '/r:System.Web.Extensions.dll' }
     if ($Suite -eq 'RecentExitTests') {
         $sources += "$PSScriptRoot\ExtractPageTests.cs","/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }
