@@ -65,6 +65,36 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		}
 		finally {timer.Stop();}
 	}
+	static void CheckPrivacyNotice() {
+		var notice=Control<TextBlock>("_PrivacyNotice");
+		var scroll=Control<ScrollViewer>("_OptionsScroll");
+		var width=Shell.Width;
+		var height=Shell.Height;
+		Shell.Width=Shell.MinWidth;
+		Shell.Height=Shell.MinHeight;
+		Shell.UpdateLayout();
+		var text=new System.Windows.Documents.TextRange(notice.ContentStart,notice.ContentEnd).Text;
+		Require(text.Contains("XML") && text.Contains("TXT") && text.Contains("日志")
+			&& text.Contains("遮挡") && text.Contains("裁切") && text.Contains("隐藏"),"privacy wording: "+text);
+		Require(scroll.ViewportHeight>0 && scroll.ScrollableHeight>0,"scrollable options");
+		var top=notice.TranslatePoint(new Point(),Page);
+		scroll.ScrollToEnd();
+		Shell.UpdateLayout();
+		Require(scroll.VerticalOffset>0 && notice.TranslatePoint(new Point(),Page)==top,"notice scrolled away");
+		Require(notice.IsVisible && notice.ActualHeight>notice.FontSize*2 && top.X>=0 && top.Y>=0
+			&& top.X+notice.ActualWidth<=Page.ActualWidth+1,"notice visibility");
+		foreach(var name in new[]{"_Import","_Recognize"}) {
+			var button=Control<Button>(name);
+			var pos=button.TranslatePoint(new Point(),Page);
+			Require(button.IsVisible && pos.Y>=top.Y+notice.ActualHeight && pos.Y+button.ActualHeight<=Page.ActualHeight+1
+				&& pos.X>=0 && pos.X+button.ActualWidth<=Page.ActualWidth+1,name+" clipped");
+		}
+		Console.WriteLine("PASS privacy notice and buttons at {0}x{1}",Shell.ActualWidth,Shell.ActualHeight);
+		scroll.ScrollToHome();
+		Shell.Width=width;
+		Shell.Height=height;
+		Shell.UpdateLayout();
+	}
 	static void Test() {
 		Create();
 		var nav=(ListBox)Shell.FindName("_Navigation");
@@ -82,6 +112,7 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		result.Text="existing.xml";
 		target.Text="out.pdf";
 		Pump(delegate{return !hint.Text.Contains("正在检查");});
+		CheckPrivacyNotice();
 		Require(recognize.IsDefault && (int)lang.SelectedValue==2052 && engine.SelectedIndex==0,"default engine");
 		Command("_Action");
 		Require(_Error!=null && !File.Exists("out.pdf"),"default does not write PDF");

@@ -3,12 +3,15 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:controls="clr-namespace:PDFPatcher.Views.Controls" FontSize="14">
 	<DockPanel Margin="0,4,0,12">
-		<WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,12,0,0">
-			<Button x:Name="_Import" Content="写入 PDF 文档(_Q)" Margin="0,0,8,0" Click="Import_Click" />
-			<Button x:Name="_Recognize" Content="识别图像文本(_T)" Style="{StaticResource AccentButtonStyle}"
-				Click="Recognize_Click" IsDefault="True" />
-		</WrapPanel>
-		<ScrollViewer VerticalScrollBarVisibility="Auto">
+		<StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+			<TextBlock x:Name="_PrivacyNotice" TextWrapping="Wrap" Margin="0,0,0,8"><Bold>隐私提醒：</Bold>识别会读取原图。XML、TXT 和启用文字输出的日志可能包含被遮挡、裁切或隐藏的文字。分享前请核对内容。</TextBlock>
+			<WrapPanel HorizontalAlignment="Right">
+				<Button x:Name="_Import" Content="写入 PDF 文档(_Q)" Margin="0,0,8,0" Click="Import_Click" />
+				<Button x:Name="_Recognize" Content="识别图像文本(_T)" Style="{StaticResource AccentButtonStyle}"
+					Click="Recognize_Click" IsDefault="True" />
+			</WrapPanel>
+		</StackPanel>
+		<ScrollViewer x:Name="_OptionsScroll" VerticalScrollBarVisibility="Auto">
 			<StackPanel Margin="0,0,12,0">
 				<DockPanel Margin="0,0,0,8">
 					<Label Width="112" Content="源 _PDF 文件：" Target="{Binding ElementName=_Source}" />
