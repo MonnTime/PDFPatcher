@@ -33,7 +33,11 @@ class MergeDocumentTests : ExtractPageTests
 		((WF.CheckBox)Field("_IndividualMergerModeBox")).Checked = individual;
 		((WF.Control)Field("_BookmarkControl")).Text = info;
 		((WF.Control)Field("_TargetPdfFile")).Text = target;
-		return Execute(name, error, reply, _Page.DefaultButton.PerformClick);
+		var log = Execute(name, error, reply, _Page.DefaultButton.PerformClick);
+		var expected = error ? "失败" : reply == 2 || name == "cancel writing" ? "已取消" : reply == 7 ? "全部跳过" : "成功";
+		var status = ((TextBlock)Application.Current.MainWindow.FindName("_StatusText")).Text;
+		Require(status.StartsWith(expected + "：") && log.Contains(status), name + ": " + status);
+		return log;
 	}
 	static void Verify(string target, params string[] sources) {
 		using (var pdf = new PdfReader(target)) {

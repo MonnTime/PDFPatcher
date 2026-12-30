@@ -128,6 +128,14 @@ class RenamePageTests : IDialogService
 			Wait();
 		}
 		Require(_Prompts == (existing || late ? 1 : 0) && _Errors == (conflict ? 1 : 0), "Unexpected dialogs");
+		if (!conflict) {
+			var status = ((TextBlock)Application.Current.MainWindow.FindName("_StatusText")).Text;
+			var total = (ProgressBar)Application.Current.MainWindow.FindName("_TotalProgress");
+			var expected = late || scenario == "cancel" ? "已取消" : scenario == "locked" ? "部分失败"
+				: skip || scenario == "no" ? "部分跳过" : "成功";
+			Require(status.StartsWith(expected + "：") && total.Maximum == 2 &&
+				total.Value == (scenario == "cancel" ? 0 : late || scenario == "locked" ? 1 : 2), scenario + ": " + status);
+		}
 		if (conflict) {
 			Require(Hash(a) == originalA && Hash(b) == originalB && Directory.GetFiles(dir).Length == 2, "Cross-row overwrite");
 		}

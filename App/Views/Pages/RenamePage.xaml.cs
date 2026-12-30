@@ -166,9 +166,10 @@ namespace PDFPatcher.Views.Pages
 			IsAddingFiles = true;
 			IsEnabled = false;
 			bool cancelled = false;
+			Exception error = null;
 			var shell = AppContext.MainForm.ShellBridge;
 			try {
-				shell?.SetFileLoadCancellation(() => cancelled = true);
+				shell?.BeginFileLoad(() => cancelled = true, paths.Length);
 				var files = _Model.Files;
 				if (_Model.AutoClear || Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) {
 					files.Clear();
@@ -181,22 +182,25 @@ namespace PDFPatcher.Views.Pages
 					if (cancelled) {
 						break;
 					}
-					if (SourceItem.Create(path) is SourceItem.Pdf pdf) {
+					var pdf = SourceItem.Create(path) as SourceItem.Pdf;
+					if (pdf != null) {
 						files.Insert(index++, pdf);
 						_Files.SelectedItem = pdf;
 					}
+					shell?.FileLoaded(pdf != null);
 				}
 				if (_Files.SelectedItem != null) {
 					_Files.ScrollIntoView(_Files.SelectedItem);
 				}
 			}
 			catch (Exception ex) {
+				error = ex;
 				Common.Dialogs.ShowError("添加文件失败", ex);
 			}
 			finally {
 				IsAddingFiles = false;
 				IsEnabled = true;
-				shell?.SetFileLoadCancellation(null);
+				shell?.EndFileLoad(cancelled, error);
 			}
 		}
 

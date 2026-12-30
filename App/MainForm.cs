@@ -95,9 +95,9 @@ public partial class MainForm : Form
 	internal bool IsTaskBusy => IsWorkerBusy || ShellBridge?.IsTaskBusy == true;
 
 	void Worker_DoWork(object sender, DoWorkEventArgs e) {
+		AppContext.Abort = _Worker.CancellationPending;
 		_Worker.ReportProgress(0);
 		FileHelper.ResetOverwriteMode();
-		AppContext.Abort = false;
 	}
 
 	void Worker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {

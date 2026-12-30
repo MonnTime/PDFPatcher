@@ -891,12 +891,13 @@ public partial class MergerControl : FunctionControl
 	}
 
 	#region AddDocumentWorker
-	void AddItem(SourceItem item) {
+	bool AddItem(SourceItem item) {
 		if (item == null) {
-			return;
+			return false;
 		}
 		_ItemList.Focus();
 		AddItems([item]);
+		return true;
 	}
 
 	void AddItems(SourceItem[] items) {

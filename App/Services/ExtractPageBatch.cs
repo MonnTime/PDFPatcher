@@ -39,22 +39,27 @@ internal sealed class ExtractPageBatch
 				if (plan != null) {
 					plans.Add(plan);
 				}
+				else {
+					_Skipped++;
+				}
 			}
 			Check(inputs, plans.SelectMany(p => p.Outputs.Select(o => new BatchPath(p.Input.Row, o.Target))));
+			Tracker.SetTotalProgressGoal(plans.Sum(p => p.Outputs.Count) + _Skipped);
+			for (int i = 0; i < _Skipped; i++) {
+				Tracker.ReportItem(ShellEventKind.Skipped);
+			}
 			if (plans.Count == 0) {
 				return;
 			}
 			CheckCancellation();
 			accepted();
-			Tracker.SetTotalProgressGoal(plans.Count);
 			foreach (var plan in plans) {
 				CheckCancellation();
 				Extract(plan);
-				Tracker.IncrementTotalProgress();
 			}
 		}
 		catch (OperationCanceledException) {
-			Tracker.TraceMessage(Tracker.Category.Alert, "已经取消操作");
+			Tracker.ReportCancellation();
 		}
 		catch (Exception ex) {
 			Tracker.TraceMessage(ex);
@@ -226,9 +231,12 @@ internal sealed class ExtractPageBatch
 			if (!actual.SetEquals(plan.Outputs.Select(o => Path.Combine(stage, o.Relative)))) {
 				throw new IOException($"拆分结果与预检清单不一致，未提交此文档：{source}");
 			}
+			Tracker.TraceMessage("正在校验并提交拆分文件。");
+			Tracker.SetProgressGoal(plan.Outputs.Count);
 			foreach (var output in plan.Outputs) {
 				CheckCancellation();
 				Commit(Path.Combine(stage, output.Relative), output.Target);
+				Tracker.ReportItem(ShellEventKind.ProgressDelta);
 			}
 		}
 		finally {
@@ -246,6 +254,7 @@ internal sealed class ExtractPageBatch
 		var exists = File.Exists(target);
 		if (exists && !FileHelper.CheckOverwrite(target)) {
 			_Skipped++;
+			Tracker.ReportItem(ShellEventKind.Skipped);
 			return;
 		}
 		CheckCancellation();
@@ -257,6 +266,7 @@ internal sealed class ExtractPageBatch
 			File.Move(temp, target);
 		}
 		_Completed++;
+		Tracker.ReportItem(ShellEventKind.Succeeded);
 		Tracker.TraceMessage(Tracker.Category.Alert, $"成功提取文件内容到 <<{target}>>。");
 	}
 }

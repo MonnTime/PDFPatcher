@@ -10,7 +10,9 @@ namespace PDFPatcher.Services
 		bool IsTaskBusy { get; }
 		Functions.FunctionControl ActiveFunction { get; }
 		void ExecutePageCommand(string command);
-		void SetFileLoadCancellation(System.Action cancel);
+		void BeginFileLoad(System.Action cancel, int total);
+		void FileLoaded(bool added);
+		void EndFileLoad(bool cancelled, System.Exception error);
 		/// <summary>切换到指定功能页。</summary>
 		/// <param name="function">目标功能。</param>
 		void NavigateTo(Function function);

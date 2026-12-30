@@ -18,7 +18,7 @@ namespace PDFPatcher.Common
 
 		// 必须在清空列表、改变选择或打开对话框之前检查；整个批次只占用一次外壳。
 		internal static void LoadFiles(BackgroundWorker worker, string[] paths, Action prepare,
-			Action<SourceItem> add, Action completed = null) {
+			Func<SourceItem, bool> add, Action completed = null) {
 			if (paths == null || paths.Length == 0 || worker.IsBusy || Busy) {
 				return;
 			}
@@ -29,7 +29,8 @@ namespace PDFPatcher.Common
 					// 读取 PDF 可能弹出密码框。每次只投递一个文件，让取消和关窗消息先处理。
 					dispatcher.Invoke(() => {
 						if (!worker.CancellationPending) {
-							add(SourceItem.Create(path));
+							var added = add(SourceItem.Create(path));
+							shell?.FileLoaded(added);
 						}
 					}, System.Windows.Threading.DispatcherPriority.Background);
 					if (worker.CancellationPending) {
@@ -38,10 +39,10 @@ namespace PDFPatcher.Common
 					}
 				}
 			}
-			void Release() {
+			void Release(bool cancelled, Exception error) {
 				worker.DoWork -= Load;
 				worker.RunWorkerCompleted -= Complete;
-				shell?.SetFileLoadCancellation(null);
+				shell?.EndFileLoad(cancelled, error);
 			}
 			void Complete(object sender, RunWorkerCompletedEventArgs args) {
 				try {
@@ -51,19 +52,19 @@ namespace PDFPatcher.Common
 					}
 				}
 				finally {
-					Release();
+					Release(args.Cancelled, args.Error);
 				}
 			}
 			worker.WorkerSupportsCancellation = true;
 			worker.DoWork += Load;
 			worker.RunWorkerCompleted += Complete;
 			try {
-				shell?.SetFileLoadCancellation(worker.CancelAsync);
+				shell?.BeginFileLoad(worker.CancelAsync, paths.Length);
 				prepare();
 				worker.RunWorkerAsync();
 			}
 			catch (Exception ex) {
-				Release();
+				Release(false, ex);
 				Dialogs.ShowError("无法开始添加文件", ex);
 			}
 		}

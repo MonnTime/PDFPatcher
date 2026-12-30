@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using PDFPatcher.Services;
 
 namespace PDFPatcher
 {
@@ -39,6 +40,18 @@ namespace PDFPatcher
 
 		internal static void IncrementTotalProgress() {
 			ReportProgress(1, "TINC");
+		}
+
+		// 已提交的结果不能因同时收到取消请求而丢失。下一项开始前再检查取消。
+		internal static void ReportItem(ShellEventKind result) {
+			if (__Worker?.IsBusy == true) {
+				__Worker.ReportProgress(1, result);
+			}
+		}
+
+		internal static void ReportCancellation() {
+			ReportItem(ShellEventKind.Cancelled);
+			TraceMessage(Category.Notice, "已经取消操作。");
 		}
 		internal static void SetProgressGoal(int goalNumber) {
 			ReportProgress(goalNumber, "GOAL");

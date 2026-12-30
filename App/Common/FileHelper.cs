@@ -129,6 +129,8 @@ static class FileHelper
 					goto case OverwriteType.Skip;
 				}
 				else if (r == System.Windows.Forms.DialogResult.Cancel) {
+					// OCR 会在内部吞掉取消异常；保留取消请求供外层停止批次。
+					AppContext.Abort = true;
 					throw new OperationCanceledException();
 				}
 				if (FormHelper.IsShiftKeyDown) {

@@ -156,13 +156,13 @@ namespace PDFPatcher.Functions
 			worker.DoWork += (dummy, arg) => {
 				var a = arg.Argument as object[];
 				var t = a[0] as string;
+				Tracker.SetTotalProgressGoal(files.Count);
 				if (files.Count > 1) {
 					string targetFolder = null;
 					var m = FileHelper.HasFileNameMacro(t); // 包含替换符
 					if (!m) {
 						targetFolder = Path.GetDirectoryName(t);
 					}
-					Tracker.SetTotalProgressGoal(files.Count);
 					foreach (var file in files) {
 						if (file.Type == SourceItem.ItemType.Pdf) {
 							// 确定信息文件名
@@ -180,31 +180,27 @@ namespace PDFPatcher.Functions
 								}
 							}
 
-							Processor.Worker.PatchDocument(file as SourceItem.Pdf,
+							Services.LegacyOperation.Run(() => Processor.Worker.PatchDocument(file as SourceItem.Pdf,
 								m ? t : FileHelper.CombinePath(targetFolder, file.FilePath.FileName),
 								f.ToString(),
 								AppContext.Importer,
-								AppContext.Patcher);
+								AppContext.Patcher));
 						}
 						else {
-							Tracker.TraceMessage("输入文件不是 PDF 文件。");
-						}
-						Tracker.IncrementTotalProgress();
-						if (AppContext.Abort) {
-							return;
+							Tracker.TraceMessage(Tracker.Category.Error, "输入文件不是 PDF 文件。");
 						}
 					}
 				}
 				else {
 					if (files[0].Type != SourceItem.ItemType.Pdf) {
-						Tracker.TraceMessage("输入文件不是 PDF 文件。");
+						Tracker.TraceMessage(Tracker.Category.Error, "输入文件不是 PDF 文件。");
 						return;
 					}
-					Processor.Worker.PatchDocument(files[0] as SourceItem.Pdf,
+					Services.LegacyOperation.Run(() => Processor.Worker.PatchDocument(files[0] as SourceItem.Pdf,
 						t,
 						a[1] as string,
 						AppContext.Importer,
-						AppContext.Patcher);
+						AppContext.Patcher));
 				}
 			};
 			worker.RunWorkerAsync(new object[] { targetPdfFile, null });
@@ -250,10 +246,12 @@ namespace PDFPatcher.Functions
 		}
 
 		#region AddDocumentWorker
-		void AddItem(SourceItem item) {
+		bool AddItem(SourceItem item) {
 			if (item is SourceItem.Pdf) {
 				AddItems(new SourceItem[] { item });
+				return true;
 			}
+			return false;
 		}
 
 		void AddItems(System.Collections.ICollection items) {

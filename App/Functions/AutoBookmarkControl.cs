@@ -207,18 +207,16 @@ namespace PDFPatcher.Functions
 			var files = a[0] as string[];
 			var b = a[1] as string;
 			var options = a[2] as AutoBookmarkOptions;
+			Tracker.SetTotalProgressGoal(files.Length);
 			if (files.Length > 1) {
 				var p = Path.GetDirectoryName(b);
 				var ext = Path.GetExtension(b);
 				foreach (var file in files) {
-					Processor.Worker.CreateBookmark(file, FileHelper.CombinePath(p, Path.GetFileNameWithoutExtension(file) + ext), options);
-					if (AppContext.Abort) {
-						return;
-					}
+					Services.LegacyOperation.Run(() => Processor.Worker.CreateBookmark(file, FileHelper.CombinePath(p, Path.GetFileNameWithoutExtension(file) + ext), options));
 				}
 			}
 			else {
-				Processor.Worker.CreateBookmark(files[0], b, options);
+				Services.LegacyOperation.Run(() => Processor.Worker.CreateBookmark(files[0], b, options));
 			}
 		}
 

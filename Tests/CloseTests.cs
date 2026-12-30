@@ -192,6 +192,12 @@ partial class SaveDocumentTests {
 		Require(closed && Answers.Count==0 && Window.IsVisible,"Close during split");
 		Require(!(bool)Prop(runner,"IsBusy") && Questions[0].Contains("任务") && Questions[1].Contains(input),"Order");
 		var files=Directory.GetFiles(directory);
+		var current=(ProgressBar)Window.FindName("_Progress");
+		var total=(ProgressBar)Window.FindName("_TotalProgress");
+		var status=((TextBlock)Window.FindName("_StatusText")).Text;
+		Console.WriteLine("Current {0}/{1}, total {2}/{3}, files={4}, status={5}",current.Value,current.Maximum,total.Value,total.Maximum,files.Length,status);
+		Require(current.Value==files.Length && total.Value==files.Length && current.Maximum==180 && total.Maximum==180,"Split progress");
+		Require(status==(cancel?"已取消：成功 "+files.Length+"，跳过 0":"成功：共 180 项"),status);
 		Require(files.Length>0 && (cancel ? files.Length<180 : files.Length==180),"Count "+files.Length);
 		foreach(var file in files) {
 			using(var pdf=new PdfReader(file)) {

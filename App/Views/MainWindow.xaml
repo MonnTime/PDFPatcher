@@ -72,7 +72,18 @@
 				<TextBlock x:Name="_StatusText" Text="就绪" />
 			</StatusBarItem>
 			<StatusBarItem>
-				<ProgressBar x:Name="_Progress" Width="160" Height="6" Minimum="0" Maximum="100" Visibility="Collapsed" />
+				<StackPanel x:Name="_ProgressPanel" Orientation="Horizontal" Visibility="Collapsed">
+					<TextBlock Text="当前 " />
+					<ProgressBar x:Name="_Progress" Width="70" Height="6" VerticalAlignment="Center" />
+					<TextBlock x:Name="_CurrentCount" Margin="4,0" />
+				</StackPanel>
+			</StatusBarItem>
+			<StatusBarItem>
+				<StackPanel x:Name="_TotalPanel" Orientation="Horizontal" Visibility="Collapsed" ToolTip="整批进度：成功和跳过的项数 / 计划项数">
+					<TextBlock Text="整批 " />
+					<ProgressBar x:Name="_TotalProgress" Width="70" Height="6" VerticalAlignment="Center" />
+					<TextBlock x:Name="_TotalCount" Margin="4,0" />
+				</StackPanel>
 			</StatusBarItem>
 			<StatusBarItem>
 				<Button x:Name="_CancelButton" Content="取消" Padding="10,2" Visibility="Collapsed" Click="CancelButton_Click" />

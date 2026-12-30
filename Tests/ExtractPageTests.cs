@@ -106,6 +106,16 @@ class ExtractPageTests : IDialogService
 		});
 		if (scenario == "S03") Require(messages.Contains("成功提取文件内容到 <<" + Path.GetFullPath(target)), "Success log: " + messages);
 		if (scenario == "late cancel") Require(messages.Contains("已经取消操作") && messages.Contains("提取完成 1 份"), "Cancel log");
+		var window = Application.Current.MainWindow;
+		var status = ((TextBlock)window.FindName("_StatusText")).Text;
+		var total = (ProgressBar)window.FindName("_TotalProgress");
+		var current = (ProgressBar)window.FindName("_Progress");
+		var expected = error ? (scenario == "partial failure" ? "部分失败" : "失败")
+			: reply == 2 ? "已取消" : reply == 7 ? (scenario == "skip all" ? "全部跳过" : "部分跳过") : "成功";
+		Require(status.StartsWith(expected + "：") && messages.Contains(status), scenario + ": " + status + messages);
+		if (scenario == "relative macro") Require(total.Maximum == 4 && total.Value == 4 && current.Maximum == 2 && current.Value == 2, "Two documents");
+		if (scenario == "late cancel" || scenario == "partial failure") Require(total.Maximum == 3 && total.Value == 1 && current.Value == 1, "Partial output");
+		if (scenario == "retry") Require(total.Value == 1 && total.Maximum == 1 && !messages.Contains("取消操作"), "Stale progress");
 	}
 
 	protected static string Execute(string scenario, bool error, int reply, Action click) {
@@ -222,6 +232,15 @@ class ExtractPageTests : IDialogService
 		Run("late cancel", new[] { a }, "out/late.pdf", "1;2;3", reply: 2);
 		Verify(a, "out/late.pdf", 1);
 		Require(Hash("out/late[2].pdf") == hb && !File.Exists("out/late[3].pdf"), "Late cancel");
+		Run("retry", new[] { a }, "out/retry.pdf");
+		Verify(a, "out/retry.pdf", 1, 2);
+		Run("skip all", new[] { a }, "out/late[2].pdf", reply: 7);
+		File.Copy(b, "out/partial[2].pdf");
+		using (File.Open("out/partial[2].pdf", FileMode.Open, FileAccess.Read, FileShare.None)) {
+			Run("partial failure", new[] { a }, "out/partial.pdf", "1;2;3", error: true, reply: 6);
+		}
+		Verify(a, "out/partial.pdf", 1);
+		Require(Hash("out/partial[2].pdf") == hb && !File.Exists("out/partial[3].pdf"), "Partial failure");
 		File.Copy(b, "out/empty.pdf");
 		Run("protected first", new[] { a }, "out/empty.pdf", "1;2", exclude: "2", error: true);
 		Require(Hash("out/empty.pdf") == hb && !File.Exists("out/empty[2].pdf"), "First output changed");

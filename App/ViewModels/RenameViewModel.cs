@@ -83,27 +83,32 @@ namespace PDFPatcher.ViewModels
 			try {
 				Tracker.SetTotalProgressGoal(rows.Count);
 				foreach (var row in rows) {
+					if (AppContext.Abort) {
+						throw new OperationCanceledException();
+					}
 					Tracker.TraceMessage(Tracker.Category.InputFile, row.Source);
 					Tracker.TraceMessage(Tracker.Category.OutputFile, row.Target);
 					try {
 						if (row.Skip || (row.Overwrite && !ConfirmOverwrite(row.Target))) {
 							Tracker.TraceMessage(Tracker.Category.Notice, $"跳过第 {row.Row} 行：{row.Target}");
 							skipped++;
+							Tracker.ReportItem(ShellEventKind.Skipped);
 						}
 						else {
 							RenameFileWriter.Write(row.Source, row.Target, row.Overwrite, keepSource);
 							completed++;
+							Tracker.ReportItem(ShellEventKind.Succeeded);
 							Tracker.TraceMessage(Tracker.Category.ImportantMessage, $"已重命名：{row.Source} → {row.Target}");
 						}
 					}
 					catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
 						Tracker.TraceMessage(Tracker.Category.Error, $"第 {row.Row} 行重命名失败：{ex.Message}");
+						Tracker.ReportItem(ShellEventKind.Failed);
 					}
-					Tracker.IncrementTotalProgress();
 				}
 			}
 			catch (OperationCanceledException) {
-				Tracker.TraceMessage(Tracker.Category.Alert, "已经取消操作");
+				Tracker.ReportCancellation();
 			}
 			finally {
 				Tracker.TraceMessage($"重命名完成 {completed}/{rows.Count}，跳过 {skipped}。");

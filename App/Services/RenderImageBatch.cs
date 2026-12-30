@@ -68,7 +68,7 @@ internal sealed class RenderImageBatch
 			CheckCancellation();
 			target = Path.GetFullPath(target);
 			accepted(target);
-			Tracker.SetTotalProgressGoal(files.Length);
+			Tracker.SetTotalProgressGoal(_Merge ? 1 : outputs.Count);
 			if (_Merge) {
 				Merge(files, target, total);
 			}
@@ -76,12 +76,11 @@ internal sealed class RenderImageBatch
 				foreach (var group in outputs.GroupBy(o => o.Row)) {
 					CheckCancellation();
 					Render(files[group.Key - 1], group.Select(o => Path.GetFullPath(o.FileName)).ToArray());
-					Tracker.IncrementTotalProgress();
 				}
 			}
 		}
 		catch (OperationCanceledException) {
-			Tracker.TraceMessage(Tracker.Category.Alert, "已经取消操作");
+			Tracker.ReportCancellation();
 		}
 		catch (Exception ex) {
 			Tracker.TraceMessage(ex);
@@ -109,6 +108,7 @@ internal sealed class RenderImageBatch
 		var exists = File.Exists(target);
 		if (exists && !FileHelper.CheckOverwrite(target)) {
 			_Skipped++;
+			Tracker.ReportItem(ShellEventKind.Skipped);
 			return;
 		}
 		var folder = Path.GetDirectoryName(target);
@@ -128,7 +128,6 @@ internal sealed class RenderImageBatch
 					CheckCancellation();
 					Worker.RenderPagesToPdf(file, _Options, doc);
 					CheckCancellation();
-					Tracker.IncrementTotalProgress();
 				}
 				doc.Close();
 			}
@@ -165,6 +164,8 @@ internal sealed class RenderImageBatch
 			if (Directory.GetFiles(stage).Length != targets.Length) {
 				throw new IOException("生成图片数量不符：" + source);
 			}
+			Tracker.TraceMessage("正在校验并提交图片。");
+			Tracker.SetProgressGoal(targets.Length);
 			foreach (var target in targets) {
 				CheckCancellation();
 				var temp = Path.Combine(stage, Path.GetFileName(target));
@@ -177,9 +178,12 @@ internal sealed class RenderImageBatch
 				var exists = File.Exists(target);
 				if (exists && !FileHelper.CheckOverwrite(target)) {
 					_Skipped++;
-					continue;
+					Tracker.ReportItem(ShellEventKind.Skipped);
 				}
-				Commit(temp, target, exists);
+				else {
+					Commit(temp, target, exists);
+				}
+				Tracker.ReportItem(ShellEventKind.ProgressDelta);
 			}
 		}
 		finally {
@@ -196,6 +200,7 @@ internal sealed class RenderImageBatch
 			File.Move(temp, target);
 		}
 		_Completed++;
+		Tracker.ReportItem(ShellEventKind.Succeeded);
 		Tracker.TraceMessage(Tracker.Category.OutputFile, target);
 		Tracker.TraceMessage(Tracker.Category.Alert, $"成功转换到 <<{target}>>。");
 	}

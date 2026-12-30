@@ -125,20 +125,16 @@ namespace PDFPatcher.Functions
 				var files = a[0] as string[];
 				var options = a[1] as ImageExtracterOptions;
 				options.OutputPath = new FilePath(options.OutputPath).Normalize();
+				Tracker.SetTotalProgressGoal(files.Length);
 				if (files.Length > 1) {
 					var ep = options.OutputPath;
-					Tracker.SetTotalProgressGoal(files.Length);
 					foreach (var file in files) {
 						options.OutputPath = new FilePath(ep).Combine(new FilePath(file).FileNameWithoutExtension).Normalize();
-						Processor.Worker.ExtractImages(file, options);
-						Tracker.IncrementTotalProgress();
-						if (AppContext.Abort) {
-							return;
-						}
+						Services.LegacyOperation.Run(() => Processor.Worker.ExtractImages(file, options));
 					}
 				}
 				else {
-					Processor.Worker.ExtractImages(files[0], options);
+					Services.LegacyOperation.Run(() => Processor.Worker.ExtractImages(files[0], options));
 				}
 			};
 			worker.RunWorkerCompleted += (dummy, arg) => AppContext.ImageExtracter.OutputPath = _ExtractPageRangeBox.Text;

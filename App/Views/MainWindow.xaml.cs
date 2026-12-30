@@ -125,6 +125,7 @@ namespace PDFPatcher.Views
 				return;
 			}
 			ActiveFunction?.OnDeselected();
+			_ProgressPanel.Visibility = _TotalPanel.Visibility = Visibility.Collapsed;
 			var ws = AppContext.WindowStatus;
 			if (ws != null) {
 				var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
@@ -361,13 +362,30 @@ namespace PDFPatcher.Views
 
 		Action _CancelFileLoad;
 
-		void IShellBridge.SetFileLoadCancellation(Action cancel) {
+		void IShellBridge.BeginFileLoad(Action cancel, int total) {
 			_CancelFileLoad = cancel;
-			bool loading = cancel != null;
-			SetActionsEnabled(!loading);
-			_CancelButton.IsEnabled = loading;
-			_CancelButton.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-			_StatusText.Text = loading ? "正在添加文件…" : PageStatus;
+			ResetProgress();
+			SetActionsEnabled(false);
+			_CancelButton.IsEnabled = true;
+			_CancelButton.Visibility = Visibility.Visible;
+			_StatusText.Text = "正在添加文件…";
+			HandleShellEvent(new ShellEventArgs(ShellEventKind.TotalGoal, total, Tracker.Category.Message, null));
+		}
+
+		void IShellBridge.FileLoaded(bool added) {
+			HandleShellEvent(new ShellEventArgs(added ? ShellEventKind.Succeeded : ShellEventKind.Skipped, 1, Tracker.Category.Message, null));
+		}
+
+		void IShellBridge.EndFileLoad(bool cancelled, Exception error) {
+			_CancelFileLoad = null;
+			SetActionsEnabled(true);
+			_CancelButton.Visibility = Visibility.Collapsed;
+			_Cancelled = cancelled;
+			if (error != null) {
+				_Failed = true;
+				_Log.Append(Tracker.Category.Error, error.Message);
+			}
+			FinishProgress();
 		}
 
 		void SetActionsEnabled(bool enabled) {
@@ -391,6 +409,8 @@ namespace PDFPatcher.Views
 				return;
 			}
 			AppContext.Abort = true;
+			_CancelButton.IsEnabled = false;
+			_StatusText.Text = "正在取消…";
 			if (_Runner.IsBusy) {
 				_Runner.Cancel();
 			}
@@ -491,6 +511,11 @@ namespace PDFPatcher.Views
 
 		void IShellBridge.ReportSave(Tracker.Category category, string message) {
 			_Log.Append(category, message);
+			_StatusText.Text = category switch {
+				Tracker.Category.Alert => "保存成功",
+				Tracker.Category.Notice => "已取消保存",
+				_ => "保存失败"
+			};
 		}
 
 		Controls.LegacyPageHost CurrentHost => (Controls.LegacyPageHost)(_Documents.SelectedItem as ComboBoxItem)?.Tag;
@@ -539,30 +564,37 @@ namespace PDFPatcher.Views
 		}
 
 		void OnLegacyWorkerProgressChanged(object sender, ProgressChangedEventArgs e) {
-			var state = e.UserState as string;
-			var value = e.ProgressPercentage;
-			switch (state) {
-				case "INC": HandleShellEvent(new ShellEventArgs(ShellEventKind.ProgressDelta, value, Tracker.Category.Message, null)); return;
-				case "GOAL": HandleShellEvent(new ShellEventArgs(ShellEventKind.ProgressGoal, value, Tracker.Category.Message, null)); return;
-				case "TINC": HandleShellEvent(new ShellEventArgs(ShellEventKind.TotalDelta, value, Tracker.Category.Message, null)); return;
-				case "TGOAL": HandleShellEvent(new ShellEventArgs(ShellEventKind.TotalGoal, value, Tracker.Category.Message, null)); return;
-			}
-			if (value > 0) {
-				HandleShellEvent(new ShellEventArgs(ShellEventKind.Progress, value, Tracker.Category.Message, null));
-			}
-			else if (value == 0 && state == null) {
-				HandleShellEvent(new ShellEventArgs(ShellEventKind.Started, 0, Tracker.Category.Message, null));
-			}
-			else if (value < 0 && state != null) {
-				HandleShellEvent(new ShellEventArgs(ShellEventKind.Message, 0, (Tracker.Category)value, state));
-			}
+			HandleShellEvent(ShellEventArgs.FromProgress(e));
 		}
 
 		void OnLegacyWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
-			if (e.Error != null) {
-				HandleShellEvent(new ShellEventArgs(ShellEventKind.Message, 0, Tracker.Category.Error, e.Error.Message));
+			if (ShellEventArgs.Completion(e) is { } result) {
+				HandleShellEvent(result);
 			}
 			HandleShellEvent(new ShellEventArgs(ShellEventKind.Finished, 0, Tracker.Category.Message, null));
+		}
+
+		int _Succeeded, _Skipped;
+		bool _Failed, _Cancelled, _CancellationLogged;
+
+		void ResetProgress() {
+			_Succeeded = _Skipped = 0;
+			_Failed = _Cancelled = _CancellationLogged = false;
+			_Progress.Value = _TotalProgress.Value = 0;
+			_Progress.Maximum = _TotalProgress.Maximum = 1;
+			_ProgressPanel.Visibility = _TotalPanel.Visibility = Visibility.Collapsed;
+		}
+
+		void FinishProgress() {
+			if (_Cancelled && !_CancellationLogged) {
+				_Log.Append(Tracker.Category.Notice, "已经取消操作。");
+			}
+			var state = _Cancelled ? "已取消"
+				: _Failed ? (_Succeeded > 0 ? "部分失败" : "失败")
+				: _Skipped > 0 ? (_Succeeded > 0 ? "部分跳过" : "全部跳过")
+				: _Succeeded > 0 ? "成功" : "未完成";
+			_StatusText.Text = state == "成功" ? $"成功：共 {_Succeeded} 项" : $"{state}：成功 {_Succeeded}，跳过 {_Skipped}";
+			_Log.Append(_Failed ? Tracker.Category.Error : Tracker.Category.Notice, _StatusText.Text);
 		}
 
 		void HandleShellEvent(ShellEventArgs e) {
@@ -573,48 +605,63 @@ namespace PDFPatcher.Views
 					_Log.Clear();
 					_LogPanel.Height = 160;
 					_LogPanel.Visibility = Visibility.Visible;
-					_Progress.Maximum = 100;
-					_Progress.Value = 0;
-					_Progress.Visibility = Visibility.Visible;
-					_CancelButton.IsEnabled = true;
+					ResetProgress();
+					_CancelButton.IsEnabled = !AppContext.Abort;
 					_CancelButton.Content = "取消";
 					_CancelButton.Visibility = Visibility.Visible;
-					_StatusText.Text = "正在处理…";
+					_StatusText.Text = AppContext.Abort ? "正在取消…" : "正在处理…";
 					break;
 				case ShellEventKind.ProgressGoal:
 					_Progress.Maximum = Math.Max(1, e.Value);
 					_Progress.Value = 0;
-					_Progress.Visibility = Visibility.Visible;
+					_ProgressPanel.Visibility = e.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
+					_CurrentCount.Text = $"0/{_Progress.Maximum}";
 					break;
 				case ShellEventKind.Progress:
-					_Progress.Value = Math.Min(Math.Max(0, e.Value), _Progress.Maximum);
-					break;
 				case ShellEventKind.ProgressDelta:
-					_Progress.Value = Math.Min(_Progress.Maximum, _Progress.Value + e.Value);
+					var value = e.Kind == ShellEventKind.Progress ? e.Value : _Progress.Value + e.Value;
+					_Progress.Value = Math.Min(_Progress.Maximum, Math.Max(0, value));
+					_CurrentCount.Text = $"{_Progress.Value}/{_Progress.Maximum}";
+					break;
+				case ShellEventKind.Succeeded:
+					_Succeeded++;
+					goto case ShellEventKind.TotalDelta;
+				case ShellEventKind.Skipped:
+					_Skipped++;
+					goto case ShellEventKind.TotalDelta;
+				case ShellEventKind.Failed:
+					_Failed = true;
+					break;
+				case ShellEventKind.Cancelled:
+					_Cancelled = true;
 					break;
 				case ShellEventKind.TotalDelta:
-					if (_ContentHost.Content is Pages.RenamePage) {
-						_Progress.Value = Math.Min(_Progress.Maximum, _Progress.Value + e.Value);
-					}
+					_TotalProgress.Value = Math.Min(_TotalProgress.Maximum, _TotalProgress.Value + e.Value);
+					_TotalCount.Text = $"{_TotalProgress.Value}/{_TotalProgress.Maximum}";
 					break;
 				case ShellEventKind.TotalGoal:
-					if (_ContentHost.Content is Pages.RenamePage) {
-						_Progress.Maximum = Math.Max(1, e.Value);
-						_Progress.Value = 0;
-					}
+					_TotalProgress.Maximum = Math.Max(1, e.Value);
+					_TotalProgress.Value = 0;
+					_TotalPanel.Visibility = e.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
+					_TotalCount.Text = $"0/{_TotalProgress.Maximum}";
 					break;
 				case ShellEventKind.Message:
+					_Failed |= e.Category == Tracker.Category.Error;
+					_CancellationLogged |= e.Message == "已经取消操作。";
 					_Log.Append(e.Category, e.Message);
 					break;
 				case ShellEventKind.Finished:
 					SetActionsEnabled(true);
 					_CancelButton.Visibility = Visibility.Collapsed;
 					_CancelButton.Content = "取消";
-					if (_Progress.Maximum > 0) {
-						_Progress.Value = _Progress.Maximum;
+					// 编辑器在后续界面回调中提交文件，提交后才由 ReportSave 报告结果。
+					if (CurrentEditor?.IsSaving == true && !_Failed && !_Cancelled) {
+						_StatusText.Text = "正在保存…";
+					}
+					else {
+						FinishProgress();
 					}
 					_Log.Complete();
-					_StatusText.Text = PageStatus;
 					break;
 			}
 		}

@@ -11,6 +11,10 @@ namespace PDFPatcher.Services
 		Started,
 		/// <summary>任务结束。</summary>
 		Finished,
+		Succeeded,
+		Skipped,
+		Failed,
+		Cancelled,
 		/// <summary>设置当前进度值。</summary>
 		Progress,
 		/// <summary>当前进度增量。</summary>
@@ -39,6 +43,28 @@ namespace PDFPatcher.Services
 			Category = category;
 			Message = message;
 		}
+
+		internal static ShellEventArgs FromProgress(ProgressChangedEventArgs e) {
+			var value = e.ProgressPercentage;
+			var kind = e.UserState switch {
+				ShellEventKind result => result,
+				"INC" => ShellEventKind.ProgressDelta,
+				"GOAL" => ShellEventKind.ProgressGoal,
+				"TINC" => ShellEventKind.TotalDelta,
+				"TGOAL" => ShellEventKind.TotalGoal,
+				null when value == 0 => ShellEventKind.Started,
+				null => ShellEventKind.Progress,
+				_ => ShellEventKind.Message
+			};
+			return new ShellEventArgs(kind, value, (Tracker.Category)value, e.UserState as string);
+		}
+
+		internal static ShellEventArgs Completion(RunWorkerCompletedEventArgs e) {
+			if (e.Cancelled || e.Error is OperationCanceledException) {
+				return new ShellEventArgs(ShellEventKind.Cancelled, 0, Tracker.Category.Notice, null);
+			}
+			return e.Error == null ? null : new ShellEventArgs(ShellEventKind.Message, 0, Tracker.Category.Error, e.Error.Message);
+		}
 	}
 
 	/// <summary>
@@ -66,39 +92,25 @@ namespace PDFPatcher.Services
 				WorkerReportsProgress = true,
 				WorkerSupportsCancellation = true
 			};
-			// 与旧 MainForm.Worker_DoWork 的顺序一致：先报告 0 表示任务开始
+			AppContext.Abort = false;
 			w.DoWork += (s, e) => {
 				w.ReportProgress(0);
 				FileHelper.ResetOverwriteMode();
-				AppContext.Abort = false;
 				doWork();
 			};
-			// 与旧 MainForm.Worker_ProgressChanged 的约定一致：UserState 为 INC/GOAL/TINC/TGOAL 时是进度事件，
-			// 否则负的 ProgressPercentage 是 Tracker.Category，表示一条日志消息
 			w.ProgressChanged += (s, e) => {
-				var state = e.UserState as string;
-				var value = e.ProgressPercentage;
-				switch (state) {
-					case "INC": _Report(ShellEventKind.ProgressDelta, value); break;
-					case "GOAL": _Report(ShellEventKind.ProgressGoal, value); break;
-					case "TINC": _Report(ShellEventKind.TotalDelta, value); break;
-					case "TGOAL": _Report(ShellEventKind.TotalGoal, value); break;
-					default:
-						if (value > 0) {
-							_Report(ShellEventKind.Progress, value);
-						}
-						else if (value == 0 && state == null) {
-							_Report(ShellEventKind.Started, 0);
-						}
-						else if (value < 0 && state != null && (showMessage == null || showMessage(state))) {
-							Reported?.Invoke(this, new ShellEventArgs(ShellEventKind.Message, 0, (Tracker.Category)value, state));
-						}
-						break;
+				var report = ShellEventArgs.FromProgress(e);
+				if (report.Kind != ShellEventKind.Message || showMessage == null || showMessage(report.Message)) {
+					Reported?.Invoke(this, report);
+				}
+				else if (report.Category == Tracker.Category.Error) {
+					// 隐藏临时路径时仍须保留错误信号。
+					Reported?.Invoke(this, new ShellEventArgs(ShellEventKind.Message, 0, Tracker.Category.Error, "处理临时输出时发生错误。"));
 				}
 			};
 			w.RunWorkerCompleted += (s, e) => {
-				if (e.Error != null) {
-					Reported?.Invoke(this, new ShellEventArgs(ShellEventKind.Message, 0, Tracker.Category.Error, e.Error.Message));
+				if (ShellEventArgs.Completion(e) is { } result) {
+					Reported?.Invoke(this, result);
 				}
 				_Report(ShellEventKind.Finished, 0);
 			};
@@ -109,6 +121,7 @@ namespace PDFPatcher.Services
 
 		/// <summary>请求取消当前任务。</summary>
 		public void Cancel() {
+			AppContext.Abort = true;
 			_Worker?.CancelAsync();
 		}
 

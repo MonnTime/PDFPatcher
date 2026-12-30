@@ -39,6 +39,46 @@ partial class SaveDocumentTests {
 	static bool Locked() {
 		return (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy");
 	}
+	static void Result(string state,int count,int goal) {
+		var status=((TextBlock)Window.FindName("_StatusText")).Text;
+		var total=(ProgressBar)Window.FindName("_TotalProgress");
+		var lines=((ListBox)Field(Window.FindName("_Log"),"_List")).Items.Cast<TextBlock>().Select(x=>x.Text);
+		Require(status.StartsWith(state+"：") && lines.Any(x=>x.Contains(status)),state+" "+status);
+		Require(total.Value==count && total.Maximum==goal,status+" "+total.Value+"/"+total.Maximum);
+		if(state=="已取消") Require(lines.Any(x=>x.Contains("已经取消操作")),"Cancel message");
+	}
+	static void Export(FunctionControl page,string path,bool cancel) {
+		((WF.Control)Field(page,"_BookmarkControl")).Text=Path.GetFullPath(path);
+		((WF.Button)Field(page,"_ExportBookmarkButton")).PerformClick();
+		Require(Locked(),"Export not started");
+		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		CheckEnabled(page);
+	}
+	static void CheckExport(FunctionControl page,bool single) {
+		string dir=single?"single":"batch";
+		Directory.CreateDirectory(dir);
+		string target=dir+"/other.xml";
+		File.WriteAllText(target,"old");
+		using(File.Open(target,FileMode.Open,FileAccess.Read,FileShare.None)) Export(page,target,false);
+		Require(_Error!=null && File.ReadAllText(target)=="old","Internal worker error");
+		_Error=null;
+		Result(single?"失败":"部分失败",single?0:12,single?1:13);
+		if(!single) {
+			Export(page,"cancel/other.xml",true);
+			var files=Directory.Exists("cancel")?Directory.GetFiles("cancel","*.xml"):new string[0];
+			var panel=(FrameworkElement)Window.FindName("_TotalPanel");
+			Result("已取消",files.Length,panel.IsVisible?13:1);
+			Require(files.Length<13,"Late cancel");
+			foreach(var file in files) new System.Xml.XmlDocument().Load(file);
+			Console.WriteLine("PASS legacy cancel: "+files.Length+" XML");
+		}
+		Export(page,target,false);
+		Result("成功",single?1:13,single?1:13);
+		var outputs=Directory.GetFiles(dir,"*.xml");
+		Require(outputs.Length==(single?1:13) && _Error==null,"Export count");
+		foreach(var file in outputs) new System.Xml.XmlDocument().Load(file);
+		Console.WriteLine("PASS legacy export "+dir+" error and retry: "+outputs.Length+" XML");
+	}
 	static void CheckEnabled(FunctionControl p) {
 		Until(()=>!Locked());
 		Require(p.Enabled && ((ListBox)Window.FindName("_Navigation")).IsEnabled
@@ -97,9 +137,11 @@ partial class SaveDocumentTests {
 		Until(()=>!Locked());
 		var list=(DataGrid)page.FindName("_Files");
 		Require(list.Items.Count==0 && page.IsEnabled,"Rename cancellation");
+		Result("已取消",0,files.Length);
 		add.Invoke(page,new object[]{new[]{other},null});
 		Until(()=>!Locked());
 		Require(list.Items.Count==1 && page.IsEnabled,"Rename retry");
+		Result("成功",1,1);
 		Console.WriteLine("PASS rename lock and retry");
 	}
 	static void CheckPage(int index,string[] files,string other) {
@@ -114,6 +156,7 @@ partial class SaveDocumentTests {
 		p.ExecuteCommand("OpenFile",other);
 		Until(()=>!worker.IsBusy);
 		Require(list.Items.Count==1,"Seed");
+		if(index==9) CheckExport(p,true);
 		add.ShowDropDown();
 		var recent=add.DropDownItems.Cast<WF.ToolStripItem>().First(x=>x.ToolTipText==other);
 		p.ExecuteCommand("OpenFile",files);
@@ -136,22 +179,26 @@ partial class SaveDocumentTests {
 		var model=list.GetType().GetMethod("GetModelObject",Instance);
 		var actual=Enumerable.Range(0,13).Select(i=>Prop(model.Invoke(list,new object[]{i}),"FilePath").ToString()).OrderBy(x=>x);
 		Require(actual.SequenceEqual(files.Concat(new[]{other}).OrderBy(x=>x)),"Batch contents");
+		if(index==9) CheckExport(p,false);
 		CheckOtherWorkers(p,list,other);
 		if(clear!=null) clear.Checked=false;
 		p.ExecuteCommand("OpenFile",files);
 		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		CheckEnabled(p);
 		Require(list.Items.Count==13,"Cancellation");
+		Result("已取消",0,files.Length);
 		DoWorkEventHandler fail=delegate { throw new IOException("Injected load error"); };
 		worker.DoWork+=fail;
 		p.ExecuteCommand("OpenFile",other);
 		CheckEnabled(p);
 		worker.DoWork-=fail;
 		Require(_Error!=null && _Error.Contains("Injected load error") && list.Items.Count==13,"Error recovery");
+		Result("失败",0,1);
 		_Error=null;
 		p.ExecuteCommand("OpenFile",other);
 		CheckEnabled(p);
 		Require(list.Items.Count==14 && _Error==null,"Retry");
+		Result("成功",1,1);
 		Previous=p;
 		Console.WriteLine("PASS "+p.Name+" busy, drop, cancel, failure, retry");
 		if(index==9) {

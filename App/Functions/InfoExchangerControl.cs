@@ -156,35 +156,31 @@ namespace PDFPatcher.Functions
 			worker.DoWork += (dummy, arg) => {
 				var a = arg.Argument as object[];
 				var t = a[0] as string;
+				Tracker.SetTotalProgressGoal(files.Count);
 				if (files.Count > 1) {
-					Tracker.SetTotalProgressGoal(files.Count);
 					foreach (var file in files) {
 						if (file.Type == SourceItem.ItemType.Pdf) {
-							Processor.Worker.PatchDocument(file as SourceItem.Pdf,
+							Services.LegacyOperation.Run(() => Processor.Worker.PatchDocument(file as SourceItem.Pdf,
 								file.GetTargetPdfFileName(t),
 								file.GetInfoFileName(),
 								AppContext.Importer,
-								AppContext.Patcher);
+								AppContext.Patcher));
 						}
 						else {
-							Tracker.TraceMessage("输入文件不是 PDF 文件。");
-						}
-						Tracker.IncrementTotalProgress();
-						if (AppContext.Abort) {
-							return;
+							Tracker.TraceMessage(Tracker.Category.Error, "输入文件不是 PDF 文件。");
 						}
 					}
 				}
 				else {
 					if (files[0].Type != SourceItem.ItemType.Pdf) {
-						Tracker.TraceMessage("输入文件不是 PDF 文件。");
+						Tracker.TraceMessage(Tracker.Category.Error, "输入文件不是 PDF 文件。");
 						return;
 					}
-					Processor.Worker.PatchDocument(files[0] as SourceItem.Pdf,
+					Services.LegacyOperation.Run(() => Processor.Worker.PatchDocument(files[0] as SourceItem.Pdf,
 						t,
 						a[1] as string,
 						AppContext.Importer,
-						AppContext.Patcher);
+						AppContext.Patcher));
 				}
 			};
 			worker.RunWorkerAsync(new object[] { targetPdfFile, infoFile });
@@ -213,24 +209,20 @@ namespace PDFPatcher.Functions
 			w.DoWork += (dummy, arg) => {
 				var b = AppContext.BookmarkFile;
 				var fs = arg.Argument as List<SourceItem>;
+				Tracker.SetTotalProgressGoal(fs.Count);
 				if (fs.Count > 1) {
 					var p = b.Contains(Path.DirectorySeparatorChar) || b.Contains(Path.AltDirectorySeparatorChar) ? Path.GetDirectoryName(b) : Path.GetFileNameWithoutExtension(b);
 					var ext = Path.GetExtension(b);
-					Tracker.SetTotalProgressGoal(fs.Count);
 					foreach (var file in fs) {
-						Processor.Worker.ExportInfo(file.FilePath, file.FilePath.Directory.Combine(p).Combine(file.FilePath.ChangeExtension(ext).FileName));
-						Tracker.IncrementTotalProgress();
-						if (AppContext.Abort) {
-							return;
-						}
+						Services.LegacyOperation.Run(() => Processor.Worker.ExportInfo(file.FilePath, file.FilePath.Directory.Combine(p).Combine(file.FilePath.ChangeExtension(ext).FileName)));
 					}
 				}
 				else {
 					if (fs[0].Type != SourceItem.ItemType.Pdf) {
-						Tracker.TraceMessage("输入文件不是 PDF 文件。");
+						Tracker.TraceMessage(Tracker.Category.Error, "输入文件不是 PDF 文件。");
 						return;
 					}
-					Processor.Worker.ExportInfo(fs[0].FilePath, b);
+					Services.LegacyOperation.Run(() => Processor.Worker.ExportInfo(fs[0].FilePath, b));
 				}
 			};
 			w.RunWorkerAsync(files);
@@ -282,11 +274,12 @@ namespace PDFPatcher.Functions
 		}
 
 		#region AddDocumentWorker
-		void AddItem(SourceItem item) {
+		bool AddItem(SourceItem item) {
 			if (item == null) {
-				return;
+				return false;
 			}
 			AddItems(new SourceItem[] { item });
+			return true;
 		}
 
 		void AddItems(System.Collections.ICollection items) {

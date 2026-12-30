@@ -58,11 +58,10 @@ internal sealed class MergeDocumentBatch
 			for (int i = 0; i < plans.Count; i++) {
 				CheckCancellation();
 				Merge(plans[i].Items, destinations[i], info);
-				Tracker.IncrementTotalProgress();
 			}
 		}
 		catch (OperationCanceledException) {
-			Tracker.TraceMessage(Tracker.Category.Alert, "已经取消操作");
+			Tracker.ReportCancellation();
 		}
 		catch (Exception ex) {
 			Tracker.TraceMessage(ex);
@@ -117,9 +116,11 @@ internal sealed class MergeDocumentBatch
 	}
 
 	void Merge(List<SourceItem> items, string target, string info) {
+		Tracker.SetProgressGoal(0);
 		var exists = File.Exists(target);
 		if (exists && !FileHelper.CheckOverwrite(target)) {
 			_Skipped++;
+			Tracker.ReportItem(ShellEventKind.Skipped);
 			return;
 		}
 		CheckCancellation();
@@ -151,6 +152,7 @@ internal sealed class MergeDocumentBatch
 				File.Move(temp, target);
 			}
 			_Completed++;
+			Tracker.ReportItem(ShellEventKind.Succeeded);
 			Tracker.TraceMessage(Tracker.Category.OutputFile, target);
 			Tracker.TraceMessage(Tracker.Category.Alert, $"成功合并 {pages} 页到：<<{target}>>。");
 		}

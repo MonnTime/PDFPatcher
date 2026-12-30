@@ -23,7 +23,12 @@ class RenderImageTests : ExtractPageTests
 		Field("_FileNameMaskBox").Text = mask;
 		Field("_ExtractPageRangeBox").Text = range;
 		Field("_TargetBox").Text = target;
-		return Execute(scenario, error, reply, ((WF.Button)Field("_ExtractButton")).PerformClick);
+		var log = Execute(scenario, error, reply, ((WF.Button)Field("_ExtractButton")).PerformClick);
+		var expected = scenario == "locked second image" ? "部分失败" : error ? "失败"
+			: reply == 2 || scenario == "cancel rendering" ? "已取消" : reply == 7 ? "全部跳过" : "成功";
+		var status = ((TextBlock)Application.Current.MainWindow.FindName("_StatusText")).Text;
+		Require(status.StartsWith(expected + "：") && log.Contains(status), scenario + ": " + status);
+		return log;
 	}
 
 	static void VerifyPdf(string file, int count) {
