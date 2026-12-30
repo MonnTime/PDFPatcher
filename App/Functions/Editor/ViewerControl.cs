@@ -736,97 +736,11 @@ internal sealed class ViewerControl : ImageBoxEx, IEditorReader
 	/// <param name="position">查找文本行的位置。</param>
 	/// <returns>返回指定位置的文本行以及与该文本行具有相同样式的后续文本行。</returns>
 	public Editor.TextInfo FindTextLines(Editor.PagePosition position) {
-		var rect = new Box();
-		var ti = new Editor.TextInfo();
-		if (_mupdf.IsDisposed) {
-			return ti;
-		}
-
-		var page = _cache.LoadPage(position.Page);
-		var point = position.ToPageCoordinate(page);
-		if (!page.Bound.Contains(point)
-			|| !page.TextPage.Bound.Contains(point)) {
-			return ti;
-		}
-
-		foreach (var block in page.TextPage) {
-			if (block.Type == BlockType.Image || !block.Bound.Contains(point)) {
-				continue;
-			}
-
-			HashSet<TextFont> s = null;
-			TextLine l = null;
-			List<TextLine> r = null;
-			foreach (var line in block) {
-				if (l == null) {
-					if (!line.Bound.Contains(point)) {
-						continue;
-					}
-					s = []; // 获取选中文本行的文本样式集合
-					r = [];
-					foreach (var ch in line) {
-						s.Add(ch.Font);
-					}
-
-					rect = line.Bound;
-					l = line;
-					r.Add(l);
-				}
-				else {
-					if (!line.Bound.IsHorizontalNeighbor(rect)) {
-						break;
-					}
-					// 获取具有相同样式的邻接文本行
-					foreach (var ch in line) {
-						if (s.Contains(ch.Font)) {
-							r.Add(line);
-							l = line;
-							goto NEXT;
-						}
-					}
-					rect = rect.Union(line.Bound);
-				}
-			NEXT:;
-			}
-			if (l != null) {
-				var spans = new List<Editor.TextSpan>(r.Count * 2);
-				foreach (var item in r) {
-					spans.AddRange(Editor.TextSpan.GetTextSpans(item));
-				}
-				return new Editor.TextInfo(page, rect, r, spans);
-			}
-		}
-		return ti;
+		return _mupdf.IsDisposed ? default : ReaderText.At(_cache.LoadPage(position.Page), position);
 	}
 
-	/// <summary>
-	/// 返回指定区域内的文本行。
-	/// </summary>
-	/// <param name="region">选择的区域。</param>
-	/// <returns>区域内的文本行。</returns>
 	public List<TextLine> FindTextLines(Editor.PageRegion region) {
-		if (_mupdf.IsDisposed) {
-			return null;
-		}
-		List<TextLine> r = null;
-		var page = _cache.LoadPage(region.Page);
-		var pr = region.ToPageCoordinate(page);
-		if (pr.Intersect(page.TextPage.Bound).IsEmpty) {
-			return null;
-		}
-		foreach (var block in page.TextPage) {
-			if (block.Type == BlockType.Image || pr.Intersect(block.Bound).IsEmpty) {
-				continue;
-			}
-			var s = new HashSet<int>();
-			r ??= [];
-			foreach (var line in block) {
-				if (pr.Intersect(line.Bound).Area > line.Bound.Area * 0.618f) {
-					r.Add(line);
-				}
-			}
-		}
-		return r;
+		return _mupdf.IsDisposed ? null : ReaderText.In(_cache.LoadPage(region.Page), region);
 	}
 
 	float GetZoomFactorForPage(Box bound) {
