@@ -34,8 +34,8 @@ try {
             & "$work\$Suite.exe" engines
             if ($LASTEXITCODE) { throw 'Simulated engine selection failed' }
         }
-        if ($Suite -in 'AutoBookmarkPageTests','InfoExchangeTests') {
-            $comparison = if ($Suite -eq 'InfoExchangeTests') { 'InfoComparison' } else { 'BookmarkComparison' }
+        if ($Suite -in 'AutoBookmarkPageTests','InfoExchangeTests','MergeDocumentTests') {
+            $comparison = @{'InfoExchangeTests'='InfoComparison';'AutoBookmarkPageTests'='BookmarkComparison';'MergeDocumentTests'='MergeComparison'}[$Suite]
             $old = New-Item -ItemType Directory -Path "$work\baseline"
             Copy-Item "$PSScriptRoot\..\baseline\*" $old -Recurse -Exclude AppConfig.json,OCR
             Copy-Item "$old\PDFPatcher.exe.config" "$old\$comparison.exe.config"

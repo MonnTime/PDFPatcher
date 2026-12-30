@@ -163,8 +163,65 @@ class MergeDocumentTests : ExtractPageTests
 		Merge("images only", "images.pdf");
 		Require(Hash("0001.jpg") == hash, "Extraction side effect");
 		using (var pdf = new PdfReader("images.pdf")) Require(pdf.NumberOfPages == 1, "Extracted image");
+		CheckBookmarkImport();
 		Require(Hash(a) == ha && Hash(b) == hb, "Original PDFs");
 		Console.WriteLine("PASS merge");
+	}
+
+	static void CheckBookmarkImport() {
+		var context = typeof(SourceItem).Assembly.GetType("PDFPatcher.AppContext");
+		var importer = (PDFPatcher.ImporterOptions)context.GetProperty("Importer").GetValue(null, null);
+		var merger = (PDFPatcher.MergerOptions)context.GetProperty("Merger").GetValue(null, null);
+		var labels = (System.Collections.Generic.List<PageLabel>)typeof(PDFPatcher.DocumentOptions)
+			.GetProperty("PageLabels", Instance).GetValue(merger, null);
+		var item = Item("chapters.pdf");
+		var hash = Hash("chapters.pdf");
+		item.GetType().GetProperty("PageRanges").SetValue(item, "2-4", null);
+		SetItems(item);
+		Require(importer.ImportBookmarks && merger.KeepBookmarks && labels.Count == 0, "Initial settings");
+		labels.Add(new PageLabel { PageNumber = 1, StartPage = 7, Prefix = "Part-" });
+		try {
+			Merge("range and labels", "range.pdf");
+			using (var baseline = new PdfReader("baseline/range.pdf"))
+			using (var current = new PdfReader("range.pdf"))
+			using (var input = new PdfReader("chapters.pdf")) {
+				Require(current.NumberOfPages == 3 && PdfPageLabels.GetPageLabels(current)
+					.SequenceEqual(new[]{"Part-7","Part-8","Part-9"}), "Labels");
+				for (int i = 1; i <= 3; i++) {
+					Require(current.GetPageContent(i).SequenceEqual(baseline.GetPageContent(i))
+						&& current.GetPageContent(i).SequenceEqual(input.GetPageContent(i + 1)), "Range " + i);
+				}
+				foreach (var reader in new[]{baseline,current}) {
+					var root = reader.Catalog.GetAsDict(PdfName.OUTLINES).GetAsDict(PdfName.FIRST);
+					Require(root.GetAsString(PdfName.TITLE).ToUnicodeString() == "chapters", "Automatic bookmark");
+					var child = root.GetAsDict(PdfName.FIRST);
+					for (int i = 2; i <= 4; i++) {
+						Require(child.GetAsString(PdfName.TITLE).ToUnicodeString() == "Chapter" + i, "Child " + i);
+						child = child.GetAsDict(PdfName.NEXT);
+					}
+					Require(child == null, "Orphan bookmark");
+				}
+			}
+			var before = Hash("range.pdf");
+			importer.ImportBookmarks = false;
+			bool observed = false;
+			EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> handler = delegate(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e) {
+				if (e.Exception is NullReferenceException && e.Exception.TargetSite.Name == "MergeDocuments") observed = true;
+			};
+			AppDomain.CurrentDomain.FirstChanceException += handler;
+			try {
+				var log = Merge("disabled bookmark import", "range.pdf", error: true, reply: 6);
+				Require(observed && !log.Contains("成功合并") && Hash("range.pdf") == before
+					&& Hash("chapters.pdf") == hash, "Disabled import protection");
+				Console.WriteLine("Reproduced MergeDocuments NullReferenceException; source and target unchanged");
+			}
+			finally { AppDomain.CurrentDomain.FirstChanceException -= handler; }
+		}
+		finally {
+			importer.ImportBookmarks = true;
+			labels.Clear();
+		}
+		Merge("retry after enabling import", "retry.pdf");
 	}
 
 	[STAThread]
