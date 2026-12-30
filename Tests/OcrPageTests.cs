@@ -45,7 +45,7 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		doc.Close();
 		File.WriteAllText("existing.xml","<PDF信息><识别结果 页码=\"1\"><图片 宽=\"1400\" 高=\"360\" 矩阵=\"700 0 0 180 0 0\"><内容 文本=\"简体中文测试\" 左=\"60\" 上=\"62\" 右=\"361\" 下=\"125\" /></图片></识别结果></PDF信息>");
 	}
-	static void Preview(bool accept,int expected) {
+	static void Preview(bool accept,int expected,int reply=0,bool partial=false) {
 		int count=0;
 		var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};
 		timer.Tick+=delegate {
@@ -60,10 +60,27 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		};
 		timer.Start();
 		try {
-			var log=Execute("preview",false,0,delegate{Command("_SaveBookmark");});
-			Require(count==expected && log.Contains(accept?"成功：共 "+expected+" 项":"已取消"),log);
+			var log=Execute("preview",false,reply,delegate{Command("_SaveBookmark");});
+			Require(count==expected,log);
+			if(partial) CheckProgress(log,1);
+			else Require(log.Contains(accept?"成功：共 "+expected+" 项":"已取消"),log);
 		}
 		finally {timer.Stop();}
+	}
+	static void CheckProgress(string log,int committed) {
+		var count=(TextBlock)Shell.FindName("_TotalCount");
+		var bar=(ProgressBar)Shell.FindName("_TotalProgress");
+		var status=committed==1?"部分失败：成功 1，跳过 0":"成功：共 2 项";
+		Require(count.IsVisible && count.Text==committed+"/2" && bar.Maximum==2 && bar.Value==committed
+			&& ((TextBlock)Shell.FindName("_StatusText")).Text==status && log.Contains(status),count.Text+" "+log);
+		Require(!Directory.GetDirectories(".",".ocr-*").Any(),"staging after "+status);
+		Console.WriteLine("PASS "+status+" "+count.Text);
+	}
+	static void LockedSecond(string first,string second,Action run) {
+		var old=Hash(second);
+		Require(!File.Exists(first),"unexpected first output");
+		using(File.Open(second,FileMode.Open,FileAccess.Read,FileShare.Read)) run();
+		Require(File.Exists(first) && Hash(second)==old,"partial commit: "+second);
 	}
 	static void CheckPrivacyNotice() {
 		var notice=Control<TextBlock>("_PrivacyNotice");
@@ -161,11 +178,26 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 				((Button)Shell.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 			});
 			Require(Asked && Shell.IsVisible && cancelled.Contains("已取消") && !File.Exists("sample.xml") && !File.Exists("second.xml"),cancelled);
-			var log=Execute("rapid batch",false,0,delegate{Command("_Action");});
-			Require(log.Contains("成功：共 2 项") && File.Exists("second.xml") && XElement.Load("sample.xml").Descendants("内容").Any(),log);
+			File.Copy("existing.xml","second.xml");
+			LockedSecond("sample.xml","second.xml",delegate {
+				CheckProgress(Execute("locked XML",false,6,delegate{Command("_Action");}),1);
+			});
+			Require(XElement.Load("sample.xml").Descendants("内容").Any(),"first XML");
+			var log=Execute("rapid batch retry",false,6,delegate{Command("_Action");});
+			CheckProgress(log,2);
+			var xml=new[]{"sample.xml","second.xml"};
+			foreach(var path in xml) Require(XElement.Load(path).Descendants("内容").Any() && Hash(path)!=Hash("existing.xml"),path);
+			var hashes=xml.Select(Hash).ToArray();
 			target.Text=Directory.GetCurrentDirectory()+"\\<源文件名>-out.pdf";
-			Preview(true,2);
-			Require(File.Exists("sample-out.pdf") && File.Exists("second-out.pdf"),"batch output");
+			File.Copy("second.pdf","second-out.pdf");
+			LockedSecond("sample-out.pdf","second-out.pdf",delegate{Preview(true,2,6,true);});
+			using(var pdf=new PdfReader("sample-out.pdf")) Require(pdf.NumberOfPages==1 && !pdf.IsRebuilt(),"first PDF");
+			Preview(true,2,6);
+			Require(((TextBlock)Shell.FindName("_TotalCount")).Text=="2/2","retry count");
+			foreach(var path in new[]{"sample-out.pdf","second-out.pdf"})
+				using(var pdf=new PdfReader(path)) Require(pdf.NumberOfPages==1 && !pdf.IsRebuilt() && Hash(path)!=original,path);
+			Require(files.All(path=>Hash(path)==original) && hashes.SequenceEqual(xml.Select(Hash))
+				&& !Directory.GetDirectories(".",".ocr-*").Any(),"inputs or staging");
 			Page.Reload();
 			Require((int)lang.SelectedValue==1033 && engine.SelectedIndex==0,"session and language");
 		}
