@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using iTextSharp.text.pdf;
+using PDFPatcher.Processor;
 
 namespace PDFPatcher.Services.Ocr;
 
@@ -9,6 +11,19 @@ internal sealed class OcrWorkspace : IDisposable
 	internal string Folder { get; }
 	internal string Prefix { get; } = "ocr-" + Guid.NewGuid().ToString("N") + "-";
 	internal string NewTiff() => Path.Combine(Folder, Prefix + Guid.NewGuid().ToString("N") + ".tif");
+
+	internal ImageExtractor Extract(PdfReader reader, int page) {
+		var extractor = new ImageExtractor(new ImageExtracterOptions {
+			OutputPath = Folder,
+			FileMask = "\"" + Prefix + "\"0000",
+			MergeImages = true,
+			MergeJpgToPng = true,
+			MinHeight = 100,
+			MinWidth = 100
+		}) { PrintImageLocation = false };
+		extractor.ExtractPageImages(reader, page);
+		return extractor;
+	}
 
 	internal OcrWorkspace() {
 		Folder = Path.Combine(Path.GetTempPath(), "PDFPatcher-" + Guid.NewGuid().ToString("N"));

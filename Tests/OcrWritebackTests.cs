@@ -1,0 +1,143 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Xml;
+using PDFPatcher.Common;
+using iTextSharp.text.pdf;
+
+[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+class OcrWritebackTests : IDialogService {
+	static Action Confirm;
+	public void ShowError(string message) { throw new Exception(message); }
+	public void ShowError(string message, Exception ex) { throw new Exception(message, ex); }
+	public void ShowInfo(string message) {}
+	public bool ConfirmYesNo(string message) { if (Confirm != null) Confirm(); return true; }
+	public bool ConfirmOkCancel(string message) { throw new Exception(message); }
+	public bool? ConfirmYesNoCancel(string message) { throw new Exception(message); }
+	const BindingFlags Static = BindingFlags.NonPublic | BindingFlags.Static;
+	static Assembly App = typeof(PDFPatcher.OcrOptions).Assembly;
+	static Type Worker = App.GetType("PDFPatcher.Processor.Worker");
+	const string Xml = "<PDF信息><识别结果 页码=\"1\"><图片 宽=\"800\" 高=\"240\" 矩阵=\"400 0 0 120 0 0\"><内容 文本=\"测试\" 左=\"40\" 上=\"40\" 右=\"136\" 下=\"88\" /></图片></识别结果></PDF信息>";
+
+	static void Create() {
+		using (var bmp = new System.Drawing.Bitmap(800,240))
+		using (var g = System.Drawing.Graphics.FromImage(bmp))
+		using (var font = new System.Drawing.Font("SimHei",48,System.Drawing.GraphicsUnit.Pixel)) {
+			g.Clear(System.Drawing.Color.White);
+			g.DrawString("测试",font,System.Drawing.Brushes.Black,34,34);
+			bmp.Save("pic.png",System.Drawing.Imaging.ImageFormat.Png);
+		}
+		var doc = new iTextSharp.text.Document(new iTextSharp.text.Rectangle(400,120));
+		var writer = PdfWriter.GetInstance(doc, File.Create("a.pdf"));
+		doc.Open();
+		writer.DirectContent.AddImage(iTextSharp.text.Image.GetInstance(Path.GetFullPath("pic.png")),400,0,0,120,0,0);
+		doc.NewPage();
+		writer.DirectContent.MoveTo(1,1);
+		writer.DirectContent.LineTo(20,20);
+		writer.DirectContent.Stroke();
+		doc.Close();
+		File.Copy("a.pdf","b.pdf");
+		File.WriteAllText("a.xml", Xml);
+	}
+	static void Require(bool ok, string message) { if (!ok) throw new Exception(message); }
+	static void Run(string[] files, string xml, string output) {
+		var method = Worker.GetMethod("ImportOcr",Static,null,new Type[]{typeof(string[]),typeof(string),typeof(string),typeof(bool)},null);
+		try { method.Invoke(null,new object[]{files,xml,output,true}); }
+		catch(TargetInvocationException ex) { throw ex.InnerException; }
+	}
+	static void Reject(Action test) {
+		try { test(); }
+		catch(IOException) { return; }
+		catch(InvalidDataException) { return; }
+		catch(XmlException) { return; }
+		catch(OperationCanceledException) { return; }
+		throw new Exception("unexpected success");
+	}
+	static void Mode(string name) {
+		var field = App.GetType("PDFPatcher.Common.FileHelper").GetField("__OverwriteMode",Static);
+		field.SetValue(null,Enum.Parse(field.FieldType,name));
+	}
+	[STAThread]
+	static int Main() {
+		try {
+			Dialogs.Current = new OcrWritebackTests();
+			Create();
+			Mode("Overwrite");
+			var options = new PDFPatcher.OcrOptions();
+			var export = Worker.GetMethod("Ocr",Static,null,new Type[]{typeof(string[]),typeof(string),typeof(PDFPatcher.OcrOptions),typeof(bool)},null);
+			File.WriteAllText("keep.xml","keep");
+			foreach(string range in new[]{"0","3","1-3","-3","1,1","1,-2","1,,2","abc","1;bad","1-2,2"}) {
+				options.PageRanges = range;
+				try {
+					export.Invoke(null,new object[]{new[]{"a.pdf"},"keep",options,true});
+					throw new Exception("bad range accepted");
+				}
+				catch(TargetInvocationException ex) { Require(ex.InnerException is ArgumentException,ex.ToString()); }
+			}
+			if (Type.GetTypeFromProgID("MODI.Document")==null) {
+				options.PageRanges = "2-1";
+				try {
+					export.Invoke(null,new object[]{new[]{"a.pdf"},"keep",options,true});
+					throw new Exception("missing engine accepted");
+				}
+				catch(TargetInvocationException ex) { Require(ex.InnerException is InvalidOperationException,ex.ToString()); }
+			}
+			Require(File.ReadAllText("keep.xml")=="keep","export target");
+			var source = File.ReadAllBytes("a.pdf");
+			var one = new[]{"a.pdf"};
+			var both = new[]{"a.pdf","b.pdf"};
+			Run(one,"a.xml","first.pdf");
+			using (var pdf = new PdfReader("first.pdf")) {
+				var content = Encoding.ASCII.GetString(pdf.GetPageContent(1));
+				Require(pdf.NumberOfPages==2 && content.Contains("3 Tr") && content.Contains(" Tj"), "missing OCR");
+			}
+			Run(new[]{"first.pdf"},"a.xml","again.pdf");
+			var good = File.ReadAllBytes("first.pdf");
+			File.WriteAllText("old.pdf","keep");
+			foreach(var bad in new[]{Xml.Replace("矩阵","丢失"),Xml.Replace("400 0 0","400 0 1 0"),
+				Xml.Replace("400 0 0","0 0 0"),Xml.Replace("400 0 0","NaN 0 0"),Xml.Replace("400 0 0","399 0 0"),
+				Xml.Replace("800","799"),Xml.Replace("测试","𠮷"),Xml.Replace("测试"," "),
+				Xml.Replace("136","40"),Xml.Replace("136","801"),Xml.Replace("页码=\"1\"","页码=\"3\""),
+				Xml.Replace("文本=","方向=\"纵向\" 文本="),Xml.Replace("</PDF信息>","")+Xml.Replace("<PDF信息>",""),
+				"<PDF信息/>","<PDF信息><识别结果 页码=\"1\"/></PDF信息>","<!DOCTYPE PDF信息>"+Xml,"<bad"}) {
+				File.WriteAllText("b.xml",bad);
+				Reject(delegate{Run(new[]{"first.pdf"},"b.xml","old.pdf");});
+				Require(File.ReadAllText("old.pdf")=="keep" && File.ReadAllText("b.xml")==bad,"changed old target or xml");
+			}
+			Directory.CreateDirectory("out");
+			Reject(delegate{Run(both,"a.xml","out");});
+			Require(!Directory.GetFiles("out").Any(),"partial invalid batch");
+			File.WriteAllText("b.xml",Xml);
+			Reject(delegate{Run(both,"a.xml","old.pdf");});
+			Reject(delegate{Run(both,"a.xml",Directory.GetCurrentDirectory());});
+			Reject(delegate{Run(new[]{"a.pdf","a.pdf"},"a.xml","out");});
+			Reject(delegate{Run(one,"a.xml","a.pdf");});
+			Confirm = delegate { File.AppendAllText("b.xml"," "); };
+			Reject(delegate{Run(one,"b.xml","old.pdf");});
+			Confirm = null;
+			Confirm = delegate { throw new OperationCanceledException(); };
+			Reject(delegate {Run(one,"a.xml","old.pdf");});
+			Confirm = null;
+			File.WriteAllText("b.xml",Xml.Replace("测试","改变"));
+			Reject(delegate {Run(new[]{"first.pdf"},"b.xml","old.pdf");});
+			File.WriteAllText("b.xml",Xml);
+			Mode("Skip");
+			Run(one,"a.xml","old.pdf");
+			Require(File.ReadAllText("old.pdf")=="keep","skip");
+			Mode("Overwrite");
+			using (File.Open("old.pdf",FileMode.Open,FileAccess.Read,FileShare.Read)) {
+				Reject(delegate { Run(one,"a.xml","old.pdf"); });
+			}
+			Require(File.ReadAllText("old.pdf")=="keep","lock");
+			Run(one,"a.xml","old.pdf");
+			Run(both,"a.xml","out");
+			Require(Directory.GetFiles("out","*.pdf").Length==2 && !Directory.GetDirectories(".",".ocr-*").Any(),"staging");
+			Require(source.SequenceEqual(File.ReadAllBytes("a.pdf")) && good.SequenceEqual(File.ReadAllBytes("first.pdf")) && File.ReadAllText("a.xml")==Xml,"sources");
+			Console.WriteLine("PASS OCR XML validation, repeat, batch, input hashes, staging, skip, lock and retry");
+			return 0;
+		}
+		catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
+	}
+}

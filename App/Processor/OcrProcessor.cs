@@ -80,21 +80,26 @@ namespace PDFPatcher.Processor
 			}
 		}
 
+		internal int RecognizedLines { get; private set; }
+
 		void RecognizePages() {
 			Tracker.IncrementProgress(OpenWorkload);
 			var ranges = PageRangeCollection.Parse(_options.PageRanges, 1, _reader.NumberOfPages, true);
 			_MergeOptions.DetectColumns = _options.DetectColumns;
 			_MergeOptions.WritingDirection = _options.WritingDirection;
 			TextLine.DefaultDirection = _options.WritingDirection;
-			var el = new List<int>();
+			int images = 0, empty = 0;
+			RecognizedLines = 0;
 			foreach (PageRange r in ranges) {
-				for (int i = r.StartValue; i <= r.EndValue; i++) {
+				foreach (int i in r) {
+					OcrBatch.CheckCancellation();
 					Tracker.TraceMessage("正在识别第 " + i + " 页。");
-					var or = OcrPage(i, el);
+					var or = OcrPage(i, ref images);
 					if (or.Count > 0) {
 						_resultWriter?.BeginWritePage(i);
 
 						foreach (var result in or) {
+							RecognizedLines += result.Texts.Count;
 							_resultWriter?.BeginWriteImage(result.Image);
 							if (_options.OutputOriginalOcrResult) {
 								if (_resultWriter != null) {
@@ -110,12 +115,14 @@ namespace PDFPatcher.Processor
 						}
 						_resultWriter?.EndWritePage();
 					}
+					else {
+						empty++;
+						Tracker.TraceMessage($"第 {i} 页未识别到文字。");
+					}
 					Tracker.IncrementProgress(1);
 				}
 			}
-			if (el.Count > 0) {
-				Tracker.TraceMessage(Tracker.Category.Alert, String.Concat("有 ", el.Count, " 页在识别过程中出现错误，页码为：", String.Join(", ", el)));
-			}
+			Tracker.TraceMessage($"共 {ranges.TotalPages} 页，{images} 幅图片，识别 {RecognizedLines} 行，无字 {empty} 页。");
 		}
 
 		private void WriteOcrResult(int i, Result result) {
@@ -160,58 +167,27 @@ namespace PDFPatcher.Processor
 			return text;
 		}
 
-		private IList<Result> OcrPage(int i, List<int> errorList) {
+		private IList<Result> OcrPage(int i, ref int images) {
 #if DEBUGOCR
 			Tracker.TraceMessage("导出第 " + i + " 页的图片。");
 #endif
 			using var workspace = new OcrWorkspace();
-			var extractor = new ImageExtractor(new ImageExtracterOptions {
-				OutputPath = workspace.Folder,
-				FileMask = "\"" + workspace.Prefix + "\"0000",
-				MergeImages = true,
-				MergeJpgToPng = true,
-				MinHeight = 100,
-				MinWidth = 100
-			}) { PrintImageLocation = false };
-			extractor.ExtractPageImages(_reader, i);
+			var extractor = workspace.Extract(_reader, i);
 #if DEBUGOCR
 			Tracker.TraceMessage("完成导出第 " + i + " 页的图片。");
 #endif
 			var or = new List<Result>();
-			try {
-				foreach (var item in extractor.PosList) {
-					var r = new Result(item);
+			foreach (var item in extractor.PosList) {
+				OcrBatch.CheckCancellation();
+				images++;
+				var r = new Result(item);
+				try {
 					OcrPage(r, workspace);
-					or.Add(r);
-					r = null;
+					if (r.Texts.Count > 0) or.Add(r);
 				}
-			}
-			catch (System.Runtime.InteropServices.COMException ex) {
-				string err = null;
-				switch (ex.ErrorCode) {
-					case -959967087:
-						err = "页面的图片不包含可识别的文本。";
-						goto default;
-					default:
-						Tracker.TraceMessage(Tracker.Category.Error, "在执行第 " + i + " 页的光学字符识别时出错：");
-						if (err != null) {
-							Tracker.TraceMessage(err);
-						}
-						else {
-							Tracker.TraceMessage("错误编号：" + ex.ErrorCode);
-							Tracker.TraceMessage(ex);
-							errorList.Add(i);
-						}
-						break;
+				catch (System.Runtime.InteropServices.COMException ex) when (ex.ErrorCode == -959967087) {
+					Tracker.TraceMessage($"第 {i} 页的图片不包含可识别的文本。");
 				}
-			}
-			catch (OperationCanceledException) {
-				throw;
-			}
-			catch (Exception ex) {
-				Tracker.TraceMessage(Tracker.Category.Error, "在执行第 " + i + " 页的光学字符识别时出错：");
-				Tracker.TraceMessage(ex);
-				errorList.Add(i);
 			}
 			return or;
 		}
@@ -219,9 +195,7 @@ namespace PDFPatcher.Processor
 		private void OcrPage(Result result, OcrWorkspace workspace) {
 			var image = result.Image;
 			var p = image.Image.FileName;
-			if (String.IsNullOrEmpty(p)) {
-				return;
-			}
+			if (!File.Exists(p)) throw new InvalidDataException("未能完整提取识别图片。");
 #if DEBUGOCR
 			Tracker.TraceMessage("识别图片：" + p);
 #endif

@@ -11,6 +11,7 @@ using ImageRendererOptions = MuPDF.ImageRendererOptions;
 using MuImageFormat = MuPDF.ImageFormat;
 using Ext = PDFPatcher.Constants.FileExtensions;
 using MuPDF.Extensions;
+using PDFPatcher.Services.Ocr;
 
 namespace PDFPatcher.Processor
 {
@@ -807,92 +808,60 @@ namespace PDFPatcher.Processor
 		}
 
 		internal static void Ocr(string sourceFile, string bookmarkFile, OcrOptions options) {
-			Tracker.TraceMessage(Tracker.Category.InputFile, sourceFile);
-			Tracker.TraceMessage(Tracker.Category.OutputFile, bookmarkFile);
-			var r = OpenPdf(sourceFile, AppContext.LoadPartialPdfFile, false);
-			if (r == null) {
-				return;
-			}
-			bool noOutputFile = false;
-			if (String.IsNullOrEmpty(bookmarkFile)) {
-				noOutputFile = true;
-			}
-			else if (!FileHelper.IsPathValid(bookmarkFile) || Path.GetFileName(bookmarkFile).Length == 0) {
-				Tracker.TraceMessage(Tracker.Category.Error, Messages.InfoFileNameInvalid);
-				Dialogs.ShowError(Messages.InfoFileNameInvalid);
-				return;
-			}
-			try {
-				if (!FileHelper.CheckOverwrite(bookmarkFile)) {
+			if (AppContext.SourceFiles.Length > 1) throw new IOException("请在批量识别页面预检整批路径，或每次选择一份源文件。");
+			Ocr([sourceFile], bookmarkFile, options, false);
+		}
+
+		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems) {
+			var batch = new OcrBatch(sources, result, null, false);
+			batch.Run(job => {
+				using var pdf = PdfHelper.OpenPdfFile(job.Source, true, false);
+				OcrBatch.ValidatePages(options.PageRanges, pdf.NumberOfPages);
+				if (!ModiOcr.ModiInstalled || !ModiOcr.IsLanguageInstalled(options.OcrLangID)) {
+					throw new InvalidOperationException("未安装 MODI 或所选识别语言。可使用已有 XML 写入 PDF。");
+				}
+			}, (job, file) => {
+				using var r = PdfHelper.OpenPdfFile(job.Source, AppContext.LoadPartialPdfFile, false);
+				var ocr = new OcrProcessor(r, options);
+				Tracker.SetProgressGoal(ocr.EstimateWorkload());
+				if (file == null) {
+					ocr.PerformOcr();
 					return;
 				}
-			}
-			catch (OperationCanceledException) {
-				return;
-			}
-			bookmarkFile = FileHelper.MakePathRootedAndWithExtension(bookmarkFile, sourceFile, Ext.Xml, false);
-			Tracker.TraceMessage(Tracker.Category.OutputFile, bookmarkFile);
-
-			OcrProcessor ocr;
-			try {
-				ocr = new OcrProcessor(r, options);
-			}
-			catch (FileNotFoundException ex) {
-				Tracker.TraceMessage(ex);
-				Dialogs.ShowError(ex.Message);
-				return;
-			}
-
-			try {
-				Tracker.TraceMessage("正在分析 PDF 文件。");
-				var workload = ocr.EstimateWorkload();
-				Tracker.SetProgressGoal(workload);
-				if (noOutputFile) {
-					ocr.PerformOcr();
-				}
-				else if (new FilePath(bookmarkFile).HasExtension(Ext.Txt)) {
-					Tracker.TraceMessage(Tracker.Category.OutputFile, bookmarkFile);
-					Tracker.TraceMessage("输出简易信息文件：" + bookmarkFile);
-					using (var w = new StreamWriter(bookmarkFile, false, AppContext.Exporter.GetEncoding())) {
-						DocInfoExporter.WriteDocumentInfoAttributes(w, sourceFile, r.NumberOfPages);
+				if (new FilePath(file).HasExtension(Ext.Txt)) {
+					var encoding = (System.Text.Encoding)AppContext.Exporter.GetEncoding().Clone();
+					encoding.EncoderFallback = System.Text.EncoderFallback.ExceptionFallback;
+					encoding.DecoderFallback = System.Text.DecoderFallback.ExceptionFallback;
+					using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
+					using (var w = new StreamWriter(stream, encoding)) {
+						DocInfoExporter.WriteDocumentInfoAttributes(w, job.Source, r.NumberOfPages);
 						ocr.SetWriter(w);
 						ocr.PerformOcr();
 					}
+					using var reader = new StreamReader(file, encoding, false);
+					while (reader.ReadLine() != null) OcrBatch.CheckCancellation();
 				}
 				else {
-					Tracker.TraceMessage(Tracker.Category.OutputFile, bookmarkFile);
-					Tracker.TraceMessage("输出信息文件：" + bookmarkFile);
-					using (var w = XmlWriter.Create(bookmarkFile, DocInfoExporter.GetWriterSettings())) {
+					using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
+					using (var w = XmlWriter.Create(stream, DocInfoExporter.GetWriterSettings())) {
 						w.WriteStartDocument();
 						w.WriteStartElement(Constants.PdfInfo);
-						DocInfoExporter.WriteDocumentInfoAttributes(w, sourceFile, r.NumberOfPages);
+						DocInfoExporter.WriteDocumentInfoAttributes(w, job.Source, r.NumberOfPages);
 						ocr.SetWriter(w);
 						ocr.PerformOcr();
 						w.WriteEndElement();
 					}
+					using var reader = XmlReader.Create(file, new XmlReaderSettings { XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit });
+					bool found = false;
+					while (reader.Read()) {
+						OcrBatch.CheckCancellation();
+						if (reader.NodeType == XmlNodeType.Element && reader.Name == Constants.Ocr.Content
+							&& !String.IsNullOrWhiteSpace(reader.GetAttribute(Constants.Ocr.Text))) found = true;
+					}
+					if (!found) throw new InvalidDataException("未识别到文字，未保存空结果。");
 				}
-
-				if (!noOutputFile) {
-					Tracker.TraceMessage(Tracker.Category.Alert, "已完成导出信息文件到 <<" + bookmarkFile + ">>。");
-				}
-				else {
-					Tracker.TraceMessage(Tracker.Category.Alert, "分析文档完毕。");
-				}
-			}
-			catch (OperationCanceledException) {
-				Tracker.TraceMessage(Tracker.Category.ImportantMessage, OperationCanceled);
-			}
-			catch (System.Text.EncoderFallbackException ex) {
-				Tracker.TraceMessage(ex);
-				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message + "\n\n请选择在导出信息选项中选择其它编码方式。");
-			}
-			catch (Exception ex) {
-				Tracker.TraceMessage(ex);
-				Dialogs.ShowError("在导出信息文件时遇到错误：\n" + ex.Message);
-			}
-			finally {
-				r?.Close();
-			}
+				if (ocr.RecognizedLines == 0) throw new InvalidDataException("未识别到文字，未保存空结果。");
+			}, reportItems);
 		}
 
 		internal static string GetExpandedFileName(SourceItem.Pdf item, string template) {
@@ -975,68 +944,37 @@ namespace PDFPatcher.Processor
 		}
 
 		internal static void ImportOcr(string sourceFile, string infoFile, string targetFile) {
-			if (!FileHelper.IsPathValid(sourceFile)) {
-				Tracker.TraceMessage(Tracker.Category.Error, "输入 PDF 文件路径无效。");
-				return;
-			}
-			if (!FileHelper.IsPathValid(targetFile)) {
-				Tracker.TraceMessage(Tracker.Category.Error, "输出 PDF 文件路径无效。");
-				return;
-			}
-			if (!FileHelper.IsPathValid(infoFile)) {
-				Tracker.TraceMessage(Tracker.Category.Error, "信息文件路径无效。");
-				return;
-			}
-			if (!FileHelper.HasExtension(infoFile, Ext.Xml)) {
-				Tracker.TraceMessage(Tracker.Category.Error, "信息文件不是 XML 文件，只有扩展名为 XML 的识别结果文件才能写入 PDF 文档。");
-				return;
-			}
-			Tracker.TraceMessage(Tracker.Category.InputFile, sourceFile);
-			Tracker.TraceMessage(Tracker.Category.OutputFile, targetFile);
-			if (FileHelper.ComparePath(sourceFile, targetFile)) {
-				Tracker.TraceMessage(Tracker.Category.Error, "输入文件和输出文件不能相同。");
-				return;
-			}
-			if (!FileHelper.CheckOverwrite(targetFile)) {
-				return;
-			}
-			var pdf = OpenPdf(sourceFile, AppContext.LoadPartialPdfFile, false);
-			if (pdf == null) {
-				return;
-			}
-			try {
-				using (var infoReader = XmlReader.Create(infoFile, new XmlReaderSettings() { IgnoreComments = true, IgnoreProcessingInstructions = true })) {
-					infoReader.MoveToContent(); // 移到根元素
-					using (var s = new FileStream(targetFile, FileMode.Create)) {
-						var st = new PdfStamper(pdf, s);
-						var en = new PdfProcessingEngine(pdf);
-						en.ExtraData[DocProcessorContext.OcrData] = infoReader;
-						en.DocumentProcessors.Add(new ImportOcrResultProcessor());
-						Tracker.SetProgressGoal(en.EstimateWorkload());
-						en.ProcessDocument(st.Writer);
-						st.Close();
-					}
+			// 旧页面逐份调用，无法传入整批映射，禁止把同一目标反复覆盖。
+			if (AppContext.SourceFiles.Length > 1) throw new IOException("请在批量写回页面预检整批路径，或每次选择一份源文件。");
+			ImportOcr([sourceFile], infoFile, targetFile, false);
+		}
+
+		internal static void ImportOcr(string[] sources, string infoFile, string targetFile, bool reportItems) {
+			var batch = new OcrBatch(sources, infoFile, targetFile, true);
+			batch.Run(job => {
+				using var pdf = PdfHelper.OpenPdfFile(job.Source, true, false);
+				if (pdf.IsEncrypted() || pdf.IsRebuilt()) throw new InvalidDataException("暂不支持加密或结构损坏的 PDF 写回。");
+				var xml = OcrXmlValidator.Read(job, pdf);
+				var pages = new List<string>();
+				foreach (XmlElement page in xml.DocumentElement.ChildNodes) pages.Add(page.GetAttribute(Constants.Content.PageNumber));
+				job.Confirmation = $"请确认识别结果确实来自此 PDF。写回将替换所列页的识别层。\n源文件：{job.Source}\n识别结果：{job.Xml}\n目标：{job.Output}\n页码：{String.Join("、", pages)}";
+			}, (job, output) => {
+				XmlDocument xml;
+				using (var pdf = PdfHelper.OpenPdfFile(job.Source, AppContext.LoadPartialPdfFile, false)) {
+					xml = OcrXmlValidator.Read(job, pdf);
+					using var infoReader = new XmlNodeReader(xml);
+					infoReader.MoveToContent();
+					using var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write);
+					var stamper = new PdfStamper(pdf, stream);
+					var engine = new PdfProcessingEngine(pdf);
+					engine.ExtraData[DocProcessorContext.OcrData] = infoReader;
+					engine.DocumentProcessors.Add(new ImportOcrResultProcessor());
+					Tracker.SetProgressGoal(engine.EstimateWorkload());
+					engine.ProcessDocument(stamper.Writer);
+					stamper.Close();
 				}
-				Tracker.TraceMessage(Tracker.Category.ImportantMessage, "成功写入识别结果到文件：<<" + targetFile + ">>。");
-			}
-			catch (OperationCanceledException) {
-				Tracker.TraceMessage(Tracker.Category.ImportantMessage, OperationCanceled);
-			}
-			catch (Exception ex) {
-				Tracker.TraceMessage(ex);
-				Dialogs.ShowError("导入信息时发生错误", ex);
-			}
-			finally {
-				if (pdf != null) {
-					try {
-						pdf.Close();
-					}
-					catch (Exception ex) {
-						// ignore exception
-						Tracker.TraceMessage(ex);
-					}
-				}
-			}
+				OcrOutputVerifier.Verify(job.Source, output, xml);
+			}, reportItems);
 		}
 	}
 }

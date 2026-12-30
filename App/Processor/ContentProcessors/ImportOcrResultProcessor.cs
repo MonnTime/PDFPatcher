@@ -5,6 +5,7 @@ using System.Xml;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
+using PDFPatcher.Services.Ocr;
 
 namespace PDFPatcher.Processor
 {
@@ -20,7 +21,7 @@ namespace PDFPatcher.Processor
 		static readonly PdfName DescendantFonts = new PdfName("DescendantFonts");
 		static readonly PdfName FontName = new PdfName("STSong-Light");
 		static readonly PdfName OcrResultBmcName = new PdfName("XXOcrResult");
-		static readonly Encoding GbkEncoding = Encoding.GetEncoding("GBK");
+		static readonly Encoding GbkEncoding = OcrXmlValidator.Gbk;
 
 		PdfIndirectReference font;
 		PdfIndirectReference fontV;
@@ -78,6 +79,19 @@ namespace PDFPatcher.Processor
 				var cp = new PdfPageCommandProcessor();
 				cp.ProcessContent(pdf.GetPageContent(p), page.GetAsDict(PdfName.RESOURCES));
 				var commands = cp.Commands;
+				if (cp.LastError != null) throw new System.IO.InvalidDataException($"第 {p} 页内容流无法安全解析。");
+				var replacements = new List<PdfPageCommand>();
+				var ir = xd.SelectNodes(Constants.Ocr.Result + "/" + Constants.Ocr.Image);
+				var fontUse = 0;
+				foreach (XmlElement image in ir) {
+					var bt = EnclosingCommand.Create("BT", null, new AdjustCommand("Tr", new PdfNumber(3)));
+					var used = ImportImageOcrResult(bt, image);
+					if (used == 0) throw new System.IO.InvalidDataException($"第 {p} 页未生成识别文字。");
+					fontUse |= used;
+					replacements.Add(EnclosingCommand.Create("BMC", [OcrResultBmcName], EnclosingCommand.Create("q", null, bt)));
+				}
+				if (replacements.Count == 0) throw new System.IO.InvalidDataException("不能写入空识别层。");
+				OcrOutputVerifier.CheckReplacement(commands, replacements);
 				ClearPreviousOcrResult(commands);
 				// 用“q”操作符括起旧的命令
 				if (commands.Count > 1) {
@@ -88,21 +102,7 @@ namespace PDFPatcher.Processor
 					commands.Clear();
 					commands.Add(q);
 				}
-				// 写入各图像的识别结果
-				var ir = xd.SelectNodes(Constants.Ocr.Result + "/" + Constants.Ocr.Image);
-				var fontUse = 0;
-				foreach (XmlElement image in ir) {
-#if DEBUG
-					var bt = EnclosingCommand.Create("BT", null);
-#else
-					var bt = EnclosingCommand.Create ("BT", null,
-						new AdjustCommand ("Tr", new PdfNumber (3)) // 隐藏识别的文本
-						);
-#endif
-					var bmc = EnclosingCommand.Create("BMC", [OcrResultBmcName], bt);
-					fontUse |= ImportImageOcrResult(bt, image);
-					commands.Add(bmc);
-				}
+				foreach (var replacement in replacements) commands.Add(replacement);
 				cp.WritePdfCommands(pdf, p);
 				if ((fontUse & 1) > 0) {
 					CreatePageOcrFontReference(context, page, font);
