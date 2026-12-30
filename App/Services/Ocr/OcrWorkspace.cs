@@ -1,0 +1,45 @@
+using System;
+using System.IO;
+
+namespace PDFPatcher.Services.Ocr;
+
+// 提图器可能在返回文件清单前抛异常。仅清理本次随机前缀的直接子文件。
+internal sealed class OcrWorkspace : IDisposable
+{
+	internal string Folder { get; }
+	internal string Prefix { get; } = "ocr-" + Guid.NewGuid().ToString("N") + "-";
+	internal string NewTiff() => Path.Combine(Folder, Prefix + Guid.NewGuid().ToString("N") + ".tif");
+
+	internal OcrWorkspace() {
+		Folder = Path.Combine(Path.GetTempPath(), "PDFPatcher-" + Guid.NewGuid().ToString("N"));
+		if (Directory.Exists(Folder)) {
+			throw new IOException("识别临时目录已存在。");
+		}
+		Directory.CreateDirectory(Folder);
+		CheckFolder();
+	}
+
+	void CheckFolder() {
+		for (var dir = new DirectoryInfo(Folder); dir != null; dir = dir.Parent) {
+			if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) {
+				throw new IOException("识别临时目录不能经过重解析点。");
+			}
+		}
+	}
+
+	public void Dispose() {
+		try {
+			CheckFolder();
+			foreach (var path in Directory.GetFiles(Folder, Prefix + "*")) {
+				if (Path.GetFileName(path).StartsWith(Prefix, StringComparison.Ordinal)
+					&& (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0) {
+					File.Delete(path);
+				}
+			}
+			Directory.Delete(Folder, false);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			Tracker.TraceMessage(Tracker.Category.Notice, "无法完全清理识别临时目录：" + Folder + "。" + ex.Message);
+		}
+	}
+}

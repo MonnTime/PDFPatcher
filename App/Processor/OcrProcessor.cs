@@ -10,6 +10,7 @@ using iTextSharp.text.pdf;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
 using PDFPatcher.Processor.Imaging;
+using PDFPatcher.Services.Ocr;
 
 namespace PDFPatcher.Processor
 {
@@ -27,7 +28,7 @@ namespace PDFPatcher.Processor
 
 		const int OpenWorkload = 1;
 		const string __punctuations = @"·．“”，,\.－""～∼。:：\p{P}";
-		static readonly AutoBookmarkOptions __MergeOptions = new AutoBookmarkOptions { MergeAdjacentTitles = true, MergeDifferentSizeTitles = true };
+		readonly AutoBookmarkOptions _MergeOptions = new AutoBookmarkOptions { MergeAdjacentTitles = true, MergeDifferentSizeTitles = true };
 		static readonly Regex __ContentPunctuationExpression = new Regex(@"[" + __punctuations + @"][" + __punctuations + @"0一\s]+[" + __punctuations + @"]\s*", RegexOptions.Compiled);
 		static readonly Regex __ContinuousWhiteSpaceExpression = new Regex(@"[ 　]{3,}", RegexOptions.Compiled);
 		static readonly Regex __WhiteSpaceBetweenChineseCharacters = new Regex(@"([\u4E00-\u9FFF\u3400-\u4DBF])[ 　]+(?=[\u4E00-\u9FFF\u3400-\u4DBF])", RegexOptions.Compiled);
@@ -35,24 +36,11 @@ namespace PDFPatcher.Processor
 		private readonly ModiOcr _Ocr;
 		private readonly float _OcrQuantitativeFactor;
 		private readonly PdfReader _reader;
-		private readonly ImageExtractor _ocrImageExp;
 		private readonly OcrOptions _options;
 		private IResultWriter _resultWriter;
 
 		public OcrProcessor(PdfReader reader, OcrOptions options) : this(options) {
-			var expOptions = new ImageExtracterOptions() {
-				OutputPath = Path.GetTempPath(),
-				FileMask = "\"ocr-" + DateTime.Now.ToString("yyMMddHHmmss") + "-\"0000",
-				MergeImages = true,
-				MergeJpgToPng = true,
-				MinHeight = 100,
-				MinWidth = 100
-			};
-			CleanUpTempFiles(expOptions.OutputPath);
 			_reader = reader;
-			_ocrImageExp = new ImageExtractor(expOptions) {
-				PrintImageLocation = false
-			};
 		}
 
 		private OcrProcessor(OcrOptions options) {
@@ -64,17 +52,6 @@ namespace PDFPatcher.Processor
 			};
 			_OcrQuantitativeFactor = options.QuantitativeFactor;
 			_options = options;
-		}
-
-		private static void CleanUpTempFiles(string folderPath) {
-			var tf = Directory.GetFiles(folderPath, "ocr-*.tif");
-			foreach (var file in tf) {
-				try {
-					File.Delete(file);
-				}
-				catch (Exception) {
-				}
-			}
 		}
 
 		internal int EstimateWorkload() {
@@ -94,14 +71,21 @@ namespace PDFPatcher.Processor
 		}
 
 		internal void PerformOcr() {
+			var direction = TextLine.DefaultDirection;
+			try {
+				RecognizePages();
+			}
+			finally {
+				TextLine.DefaultDirection = direction;
+			}
+		}
+
+		void RecognizePages() {
 			Tracker.IncrementProgress(OpenWorkload);
 			var ranges = PageRangeCollection.Parse(_options.PageRanges, 1, _reader.NumberOfPages, true);
-			__MergeOptions.DetectColumns = _options.DetectColumns;
-			__MergeOptions.WritingDirection = _options.WritingDirection;
+			_MergeOptions.DetectColumns = _options.DetectColumns;
+			_MergeOptions.WritingDirection = _options.WritingDirection;
 			TextLine.DefaultDirection = _options.WritingDirection;
-			if (FileHelper.IsPathValid(_options.SaveOcredImagePath)) {
-				File.Delete(_options.SaveOcredImagePath);
-			}
 			var el = new List<int>();
 			foreach (PageRange r in ranges) {
 				for (int i = r.StartValue; i <= r.EndValue; i++) {
@@ -138,7 +122,7 @@ namespace PDFPatcher.Processor
 			SortRecognizedText(result.Texts, _options);
 			var pr = _reader.GetPageNRelease(i).GetPageVisibleRectangle();
 			var tl = _options.WritingDirection != WritingDirection.Unknown
-				? AutoBookmarkCreator.MergeTextInfoList(pr, result.Texts.ConvertAll((l) => GetMergedTextInfo(result.Image, l)), __MergeOptions) // 按照书写方向重组识别文本
+				? AutoBookmarkCreator.MergeTextInfoList(pr, result.Texts.ConvertAll((l) => GetMergedTextInfo(result.Image, l)), _MergeOptions) // 按照书写方向重组识别文本
 				: result.Texts;
 			foreach (var item in tl) {
 				var t = item.Text;
@@ -180,15 +164,24 @@ namespace PDFPatcher.Processor
 #if DEBUGOCR
 			Tracker.TraceMessage("导出第 " + i + " 页的图片。");
 #endif
-			_ocrImageExp.ExtractPageImages(_reader, i);
+			using var workspace = new OcrWorkspace();
+			var extractor = new ImageExtractor(new ImageExtracterOptions {
+				OutputPath = workspace.Folder,
+				FileMask = "\"" + workspace.Prefix + "\"0000",
+				MergeImages = true,
+				MergeJpgToPng = true,
+				MinHeight = 100,
+				MinWidth = 100
+			}) { PrintImageLocation = false };
+			extractor.ExtractPageImages(_reader, i);
 #if DEBUGOCR
 			Tracker.TraceMessage("完成导出第 " + i + " 页的图片。");
 #endif
 			var or = new List<Result>();
 			try {
-				foreach (var item in _ocrImageExp.PosList) {
+				foreach (var item in extractor.PosList) {
 					var r = new Result(item);
-					OcrPage(r);
+					OcrPage(r, workspace);
 					or.Add(r);
 					r = null;
 				}
@@ -212,29 +205,18 @@ namespace PDFPatcher.Processor
 						break;
 				}
 			}
+			catch (OperationCanceledException) {
+				throw;
+			}
 			catch (Exception ex) {
 				Tracker.TraceMessage(Tracker.Category.Error, "在执行第 " + i + " 页的光学字符识别时出错：");
 				Tracker.TraceMessage(ex);
 				errorList.Add(i);
 			}
-			finally {
-				foreach (var item in _ocrImageExp.InfoList) {
-					if (String.IsNullOrEmpty(item.FileName)) {
-						continue;
-					}
-					try {
-						File.Delete(item.FileName);
-					}
-					catch (Exception ex) {
-						Tracker.TraceMessage(Tracker.Category.Error, ex.Message);
-						Tracker.TraceMessage(Tracker.Category.Error, "无法删除识别过程中产生的临时文件：" + item.FileName);
-					}
-				}
-			}
 			return or;
 		}
 
-		private void OcrPage(Result result) {
+		private void OcrPage(Result result, OcrWorkspace workspace) {
 			var image = result.Image;
 			var p = image.Image.FileName;
 			if (String.IsNullOrEmpty(p)) {
@@ -247,7 +229,7 @@ namespace PDFPatcher.Processor
 			Tracker.TraceMessage(p);
 #endif
 			result.Texts.Clear();
-			OcrImageFile(result.Texts, p);
+			OcrImageFile(result.Texts, p, workspace);
 			#region Legacy code
 			//            var ll = new List<TextLine> ();
 			//            // 同行合并宽度最小值
@@ -391,15 +373,10 @@ namespace PDFPatcher.Processor
 			#endregion
 		}
 
-		private void OcrImageFile(List<TextLine> result, string p) {
-			var sp = _options.SaveOcredImagePath;
+		private void OcrImageFile(List<TextLine> result, string p, OcrWorkspace workspace) {
 			if (!FileHelper.HasExtension(p, Constants.FileExtensions.Tif)) {
 				using (var fi = new FreeImageAPI.FreeImageBitmap(p)) {
-#if !DEBUG
-					var t = Path.GetDirectoryName (p) + "\\ocr-" + new Random ().Next ().ToText () +".tif";
-#else
-					var t = "m:\\ocr.tif";
-#endif
+					var t = workspace.NewTiff();
 					if (_options.PreserveColor) {
 						fi.Save(t, FreeImageAPI.FREE_IMAGE_FORMAT.FIF_TIFF);
 					}
@@ -408,19 +385,11 @@ namespace PDFPatcher.Processor
 							ti.Save(t, FreeImageAPI.FREE_IMAGE_FORMAT.FIF_TIFF);
 						}
 					}
-					_Ocr.Ocr(t, sp, result);
-#if !DEBUG
-					try {
-						File.Delete (t);
-					}
-					catch (Exception) {
-						Tracker.TraceMessage (Tracker.Category.Notice, "无法删除临时文件：" + t);
-					}
-#endif
+					_Ocr.Ocr(t, null, result);
 				}
 			}
 			else {
-				_Ocr.Ocr(p, sp, result);
+				_Ocr.Ocr(p, null, result);
 			}
 #if DEBUGOCR
 			Tracker.TraceMessage("完成识别图片：" + p);
@@ -438,17 +407,17 @@ namespace PDFPatcher.Processor
 		internal static List<TextLine> OcrBitmap(System.Drawing.Bitmap bmp, OcrOptions options) {
 			const int minSize = 500;
 			var ocr = new OcrProcessor(options);
+			using var workspace = new OcrWorkspace();
 			var r = new List<TextLine>();
 			string p = null;
 			using (var fi = new FreeImageAPI.FreeImageBitmap(bmp)) {
 				if (fi.Width < minSize || fi.Height < minSize) {
 					fi.EnlargeCanvas<FreeImageAPI.RGBQUAD>(0, 0, fi.Width < minSize ? minSize : fi.Width, fi.Height < minSize ? minSize : fi.Height, new FreeImageAPI.RGBQUAD(fi.GetPixel(0, 0)));
 				}
-				p = FileHelper.CombinePath(Path.GetTempPath(), new Random().Next(Int32.MaxValue).ToText() + Constants.FileExtensions.Tif);
+				p = workspace.NewTiff();
 				fi.Save(p, FreeImageAPI.FREE_IMAGE_FORMAT.FIF_TIFF);
 			}
 			ocr._Ocr.Ocr(p, null, r);
-			File.Delete(p);
 			return r;
 		}
 
