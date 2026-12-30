@@ -30,6 +30,7 @@ sealed class Controller
 		View.Bookmark.Undo = Model.Undo;
 	}
 	internal bool IsSaving { get; set; }
+	bool _ImportingBookmarks;
 	public bool IsBusy => _loader?.IsBusy == true || IsSaving;
 
 	public void ExecuteCommand(string command, params string[] parameters) {
@@ -182,6 +183,7 @@ sealed class Controller
 					View.DocumentPath = path;
 				}
 				_loader = new BackgroundWorker();
+				_ImportingBookmarks = importMode;
 				_loader.RunWorkerCompleted += _LoadBookmarkWorker_RunWorkerCompleted;
 				_loader.DoWork += _LoadBookmarkWorker_DoWork;
 				Model.IsLoadingDocument = true;
@@ -226,7 +228,10 @@ sealed class Controller
 		View.MainPanel.Enabled = View.BookmarkToolbar.Enabled = true;
 		var r = e.Error == null ? e.Result as object[] : null;
 		if (r == null) {
-			AppContext.MainForm.ErrorBox("在打开 PDF 文件时遇到错误", e.Error);
+			if (!_ImportingBookmarks) {
+				View.DocumentPath = null;
+			}
+			Dialogs.ShowError("在打开 PDF 文件时遇到错误", e.Error);
 			return;
 		}
 		var importMode = (bool)r[1];

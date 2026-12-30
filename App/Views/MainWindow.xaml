@@ -7,8 +7,8 @@
         Title="PDF 补丁丁" Height="720" Width="1180"
         MinHeight="480" MinWidth="820"
         WindowStartupLocation="CenterScreen"
-        AllowDrop="True">
-	<Grid>
+        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
+	<Grid Background="Transparent">
 		<Grid.ColumnDefinitions>
 			<ColumnDefinition Width="200" />
 			<ColumnDefinition Width="*" />
@@ -45,7 +45,7 @@
 		<!-- 顶部：当前页面名称与通用操作 -->
 		<DockPanel Grid.Column="1" Grid.Row="0" Margin="16,12,16,8">
 			<StackPanel x:Name="_PageActions" DockPanel.Dock="Right" Orientation="Horizontal">
-				<Button Content="打开文件" Padding="12,4" Margin="0,0,8,0" Click="OpenFileButton_Click" />
+				<Button x:Name="_OpenFileButton" Content="打开文件" Padding="12,4" Margin="0,0,8,0" Click="OpenFileButton_Click" />
 				<Button Content="重置本页设置" Padding="12,4" Click="ResetPageButton_Click" />
 			</StackPanel>
 			<TextBlock x:Name="_HeaderTitle" Text="主页" VerticalAlignment="Center"

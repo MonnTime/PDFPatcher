@@ -352,9 +352,12 @@ namespace PDFPatcher.Common
 		}
 		public static int SendCopyDataMessage(this System.Diagnostics.Process process, string text) {
 			var s = new CopyDataStruct(text);
-			var r = NativeMethods.SendMessage(process.MainWindowHandle, ProcMsg, 0, ref s);
-			s.Dispose();
-			return r;
+			try {
+				return NativeMethods.SendMessage(process.MainWindowHandle, ProcMsg, 0, ref s);
+			}
+			finally {
+				s.Dispose();
+			}
 		}
 		public static string GetCopyDataContent(ref Message message) {
 			if (message.Msg == ProcMsg) {
@@ -428,8 +431,6 @@ namespace PDFPatcher.Common
 			public static extern int SendMessage(IntPtr hWnd, int uMsg, int wParam, ref CopyDataStruct lParam);
 			[DllImport(User32DLL, SetLastError = false)]
 			private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
-			[DllImport("kernel32.dll", SetLastError = true)]
-			public static extern IntPtr LocalFree(IntPtr p);
 
 			const int WM_SETREDRAW = 0x000B;
 
@@ -450,7 +451,7 @@ namespace PDFPatcher.Common
 			internal IntPtr lpData = Marshal.StringToBSTR(text);
 
 			public void Dispose() {
-				NativeMethods.LocalFree(lpData);
+				Marshal.FreeBSTR(lpData);
 				lpData = IntPtr.Zero;
 			}
 		}

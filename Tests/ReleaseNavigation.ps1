@@ -19,6 +19,9 @@ try {
     $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty),([Windows.Automation.ControlType]::ListItem)
     $items = $nav.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
     if ($items.Count -ne 12) { throw "Navigation count: $($items.Count)" }
+    if (!$items[8].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) {
+        throw 'Default editor was not selected'
+    }
     foreach ($item in $items) {
         $pattern = $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
         if ($pattern.Current.IsSelected) { Write-Output "Initially selected: $($item.Current.Name)" }

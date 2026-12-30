@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -22,6 +24,7 @@ namespace PDFPatcher.Views
 		readonly Dictionary<Function, object> _Pages = new Dictionary<Function, object>();
 		readonly OperationRunner _Runner = new OperationRunner();
 		readonly Queue<FilePath> _PendingOpens = new();
+		WindowState _BeforeMinimize;
 
 		public MainWindow() {
 			InitializeComponent();
@@ -50,6 +53,12 @@ namespace PDFPatcher.Views
 
 			SetupNavigation();
 			InitializeApplication();
+			_BeforeMinimize = WindowState;
+			StateChanged += (_, _) => {
+				if (WindowState != WindowState.Minimized) {
+					_BeforeMinimize = WindowState;
+				}
+			};
 		}
 
 		/// <summary>获取程序版本号，用于窗口标题。</summary>
@@ -144,18 +153,60 @@ namespace PDFPatcher.Views
 			source.AddHook(WndProc);
 		}
 
+		internal void OpenStartupFiles(string[] files) {
+			if (_Navigation.SelectedItem == null) {
+				SelectFunction(Function.Editor);
+			}
+			OpenFiles(files);
+		}
+
+		void OpenFiles(IEnumerable<string> files) {
+			foreach (var file in files) {
+				if (File.Exists(file) && Constants.FileExtensions.PdfAndAllBookmarkExtension.Contains(
+					Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)) {
+					OpenFileInEditor(Path.GetFullPath(file));
+				}
+			}
+		}
+
+		// 只处理冒泡到窗口的 PDF；页面的路径框、文件列表和行移动优先。
+		static IEnumerable<string> DroppedPdfs(DragEventArgs e) {
+			if ((e.AllowedEffects & DragDropEffects.Copy) != 0 &&
+				e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files) {
+				return files.Where(f => f?.EndsWith(Constants.FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase) == true);
+			}
+			return Array.Empty<string>();
+		}
+
+		void Window_DragOver(object sender, DragEventArgs e) {
+			if (e.Data.GetDataPresent(DataFormats.FileDrop)) {
+				e.Effects = !_Closing && DroppedPdfs(e).Any() ? DragDropEffects.Copy : DragDropEffects.None;
+				e.Handled = true;
+			}
+		}
+
+		void Window_Drop(object sender, DragEventArgs e) {
+			if (!e.Data.GetDataPresent(DataFormats.FileDrop)) {
+				return;
+			}
+			var files = DroppedPdfs(e).Where(File.Exists).ToArray();
+			e.Handled = true;
+			e.Effects = !_Closing && files.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+			if (e.Effects == DragDropEffects.Copy) {
+				OpenFiles(files);
+			}
+		}
+
 		IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) {
 			if (msg == FormHelper.ProcMsg) {
 				var m = System.Windows.Forms.Message.Create(hwnd, msg, wParam, lParam);
 				var files = FormHelper.GetCopyDataContent(ref m).Split('\n');
-				foreach (var item in files) {
-					var p = new FilePath(item);
-					if (p.ExistsFile) {
-						OpenFileInEditor(p.ToFullPath());
-					}
-				}
 				handled = true;
+				if (WindowState == WindowState.Minimized) {
+					WindowState = _BeforeMinimize;
+				}
 				Activate();
+				OpenFiles(files);
 			}
 			return IntPtr.Zero;
 		}

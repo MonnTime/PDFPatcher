@@ -1,4 +1,4 @@
-param([ValidateSet('RenamePageTests','ExtractPageTests','RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests')][string]$Suite = 'RenamePageTests')
+param([ValidateSet('RenamePageTests','ExtractPageTests','RenderImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests')][string]$Suite = 'RenamePageTests')
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -11,7 +11,7 @@ try {
     if ($Suite -eq 'RecentExitTests') {
         $sources += "$PSScriptRoot\ExtractPageTests.cs","/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }
-    if ($Suite -eq 'CloseTests') {
+    if ($Suite -in 'CloseTests','StartupTests','ExplorerDropTests') {
         $sources += "$PSScriptRoot\SaveDocumentTests.cs","$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\ReleaseClose.cs",
             "/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }
