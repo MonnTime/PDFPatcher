@@ -23,7 +23,6 @@ namespace PDFPatcher.Functions
 				case Function.InfoExchanger: return new InfoExchangerControl();
 				case Function.ExtractImages: return new ExtractImageControl();
 				case Function.Ocr: return new OcrControl();
-				case Function.RenderPages: return new RenderImageControl();
 				case Function.Editor:
 					var editor = new EditorControl();
 					editor.DocumentChanged += DocumentChanged;

@@ -152,21 +152,40 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS S02 two rounds, document selection and hidden options");
 		nav.SelectedIndex=6;
-		var render=(FunctionControl)Page();
-		((WF.Control)Field(render,"_SourceFileControl")).Text="";
+		var render=(FrameworkElement)body.Content;
+		var input=(FilePickerBox)render.FindName("_Source");
+		var output=(ComboBox)render.FindName("_Target");
+		Require(input.Text==b,"Render preserved source "+input.Text);
+		input.Text="";
+		nav.SelectedIndex=3;
+		nav.SelectedIndex=6;
+		Require(input.Text==a && ((Button)render.FindName("_Render")).IsDefault,"Render source/default");
+		Choose(b,()=>Click(open));
+		Require(input.Text==b && output.Text==System.IO.Path.ChangeExtension(b,null),"Render auto folder");
+		((CheckBox)render.FindName("_Merge")).SetCurrentValue(CheckBox.IsCheckedProperty,true);
+		Prompt=null;
+		Reply=true;
+		Click(reset);
+		Require(input.Text==b && output.Text=="" && ((CheckBox)render.FindName("_Merge")).IsChecked==false
+			&& ((ComboBox)render.FindName("_Mask")).Text=="0000","Reset render");
+		input.Text="";
+		_Error=null;
+		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
+		Require(_Error!=null,"Render default command");
+		nav.SelectedIndex=3;
+		// 在剩余托管页隔离按键路由，避免实际启动书签生成器。
+		auto.DefaultButton.Click-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),auto,
+			auto.GetType().GetMethod("_ExportBookmarkButton_Click",Instance));
 		int clicks=0;
-		render.DefaultButton.Click+=delegate { clicks++; };
+		auto.DefaultButton.Click+=delegate { clicks++; };
 		var enter=typeof(FunctionControl).GetMethod("ProcessDialogKey",Instance);
-		_Error=null;
-		Require((bool)enter.Invoke(render,new object[]{WF.Keys.Enter}) && clicks==1 && _Error!=null,"Enter action");
+		Require((bool)enter.Invoke(auto,new object[]{WF.Keys.Enter}) && clicks==1,"Enter action");
 		var key=typeof(FunctionControl).GetMethod("ProcessCmdKey",Instance);
-		Choose(b,()=>key.Invoke(render,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.D}));
-		Require(((WF.Control)Field(render,"_SourceFileControl")).Text==b,"Ctrl+D");
-		((WF.Control)Field(render,"_SourceFileControl")).Text="";
-		_Error=null;
-		Require((bool)key.Invoke(render,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.S}) && clicks==2 && _Error!=null,"Ctrl+S");
+		Choose(b,()=>key.Invoke(auto,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.D}));
+		Require(box.Text==b,"Ctrl+D");
+		Require((bool)key.Invoke(auto,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.S}) && clicks==2,"Ctrl+S");
 		nav.SelectedIndex=8;
-		main.GetType().GetMethod("SetPageStatus",Instance).Invoke(main,new object[]{render,"hidden"});
+		main.GetType().GetMethod("SetPageStatus",Instance).Invoke(main,new object[]{auto,"hidden"});
 		Require(status.Text==a,"Hidden statistics");
 		Console.WriteLine("PASS Enter, Ctrl+D, Ctrl+S and hidden status");
 		Window.Close();

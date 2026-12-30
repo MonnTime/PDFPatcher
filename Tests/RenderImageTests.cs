@@ -5,25 +5,27 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
-using WF = System.Windows.Forms;
+using PDFPatcher.Views.Pages;
 
 class RenderImageTests : ExtractPageTests
 {
-	static object _Page;
-	static WF.Control Field(string name) {
-		return (WF.Control)_Page.GetType().GetField(name, Instance).GetValue(_Page);
+	static RenderImagePage _Page;
+	static ComboBox Combo(string name) { return (ComboBox)_Page.FindName(name); }
+	static void Check(string name, bool value) {
+		((Control)_Page.FindName(name)).SetCurrentValue(CheckBox.IsCheckedProperty,value);
 	}
 	static string Render(string scenario, string[] files, string target, bool merge = false,
 		string range = "1-3", bool error = false, int reply = 0, string mask = "0000", int format = 0) {
-		var picker = Field("_SourceFileControl");
+		var picker = _Page.FindName("_Source");
 		picker.GetType().GetMethod("SelectFiles", Instance).Invoke(picker, new object[] { files });
-		((WF.CheckBox)Field("_RenderToPdfBox")).Checked = merge;
-		((WF.ComboBox)Field("_ImageFormatBox")).SelectedIndex = format;
-		Field("_ResolutionBox").Text = "72";
-		Field("_FileNameMaskBox").Text = mask;
-		Field("_ExtractPageRangeBox").Text = range;
-		Field("_TargetBox").Text = target;
-		var log = Execute(scenario, error, reply, ((WF.Button)Field("_ExtractButton")).PerformClick);
+		Check("_Merge", merge);
+		Combo("_Format").SelectedIndex = format;
+		Combo("_Mask").Text = mask;
+		((TextBox)_Page.FindName("_Range")).Text = range;
+		Combo("_Target").Text = target;
+		var log = Execute(scenario, error, reply, delegate {
+			((Button)_Page.FindName("_Render")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		});
 		var expected = scenario == "locked second image" ? "部分失败" : error ? "失败"
 			: reply == 2 || scenario == "cancel rendering" ? "已取消" : reply == 7 ? "全部跳过" : "成功";
 		var status = ((TextBlock)Application.Current.MainWindow.FindName("_StatusText")).Text;
@@ -72,6 +74,10 @@ class RenderImageTests : ExtractPageTests
 		Require(!Directory.Exists("same") && !Directory.Exists("missing") && !Directory.Exists("escape"), "Preflight");
 		Render("S07", one, "images", range: "");
 		Images("images", 12);
+		var recent=context.GetProperty("Recent").GetValue(null,null);
+		var folders=(System.Collections.IList)recent.GetType().GetProperty("Folders").GetValue(recent,null);
+		var sources=(System.Collections.IList)recent.GetType().GetProperty("SourcePdfFiles").GetValue(recent,null);
+		Require(folders.Count==1 && (string)folders[0]=="images" && sources.Count==1 && (string)sources[0]==a,"Single history");
 		File.Copy(b, "images/0001.png", true);
 		Render("skip image", one, "images", range: "1", reply: 7);
 		Require(Hash("images/0001.png") == hb, "Skipped image");
@@ -80,12 +86,15 @@ class RenderImageTests : ExtractPageTests
 		Render("multiple", both, "multi", range: "1-2", format: 1);
 		Images("multi/A", 2);
 		Images("multi/B", 2);
+		Require(folders.Count==1 && sources.Count==1,"Batch history");
 		Render("tiff", one, "tiff", range: "1", format: 2);
 		Images("tiff", 1);
 		Render("merge folder", both, "out", true, "1-2");
 		VerifyPdf("out/A.pdf", 4);
 		var renderer = context.GetProperty("ImageRenderer").GetValue(null, null);
 		Require((string)renderer.GetType().GetProperty("ExtractImagePath").GetValue(renderer, null) == Path.GetFullPath("out/A.pdf"), "Merge path");
+		_Page.Reload();
+		Require(((CheckBox)_Page.FindName("_Merge")).IsChecked==true && Combo("_Target").Text==Path.GetFullPath("out/A.pdf"),"Restore merge");
 		Render("decline", one, b, true, reply: 7);
 		Require(Hash(b) == hb, "Decline");
 		Render("cancel", one, b, true, reply: 2);
@@ -114,6 +123,61 @@ class RenderImageTests : ExtractPageTests
 			Render("locked second image", one, "partial", reply: 6, error: true);
 		}
 		Require(File.Exists("partial/0001.png") && Hash("partial/0002.png") == hb && !File.Exists("partial/0003.png"), "Partial output");
+		Combo("_Dpi").Text="144";
+		Combo("_Rotation").SelectedIndex=1;
+		Check("_Gray",true);
+		Render("rotate",one,"rotate",range:"2",mask:"图片000");
+		using(var image=System.Drawing.Image.FromFile("rotate/图片002.png"))
+			Require(image.Width==1684 && image.Height==1190,"Rotated dimensions "+image.Size);
+		Combo("_Rotation").SelectedIndex=0;
+		var width=_Page.FindName("_Width");
+		width.GetType().GetProperty("Value").SetValue(width,300d,null);
+		Check("_ByWidth",true);
+		Render("fixed width",one,"width",range:"1");
+		using(var image=System.Drawing.Image.FromFile("width/0001.png")) Require(image.Width==300,"Width "+image.Size);
+		var forms=new[]{Sample("forms.pdf","forms",3)};
+		Render("visible",forms,"visible",range:"1");
+		Check("_Hide",true);
+		Render("hidden",forms,"hidden",range:"1");
+		Require(Hash("visible/0001.png")!=Hash("hidden/0001.png"),"Annotations");
+		var doc=new iTextSharp.text.Document();
+		var writer=PdfWriter.GetInstance(doc,File.Create("color.pdf"));
+		doc.Open();
+		var canvas=writer.DirectContent;
+		canvas.SetRGBColorFill(255,0,0);
+		canvas.Rectangle(0,600,200,200);
+		canvas.Fill();
+		doc.Close();
+		var color=new[]{Path.GetFullPath("color.pdf")};
+		Render("gray",color,"gray",range:"1");
+		Check("_Rgb",true);
+		Render("rgb",color,"rgb",range:"1");
+		using(var gray=new System.Drawing.Bitmap("gray/0001.png"))
+		using(var rgb=new System.Drawing.Bitmap("rgb/0001.png")) {
+			var g=gray.GetPixel(50,50);
+			var r=rgb.GetPixel(50,50);
+			Require(g.R==g.G && g.G==g.B && g.R<255 && r.R>200 && r.G<50,"Color "+g+" "+r);
+		}
+		Check("_Horizontal",true);
+		Check("_Vertical",true);
+		Render("flip",color,"flip",range:"1");
+		using(var flip=new System.Drawing.Bitmap("flip/0001.png")) {
+			var r=flip.GetPixel(flip.Width-50,flip.Height-50);
+			Require(r.R>200 && r.G<50 && flip.GetPixel(50,50).G>200,"Flip "+r);
+		}
+		Check("_ByRatio",true);
+		var ratio=_Page.FindName("_Ratio");
+		ratio.GetType().GetProperty("Value").SetValue(ratio,0.5d,null);
+		Combo("_Dpi").Text="72";
+		Render("scale",one,"scaled",range:"1");
+		using(var image=System.Drawing.Image.FromFile("scaled/0001.png")) Require(Math.Abs(image.Width-298)<=1 && image.Height==421,"Scale "+image.Size);
+		((TabControl)_Page.FindName("_Tabs")).SelectedIndex=1;
+		_Page.UpdateLayout();
+		Combo("_Mask").Text="页000";
+		Combo("_Format").SelectedIndex=1;
+		Require(((TextBlock)_Page.FindName("_Preview")).Text.Contains("页001.jpg"),"Preview format");
+		Combo("_Mask").Text="图00";
+		Require(((TextBlock)_Page.FindName("_Preview")).Text.Contains("图01.jpg"),"Preview text");
 		Require(Hash(a) == ha && Hash(b) == hb, "Original files");
 		Require((string)path.GetValue(extractor, null) == "preserve", "Extractor settings");
 		Console.WriteLine("PASS render");
@@ -131,7 +195,7 @@ class RenderImageTests : ExtractPageTests
 				_Runner = window.GetType().GetField("_Runner", Instance).GetValue(window);
 				((ListBox)window.FindName("_Navigation")).SelectedIndex = 6;
 				var host = ((ContentControl)window.FindName("_ContentHost")).Content;
-				_Page = host.GetType().GetProperty("Page").GetValue(host, null);
+				_Page = (RenderImagePage)host;
 				app.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
 				Test();
 				window.Close();

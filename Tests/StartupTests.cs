@@ -142,6 +142,12 @@ partial class SaveDocumentTests {
 		var data=new DataObject(DataFormats.FileDrop,new[]{B,C});
 		Require(Drag(source,data,DragDrop.PreviewDropEvent).Handled && source.Files.SequenceEqual(new[]{B,C})
 			&& nav.SelectedIndex==4 && docs.Items.Count==1,"Page picker");
+		nav.SelectedIndex=6;
+		var render=(FrameworkElement)content.Content;
+		source=(FilePickerBox)render.FindName("_Source");
+		((ComboBox)render.FindName("_Target")).Text="preserved";
+		Require(Drag(source,data,DragDrop.PreviewDropEvent).Handled && source.Files.SequenceEqual(new[]{B,C})
+			&& ((ComboBox)render.FindName("_Target")).Text=="preserved" && nav.SelectedIndex==6 && docs.Items.Count==1,"Render drop");
 		nav.SelectedIndex=7;
 		Until(()=>true);
 		var grid=(DataGrid)((FrameworkElement)content.Content).FindName("_Files");

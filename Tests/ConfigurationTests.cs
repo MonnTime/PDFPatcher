@@ -93,7 +93,11 @@ partial class SaveDocumentTests {
 	static void Restored(string e, string r) {
 		foreach (int i in new[]{5,6}) {
 			SwitchImage(i);
-			Require(Box("_TargetBox").Text==Path.GetFullPath(i==5?e:r) && Box("_ExtractPageRangeBox").Text=="","Reload "+i);
+			if(i==5) Require(Box("_TargetBox").Text==Path.GetFullPath(e) && Box("_ExtractPageRangeBox").Text=="","Reload extract");
+			else {
+				var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+				Require(((ComboBox)page.FindName("_Target")).Text==Path.GetFullPath(r) && ((TextBox)page.FindName("_Range")).Text=="","Reload render");
+			}
 		}
 	}
 	static void Images(string mode, bool render) {
@@ -101,15 +105,26 @@ partial class SaveDocumentTests {
 		bool cancel=mode=="cancel", failure=mode=="failure";
 		string b=Path.GetFullPath("B.pdf"), c=Path.GetFullPath("C.pdf");
 		var files=mode=="multi" || cancel ? new[]{b,c}:new[]{b};
-		var picker=Box("_SourceFileControl");
-		picker.GetType().GetMethod("SelectFiles",Instance).Invoke(picker,new object[]{files});
-		((WF.CheckBox)Box("_AutoOutputDirBox")).Checked=false;
 		string target=Path.GetFullPath(failure?(render?"bad.pdf":"blocked"):mode+(render?"R":"E"));
-		if(failure && !render) File.WriteAllText(target,"old");
-		Box("_TargetBox").Text=target;
-		Box("_ExtractPageRangeBox").Text=render?"1":mode=="single"?"1-2":"2";
 		_Error=null;
-		((WF.Button)Box("_ExtractButton")).PerformClick();
+		if(render) {
+			var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+			var picker=page.FindName("_Source");
+			picker.GetType().GetMethod("SelectFiles",Instance).Invoke(picker,new object[]{files});
+			((CheckBox)page.FindName("_Auto")).SetCurrentValue(CheckBox.IsCheckedProperty,false);
+			((ComboBox)page.FindName("_Target")).Text=target;
+			((TextBox)page.FindName("_Range")).Text="1";
+			((Button)page.FindName("_Render")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		}
+		else {
+			var picker=Box("_SourceFileControl");
+			picker.GetType().GetMethod("SelectFiles",Instance).Invoke(picker,new object[]{files});
+			((WF.CheckBox)Box("_AutoOutputDirBox")).Checked=false;
+			if(failure) File.WriteAllText(target,"old");
+			Box("_TargetBox").Text=target;
+			Box("_ExtractPageRangeBox").Text=mode=="single"?"1-2":"2";
+			((WF.Button)Box("_ExtractButton")).PerformClick();
+		}
 		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		Until(delegate { return !(bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy"); });
 		string status=((TextBlock)Window.FindName("_StatusText")).Text;

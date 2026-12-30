@@ -207,6 +207,25 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS "+directory+": "+files.Length+" readable files");
 	}
+	static void CloseDuringRender() {
+		Navigation.SelectedIndex=6;
+		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		((PDFPatcher.Views.Controls.FilePickerBox)page.FindName("_Source")).Text=Path.GetFullPath("one.pdf");
+		((ComboBox)page.FindName("_Target")).Text=Path.GetFullPath("waiting.pdf");
+		((CheckBox)page.FindName("_Merge")).SetCurrentValue(CheckBox.IsCheckedProperty,true);
+		Plan(true,null);
+		var button=(Button)page.FindName("_Render");
+		button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		var runner=Field(Window,"_Runner");
+		Require((bool)Prop(runner,"IsBusy"),"Render started");
+		button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Window.Close();
+		Until(()=>!(bool)Prop(runner,"IsBusy") && !(bool)Field(Window,"_Closing"));
+		Require(Window.IsVisible && Questions.Count==2 && Questions[0].Contains("任务")
+			&& Questions[1].Contains("one.pdf") && !Directory.GetFiles(".",".pdfpatcher-*").Any(),"Render shutdown");
+		using(var pdf=new PdfReader("waiting.pdf")) Require(pdf.NumberOfPages==12 && !pdf.IsRebuilt(),"Render completion");
+		Console.WriteLine("PASS close during render");
+	}
 	static void CloseScenarios() {
 		var first=Book("one.pdf");
 		var second=Book("two.pdf");
@@ -231,6 +250,7 @@ partial class SaveDocumentTests {
 		Console.WriteLine("PASS single and hidden documents");
 		Split("wait",false);
 		Split("cancel",true);
+		CloseDuringRender();
 		Plan(false,true);
 		Reply=true;
 		Choose(Path.GetFullPath("deleted.pdf"),delegate {
