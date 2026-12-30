@@ -137,6 +137,36 @@ class ExtractPageTests : IDialogService
 		var b = Sample("B.pdf", "C", 2);
 		var ha = Hash(a);
 		var hb = Hash(b);
+		foreach (var text in new[] { "abc", "90-95", "1,abc", "1,90", "0", "-13", "1-13", "1-", "1; ;2", ";1", "1；", ",", "1, ,2" }) {
+			Run("invalid " + text, new[] { a }, "bad/out.pdf", text, error: true);
+			Require(_Error.Contains("A.pdf") && _Error.Contains("组页码"), "Range diagnostic");
+		}
+		Run("invalid exclusion", new[] { a }, "bad/out.pdf", exclude: "1,abc", error: true);
+		Require(_Error.Contains("排除页码"), "Exclusion diagnostic");
+		Run("all excluded", new[] { a }, "bad/out.pdf", "1-3", exclude: "1-3", error: true);
+		Run("empty second", new[] { a }, "bad/out.pdf", "1;2-3", exclude: "3-2", error: true);
+		Require(_Error.Contains("第 2 组"), "Second group");
+		Run("empty chapter", new[] { a }, "bad/out.pdf", mode: 1, exclude: "5-8", error: true);
+		Require(_Error.Contains("第 2 组"), "Second chapter");
+		Run("empty tail", new[] { a }, "bad/out.pdf", mode: 2, exclude: "-2--1", error: true);
+		Require(_Error.Contains("第 3 组"), "Short tail");
+		Run("shorter file", new[] { a, b }, "bad/<作者>.pdf", "1;3", error: true);
+		Require(_Error.Contains("B.pdf") && _Error.Contains("第 2 组"), "Shorter file");
+		Run("empty shorter file", new[] { a, b }, "bad/<作者>.pdf", "", exclude: "1-2", error: true);
+		Require(_Error.Contains("B.pdf") && !Directory.Exists("bad"), "Batch wrote before validation");
+		Run("blank", new[] { a }, "valid/all.pdf", "  ");
+		Verify(a, "valid/all.pdf", Enumerable.Range(1,12).ToArray());
+		Run("reverse", new[] { a }, "valid/rev.pdf", "5-1；-1--4;1--10", exclude: "2,-2");
+		Verify(a, "valid/rev.pdf", 5, 4, 3, 1);
+		Verify(a, "valid/rev[2].pdf", 12, 10, 9);
+		Verify(a, "valid/rev[3].pdf", 1, 3);
+		Run("relative pages", new[] { a, b }, "valid/<作者>.pdf", "-1 1");
+		Verify(a, "valid/B.pdf", 12, 1);
+		Verify(b, "valid/C.pdf", 2, 1);
+		Run("partial chapter", new[] { a }, "valid/book.pdf", mode: 1, exclude: "5-6");
+		Verify(a, "valid/book/Chapter5.pdf", 7, 8);
+		Run("partial tail", new[] { a }, "valid/count.pdf", mode: 2, exclude: "-1");
+		Verify(a, "valid/count[3].pdf", 11);
 		Run("collision", new[] { a, b }, "<作者>.pdf", error: true);
 		Require(Hash(a) == ha && Hash(b) == hb && !File.Exists("C.pdf") && _Error.Contains("B.pdf"), "Collision");
 		var numbered = Sample("B[2].pdf", "Q", 2);
@@ -193,6 +223,8 @@ class ExtractPageTests : IDialogService
 		Verify(a, "out/late.pdf", 1);
 		Require(Hash("out/late[2].pdf") == hb && !File.Exists("out/late[3].pdf"), "Late cancel");
 		File.Copy(b, "out/empty.pdf");
+		Run("protected first", new[] { a }, "out/empty.pdf", "1;2", exclude: "2", error: true);
+		Require(Hash("out/empty.pdf") == hb && !File.Exists("out/empty[2].pdf"), "First output changed");
 		Run("empty result", new[] { a }, "out/empty.pdf", "1-3", exclude: "1-3", error: true);
 		Require(Hash("out/empty.pdf") == hb, "Empty replaced old file");
 		File.Copy(b, "out/locked.pdf");

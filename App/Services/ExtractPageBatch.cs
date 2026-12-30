@@ -92,6 +92,25 @@ internal sealed class ExtractPageBatch
 			throw new OperationCanceledException();
 		}
 		var pages = pdf.NumberOfPages;
+		var context = $"第 {input.Row} 行 {Path.GetFileName(source)}（共 {pages} 页）";
+		var excluded = new HashSet<int>(ParseRanges(_Options.ExcludePageRanges, pages, context + "排除页码", false)
+			.SelectMany(range => range));
+		var groups = _Options.SeparatingMode == 0 ? _Options.PageRanges.Split(';', '；') : null;
+		if (groups != null) {
+			for (int i = 0; i < groups.Length; i++) {
+				var ranges = ParseRanges(groups[i], pages, $"{context}第 {i + 1} 组页码", true);
+				CheckGroup(i + 1, ranges);
+			}
+		}
+
+		void CheckGroup(int group, PageRangeCollection ranges) {
+			CheckCancellation();
+			var count = ranges.SelectMany(range => range).Where(page => !excluded.Contains(page)).Distinct().Count();
+			if (count == 0) {
+				throw new ArgumentException($"{context}第 {group} 组没有可提取的页面，请检查页码和排除范围。");
+			}
+		}
+
 		if (pages <= 1 || (_Options.SeparatingMode == 2 && pages <= _Options.SeparateByPage)) {
 			Tracker.TraceMessage(Tracker.Category.Notice, $"文档页数不足，无法拆分：{source}");
 			return null;
@@ -107,14 +126,16 @@ internal sealed class ExtractPageBatch
 		var stem = Path.GetFileNameWithoutExtension(target);
 		var plan = new Plan(input, folder);
 		if (_Options.SeparatingMode == 1) {
-			var titles = BookmarkTitles(pdf, source);
+			var titles = BookmarkSections(pdf, source);
 			if (titles.Count == 0) {
 				Tracker.TraceMessage(Tracker.Category.Notice, $"没有可用于拆分的书签：{source}");
 				return null;
 			}
 			for (int i = 0; i < titles.Count; i++) {
 				var prefix = _Options.NumberFileNames ? (i + 1).ToText() + " - " : String.Empty;
-				var name = prefix + titles[i] + Constants.FileExtensions.Pdf;
+				var end = i + 1 < titles.Count ? titles[i + 1].Start - 1 : pages;
+				CheckGroup(i + 1, PageRangeCollection.CreateSingle(titles[i].Start, end));
+				var name = prefix + titles[i].Title + Constants.FileExtensions.Pdf;
 				if (Path.GetFileName(name) != name) {
 					throw new IOException("书签名称不能包含路径：" + name);
 				}
@@ -122,9 +143,12 @@ internal sealed class ExtractPageBatch
 			}
 		}
 		else {
-			var count = _Options.SeparatingMode == 2 ? 1 + (pages - 1) / _Options.SeparateByPage
-				: _Options.PageRanges.Split(';', '；').Length;
+			var count = groups?.Length ?? 1 + (pages - 1) / _Options.SeparateByPage;
 			for (int i = 1; i <= count; i++) {
+				if (groups == null) {
+					var start = (i - 1) * _Options.SeparateByPage + 1;
+					CheckGroup(i, PageRangeCollection.CreateSingle(start, Math.Min(pages, start + _Options.SeparateByPage - 1)));
+				}
 				var numbered = _Options.NumberFileNames || i > 1;
 				var suffix = (numbered ? $"[{i.ToText()}]" : String.Empty) + Constants.FileExtensions.Pdf;
 				plan.Outputs.Add(("part" + suffix, numbered ? Path.Combine(folder, stem + suffix) : target));
@@ -133,11 +157,34 @@ internal sealed class ExtractPageBatch
 		return plan;
 	}
 
+	// 旧解析器会忽略坏项、裁剪越界范围，甚至回退到全部页。先验证每个端点，再沿用其倒序和负页码语义。
+	PageRangeCollection ParseRanges(string text, int pages, string field, bool include) {
+		if (String.IsNullOrWhiteSpace(text) && (!include || String.IsNullOrWhiteSpace(_Options.PageRanges))) {
+			return PageRangeCollection.Parse(null, 1, pages, include);
+		}
+		if (text.Split(',', ';').Any(String.IsNullOrWhiteSpace)) {
+			throw new ArgumentException($"{field}无效，请填写有效页码或删除多余的分隔符。");
+		}
+		var tokens = text.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+		bool Valid(string value) => Int32.TryParse(value, out var n) && n != 0 && n >= -pages && n <= pages;
+		foreach (var token in tokens) {
+			var split = token.IndexOf('-', 1);
+			if (split < 0 ? !Valid(token) : !Valid(token.Substring(0, split)) || !Valid(token.Substring(split + 1))) {
+				throw new ArgumentException($"{field}无效：“{token}”。请使用 1 至 {pages} 或 -1 至 -{pages} 的页码。");
+			}
+		}
+		var ranges = PageRangeCollection.Parse(text, 1, pages, false);
+		if (ranges.Count != tokens.Length) {
+			throw new ArgumentException($"{field}无法完整解析，请检查页码格式。");
+		}
+		return ranges;
+	}
+
 	// 与 PdfPageExtractor.SeparateByBookmarks 的有效顶层书签及前言规则一致。
-	static List<string> BookmarkTitles(PdfReader pdf, string source) {
+	static List<(int Start, string Title)> BookmarkSections(PdfReader pdf, string source) {
 		pdf.ConsolidateNamedDestinations();
 		var root = OutlineManager.GetBookmark(pdf, new UnitConverter());
-		var titles = new List<string>();
+		var titles = new List<(int Start, string Title)>();
 		if (root == null) {
 			return titles;
 		}
@@ -151,9 +198,9 @@ internal sealed class ExtractPageBatch
 				continue;
 			}
 			if (previous == 0 && page > 1) {
-				titles.Add(Path.GetFileNameWithoutExtension(source));
+				titles.Add((1, Path.GetFileNameWithoutExtension(source)));
 			}
-			titles.Add(title);
+			titles.Add((page, title));
 			previous = page;
 		}
 		if (titles.Count == 1) {
