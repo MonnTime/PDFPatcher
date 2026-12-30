@@ -8,6 +8,8 @@ namespace PDFPatcher.Services
 	internal interface IShellBridge
 	{
 		bool IsTaskBusy { get; }
+		Functions.FunctionControl ActiveFunction { get; }
+		void ExecutePageCommand(string command);
 		void SetFileLoadCancellation(System.Action cancel);
 		/// <summary>切换到指定功能页。</summary>
 		/// <param name="function">目标功能。</param>

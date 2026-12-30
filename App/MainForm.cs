@@ -58,6 +58,17 @@ public partial class MainForm : Form
 
 	internal event EventHandler<EventArgs<FunctionControl>> FunctionControlChanged;
 
+	internal void NotifyFunctionChanged(FunctionControl page) {
+		AcceptButton = page?.DefaultButton;
+		FunctionControlChanged?.Invoke(this, new EventArgs<FunctionControl>(page));
+	}
+
+	internal void SetPageStatus(FunctionControl page, string text) {
+		if (ShellBridge == null || ShellBridge.ActiveFunction == page) {
+			StatusText = text;
+		}
+	}
+
 	/// <summary>创建新的后台工作器时触发。WPF 外壳订阅此事件以接管进度与日志显示。</summary>
 	internal event EventHandler<EventArgs<BackgroundWorker>> WorkerCreated;
 
@@ -203,6 +214,8 @@ public partial class MainForm : Form
 
 	public MainForm() {
 		InitializeComponent();
+		_OpenPdfDialog.DefaultExt = Constants.FileExtensions.Pdf;
+		_OpenPdfDialog.Filter = Constants.FileExtensions.PdfOrXmlFilter;
 		this.OnFirstLoad(OnLoad);
 	}
 
@@ -257,9 +270,6 @@ public partial class MainForm : Form
 		if (_GeneralToolbar.Visible = AppContext.Toolbar.ShowGeneralToolbar) {
 			ScaleToolbar();
 		}
-
-		_OpenPdfDialog.DefaultExt = Constants.FileExtensions.Pdf;
-		_OpenPdfDialog.Filter = Constants.FileExtensions.PdfOrXmlFilter;
 
 		_LogControl = new ReportControl {
 			Location = _FunctionContainer.Location,
@@ -365,6 +375,11 @@ public partial class MainForm : Form
 	}
 
 	internal void ExecuteCommand(string commandName) {
+		if (ShellBridge != null && commandName is Commands.Open or Commands.ResetOptions or Commands.Action
+			or Functions.Editor.EditorCommands.ApplyOptions) {
+			ShellBridge.ExecutePageCommand(commandName);
+			return;
+		}
 		switch (commandName) {
 			case Commands.ResetOptions:
 				if (GetActiveFunctionControl() is IResettableControl r
@@ -461,7 +476,7 @@ public partial class MainForm : Form
 	}
 
 	Control GetActiveFunctionControl() {
-		return _FunctionContainer.FirstControlInActiveTab;
+		return ShellBridge == null ? _FunctionContainer.FirstControlInActiveTab : ShellBridge.ActiveFunction;
 	}
 
 	internal void OpenFileWithEditor(FilePath path) {
@@ -566,8 +581,7 @@ public partial class MainForm : Form
 		if (GetActiveFunctionControl() is FunctionControl c) {
 			c.OnSelected();
 			_MainStatusLabel.Text = c is IDocumentEditor b ? b.DocumentPath : Messages.Welcome;
-			AcceptButton = c.DefaultButton;
-			FunctionControlChanged?.Invoke(this, new EventArgs<FunctionControl>(c));
+			NotifyFunctionChanged(c);
 		}
 	}
 

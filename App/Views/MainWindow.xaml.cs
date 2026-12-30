@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Interop;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
@@ -45,11 +46,8 @@ namespace PDFPatcher.Views
 			};
 			_LegacyMainForm.WorkerCreated += OnLegacyWorkerCreated;
 			_LegacyMainForm.GetWorker();
-			FunctionControlFactory.DocumentChanged += (s, args) => {
-				if (_ContentHost.Content is Controls.LegacyPageHost host && host.Page == s) {
-					_StatusText.Text = args.Path ?? String.Empty;
-				}
-			};
+			FunctionControlFactory.DocumentChanged += DocumentChanged;
+			Closed += (_, _) => FunctionControlFactory.DocumentChanged -= DocumentChanged;
 
 			SetupNavigation();
 			InitializeApplication();
@@ -126,6 +124,7 @@ namespace PDFPatcher.Views
 				RequestClose(null);
 				return;
 			}
+			ActiveFunction?.OnDeselected();
 			var ws = AppContext.WindowStatus;
 			if (ws != null) {
 				var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
@@ -257,37 +256,95 @@ namespace PDFPatcher.Views
 				}
 				_Pages[item.Function] = page;
 			}
-			_ContentHost.Content = page;
 			_HeaderTitle.Text = item.Title;
-			if (page is Views.Controls.LegacyPageHost host) {
-				host.Page.OnSelected();
+			ActivatePage(page);
+		}
+
+		FunctionControl ActiveFunction => (_ContentHost.Content as Controls.LegacyPageHost)?.Page;
+		FunctionControl IShellBridge.ActiveFunction => ActiveFunction;
+		object ActivePage => ActiveFunction ?? _ContentHost.Content;
+		string PageStatus => (ActivePage as IDocumentEditor)?.DocumentPath ?? "就绪";
+
+		void DocumentChanged(object sender, DocumentChangedEventArgs e) {
+			if (sender == ActiveFunction && !HasFileTask) {
+				_StatusText.Text = PageStatus;
 			}
 		}
 
-		void OpenFileButton_Click(object sender, RoutedEventArgs e) {
-			if (_Closing || _LegacyMainForm.IsTaskBusy) {
+		void ActivatePage(object page) {
+			if (_ContentHost.Content == page) {
 				return;
 			}
-			if (_ContentHost.Content is Pages.ExtractPagesPage extract) {
-				extract.OpenFiles();
-				return;
+			var source = ActivePage as IDocumentSource;
+			string path = source is IDocumentEditor { IsBusy: true } ? null : source?.DocumentPath;
+			ActiveFunction?.OnDeselected();
+			_ContentHost.Content = page;
+			_ContentHost.UpdateLayout();
+			ActiveFunction?.OnSelected();
+			// 只传递实际存在的单个 PDF，不向批量列表追加，也不替换已有输入。
+			if (ActivePage is IDocumentSource target and not EditorControl && String.IsNullOrEmpty(target.DocumentPath)
+				&& File.Exists(path) && path.EndsWith(Constants.FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase)
+				&& !_LegacyMainForm.IsTaskBusy) {
+				if (page is Pages.ExtractPagesPage extract) {
+					extract.SetSource(path);
+				}
+				else {
+					ActiveFunction.ExecuteCommand(Commands.OpenFile, path);
+				}
 			}
-			if (_ContentHost.Content is Pages.RenamePage rename) {
-				rename.OpenFiles();
-				return;
-			}
-			if (_ContentHost.Content is Views.Controls.LegacyPageHost host) {
-				host.Page.ExecuteCommand(Commands.Open);
+			_StatusText.Text = PageStatus;
+			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.ExtractPagesPage or Pages.RenamePage;
+			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
+			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
+		}
+
+		void OpenFileButton_Click(object sender, RoutedEventArgs e) => ExecutePageCommand(Commands.Open);
+		void ResetPageButton_Click(object sender, RoutedEventArgs e) => ExecutePageCommand(Commands.ResetOptions);
+		void IShellBridge.ExecutePageCommand(string command) => ExecutePageCommand(command);
+
+		protected override void OnKeyDown(KeyEventArgs e) {
+			base.OnKeyDown(e);
+			if (!e.Handled && e.KeyboardDevice.Modifiers == ModifierKeys.Control
+				&& e.Key is Key.D or Key.S && _OpenFileButton.IsEnabled) {
+				e.Handled = true;
+				ExecutePageCommand(e.Key == Key.D ? Commands.Open : Commands.Action);
 			}
 		}
 
-		void ResetPageButton_Click(object sender, RoutedEventArgs e) {
+		void ExecutePageCommand(string command) {
+			if (command == Functions.Editor.EditorCommands.ApplyOptions) {
+				foreach (ComboBoxItem entry in _Documents.Items) {
+					((Controls.LegacyPageHost)entry.Tag).Page.ExecuteCommand(command);
+				}
+				return;
+			}
 			if (_Closing || _LegacyMainForm.IsTaskBusy) {
 				return;
 			}
-			var page = _ContentHost.Content is Controls.LegacyPageHost host ? host.Page : _ContentHost.Content;
-			if (page is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
-				r.Reset();
+			switch (command) {
+				case Commands.ResetOptions:
+					if (ActivePage is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
+						r.Reset();
+					}
+					break;
+				case Commands.Open when ActivePage is Pages.ExtractPagesPage extract:
+					extract.OpenFiles();
+					break;
+				case Commands.Open when ActivePage is Pages.RenamePage rename:
+					rename.OpenFiles();
+					break;
+				case Commands.Action when ActivePage is Pages.ExtractPagesPage extract:
+					extract.RunDefaultAction();
+					break;
+				case Commands.Action when ActivePage is Pages.RenamePage rename:
+					rename.RunDefaultAction();
+					break;
+				case Commands.Action when ActiveFunction?.DefaultButton != null:
+					ActiveFunction.DefaultButton.PerformClick();
+					break;
+				default:
+					ActiveFunction?.ExecuteCommand(command);
+					break;
 			}
 		}
 
@@ -310,7 +367,7 @@ namespace PDFPatcher.Views
 			SetActionsEnabled(!loading);
 			_CancelButton.IsEnabled = loading;
 			_CancelButton.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-			_StatusText.Text = loading ? "正在添加文件…" : "就绪";
+			_StatusText.Text = loading ? "正在添加文件…" : PageStatus;
 		}
 
 		void SetActionsEnabled(bool enabled) {
@@ -406,8 +463,8 @@ namespace PDFPatcher.Views
 				}
 				return;
 			}
-			SelectFunction(Function.Editor);
 			if (path.IsEmpty) {
+				SelectFunction(Function.Editor);
 				CurrentEditor.ExecuteCommand(Commands.Open);
 				return;
 			}
@@ -416,12 +473,14 @@ namespace PDFPatcher.Views
 				var editor = (EditorControl)((Controls.LegacyPageHost)entry.Tag).Page;
 				if (String.Equals(editor.DocumentPath, full, StringComparison.OrdinalIgnoreCase)) {
 					_Documents.SelectedItem = entry;
+					SelectFunction(Function.Editor);
 					return;
 				}
 			}
-			if (!String.IsNullOrEmpty(CurrentEditor.DocumentPath) || CurrentEditor.IsBusy || CurrentEditor.IsDirty) {
+			if (CurrentEditor == null || !String.IsNullOrEmpty(CurrentEditor.DocumentPath) || CurrentEditor.IsBusy || CurrentEditor.IsDirty) {
 				AddEditor();
 			}
+			SelectFunction(Function.Editor);
 			try {
 				CurrentEditor.OpenDocument(full);
 			}
@@ -446,16 +505,13 @@ namespace PDFPatcher.Views
 		}
 
 		void Documents_SelectionChanged(object sender, SelectionChangedEventArgs e) {
-			if (CurrentHost != null) {
+			if (CurrentHost != null && _Navigation.SelectedItem is NavigationItem { Function: Function.Editor }) {
 				ShowEditor();
 			}
 		}
 
 		void ShowEditor() {
-			_ContentHost.Content = CurrentHost;
-			_ContentHost.UpdateLayout();
-			CurrentEditor.OnSelected();
-			_StatusText.Text = CurrentEditor.DocumentPath ?? String.Empty;
+			ActivatePage(CurrentHost);
 		}
 
 		void CloseDocument_Click(object sender, RoutedEventArgs e) {
@@ -558,7 +614,7 @@ namespace PDFPatcher.Views
 						_Progress.Value = _Progress.Maximum;
 					}
 					_Log.Complete();
-					_StatusText.Text = "就绪";
+					_StatusText.Text = PageStatus;
 					break;
 			}
 		}

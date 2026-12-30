@@ -90,8 +90,10 @@ partial class SaveDocumentTests {
 				((SelectionItemPattern)nav[4].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 				Thread.Sleep(400);
 				var source=ById(root,"_PathBox")[0];
-				DragMouse(explorer,Inside(sample,36),app,Inside(source,60));
-				Require(((ValuePattern)source.GetCurrentPattern(ValuePattern.Pattern)).Current.Value==file,"Source picker");
+				var picker=(ValuePattern)source.GetCurrentPattern(ValuePattern.Pattern);
+				Require(picker.Current.Value==file,"Transferred source");
+				DragMouse(explorer,Inside(other,36),app,Inside(source,60));
+				Require(picker.Current.Value==second,"Source picker");
 				Console.WriteLine("PASS Explorer -> extraction source");
 				((SelectionItemPattern)nav[7].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 				Thread.Sleep(400);

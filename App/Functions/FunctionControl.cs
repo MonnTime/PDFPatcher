@@ -25,24 +25,52 @@ public class FunctionControl : UserControl
 	}
 
 	public virtual void ExecuteCommand(string commandName, params string[] parameters) {
-		if (Commands.OpenFile != commandName) {
+		if (commandName is not (Commands.Open or Commands.OpenFile)) {
 			return;
 		}
-
-		// 将第一个文本框设置为文件路径
-		if (parameters.Length > 0 && !String.IsNullOrEmpty(parameters[0])
-		&& FileHelper.HasExtension(parameters[0], Constants.FileExtensions.Pdf)
-		) {
-			foreach (Control c in Controls) {
-				if (c is SourceFileControl i) {
-					i.Text = parameters[0];
-					return;
-				}
+		foreach (Control c in Controls) {
+			if (c is not SourceFileControl source) {
+				continue;
 			}
+			if (commandName == Commands.Open) {
+				source.BrowseFile();
+			}
+			else if (parameters.Length > 0 && !String.IsNullOrEmpty(parameters[0])
+				&& FileHelper.HasExtension(parameters[0], Constants.FileExtensions.Pdf)) {
+				source.Text = parameters[0];
+			}
+			return;
 		}
 	}
 
 	public virtual void SetupCommand(ToolStripItem item) { }
+	protected override bool ProcessCmdKey(ref Message msg, Keys keyData) {
+		if (AppContext.MainForm?.ShellBridge?.ActiveFunction == this) {
+			if (keyData == (Keys.Control | Keys.D)) {
+				AppContext.MainForm.ExecuteCommand(Commands.Open);
+				return true;
+			}
+			if (keyData == (Keys.Control | Keys.S) && DefaultButton != null) {
+				AppContext.MainForm.ExecuteCommand(Commands.Action);
+				return true;
+			}
+		}
+		return base.ProcessCmdKey(ref msg, keyData);
+	}
+
+	protected override bool ProcessDialogKey(Keys keyData) {
+		// WindowsFormsHost 没有父 Form，子控件未处理的回车交给当前页。
+		if (keyData == Keys.Enter && DefaultButton != null && AppContext.MainForm?.ShellBridge?.ActiveFunction == this) {
+			if (ActiveControl is IButtonControl focused) {
+				focused.PerformClick();
+			}
+			else {
+				AppContext.MainForm.ExecuteCommand(Commands.Action);
+			}
+			return true;
+		}
+		return base.ProcessDialogKey(keyData);
+	}
 	internal virtual void OnSelected() { }
 	internal virtual void OnDeselected() {
 		Deselected?.Invoke(this, EventArgs.Empty);

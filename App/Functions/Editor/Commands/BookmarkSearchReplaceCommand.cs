@@ -11,6 +11,10 @@ sealed class BookmarkSearchReplaceCommand : IEditorCommand
 			if (_searchForm == null || _searchForm.IsDisposed) {
 				_searchForm = new SearchBookmarkForm(controller);
 				view.Deselected += HideOnDocumentDeselected;
+				_searchForm.FormClosed += (_, _) => {
+					view.Deselected -= HideOnDocumentDeselected;
+					_searchForm = null;
+				};
 			}
 			if (!_searchForm.Visible) {
 				_searchForm.Show(view);

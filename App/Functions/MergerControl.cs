@@ -71,7 +71,7 @@ public partial class MergerControl : FunctionControl
 			var en = false;
 			if (i != -1) {
 				var selection = _ItemList.SelectedObjects;
-				AppContext.MainForm.StatusText = $"选中 {selection.Count.ToText()} 项，共 {selection.Cast<SourceItem>().Sum(s => s.PageCount).ToText()} 页";
+				AppContext.MainForm.SetPageStatus(this, $"选中 {selection.Count.ToText()} 项，共 {selection.Cast<SourceItem>().Sum(s => s.PageCount).ToText()} 页");
 				var b = (_ItemList.GetModelObject(i) as SourceItem).Bookmark;
 				if (b != null && !String.IsNullOrEmpty(b.Title)) {
 					en = true;
@@ -161,9 +161,9 @@ public partial class MergerControl : FunctionControl
 	void UpdateFileStatistics() {
 		var r = _ItemList.Roots;
 		int c = r is System.Collections.IList l ? l.Count : r.Cast<object>().Count();
-		AppContext.MainForm.StatusText = c == 0
+		AppContext.MainForm.SetPageStatus(this, c == 0
 			? Messages.Welcome
-			: $"共 {c.ToText()} 项，{_ItemList.Objects.Cast<SourceItem>().Sum(s => s.RecursivePageCount).ToText()} 页";
+			: $"共 {c.ToText()} 项，{_ItemList.Objects.Cast<SourceItem>().Sum(s => s.RecursivePageCount).ToText()} 页");
 	}
 
 	[SecurityPermission(SecurityAction.LinkDemand, Flags = SecurityPermissionFlag.UnmanagedCode)]

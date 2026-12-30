@@ -318,8 +318,10 @@ namespace PDFPatcher.Views.Pages
 			}
 		}
 
-		void Rename_Click(object sender, RoutedEventArgs e) {
-			if (!CommitEdits()) {
+		void Rename_Click(object sender, RoutedEventArgs e) => RunDefaultAction();
+
+		internal void RunDefaultAction() {
+			if (AppContext.MainForm.IsTaskBusy || !CommitEdits()) {
 				return;
 			}
 			if (String.IsNullOrWhiteSpace(_Model.Template) && !_Target.BrowseFile()) {

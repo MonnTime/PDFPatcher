@@ -9,7 +9,7 @@ using PDFPatcher.ViewModels;
 
 namespace PDFPatcher.Views.Pages
 {
-	public partial class ExtractPagesPage : UserControl, IResettableControl
+	public partial class ExtractPagesPage : UserControl, IResettableControl, IDocumentSource
 	{
 		readonly OperationRunner _Runner;
 
@@ -25,6 +25,8 @@ namespace PDFPatcher.Views.Pages
 		}
 
 		internal void OpenFiles() => _Source.BrowseFile();
+		string IDocumentSource.DocumentPath => _Source.Text;
+		internal void SetSource(string path) => _Source.SelectFiles([path]);
 
 		void File_DragOver(object sender, DragEventArgs e) {
 			if (e.Data.GetDataPresent(DataFormats.FileDrop)) {
@@ -60,7 +62,12 @@ namespace PDFPatcher.Views.Pages
 			AppContext.Exporter.ExtractPageRange = _Range.Text;
 		}
 
-		void Extract_Click(object sender, RoutedEventArgs e) {
+		void Extract_Click(object sender, RoutedEventArgs e) => RunDefaultAction();
+
+		internal void RunDefaultAction() {
+			if (AppContext.MainForm.IsTaskBusy) {
+				return;
+			}
 			var pages = _Pages.Value;
 			if (pages < 1 || pages > 10000 || pages != Math.Truncate(pages)) {
 				if (_Mode.SelectedIndex == 2) {

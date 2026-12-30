@@ -86,7 +86,7 @@
 		</DockPanel>
 		<DockPanel Grid.Row="3">
 			<Button DockPanel.Dock="Right" Content="重命名文件(_C)" Style="{StaticResource AccentButtonStyle}"
-			        Margin="8,0,0,0" Click="Rename_Click" />
+			        Margin="8,0,0,0" IsDefault="True" Click="Rename_Click" />
 			<Button DockPanel.Dock="Right" Content="测试命名模板" Click="Preview_Click" />
 			<CheckBox Content="保留原始文件" IsChecked="{Binding KeepSource}" VerticalAlignment="Center" />
 		</DockPanel>

@@ -8,7 +8,7 @@ using PDFPatcher.Model;
 namespace PDFPatcher.Functions
 {
 	[ToolboxItem(false)]
-	public partial class OcrControl : FunctionControl, IResettableControl
+	public partial class OcrControl : FunctionControl, IResettableControl, IDocumentSource
 	{
 		OcrOptions _options;
 
@@ -17,6 +17,7 @@ namespace PDFPatcher.Functions
 		public override System.Drawing.Bitmap IconImage => Properties.Resources.Ocr;
 
 		public override Button DefaultButton => _ExportBookmarkButton;
+		public string DocumentPath => _SourceFileControl.Text;
 
 		public OcrControl() {
 			InitializeComponent();
