@@ -160,6 +160,55 @@ class OcrWritebackTests : IDialogService {
 		Console.WriteLine("PASS clipping, form, tiles, gap, restored graphics state and offset crop");
 	}
 
+	static void Visibility() {
+		Directory.CreateDirectory("visibility-out");
+		File.WriteAllText("visibility-out/image.pdf","keep");
+		File.WriteAllText("image.xml",Xml);
+		using(var bmp=new System.Drawing.Bitmap("pic.png")) {
+			bmp.SetPixel(799,239,System.Drawing.Color.Transparent);
+			bmp.Save("soft.png",System.Drawing.Imaging.ImageFormat.Png);
+		}
+		foreach(var mode in new[]{"alpha","layer","cover","soft","restored","background","opaque","ended"}) {
+			var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(400,120));
+			var writer=PdfWriter.GetInstance(doc,File.Create("image.pdf"));
+			doc.Open();
+			var c=writer.DirectContent;
+			var image=iTextSharp.text.Image.GetInstance(Path.GetFullPath(mode=="soft"?"soft.png":"pic.png"));
+			c.SaveState();
+			if(mode=="alpha" || mode=="restored" || mode=="opaque")
+				c.SetGState(new PdfGState{FillOpacity=mode=="opaque"?1:0});
+			if(mode=="restored") {c.RestoreState();c.SaveState();}
+			if(mode=="layer" || mode=="ended") {
+				c.BeginLayer(new PdfLayer("Hidden",writer){On=false});
+				c.BeginMarkedContentSequence(new PdfName("Span"));
+				c.EndMarkedContentSequence();
+				if(mode=="ended")c.EndLayer();
+			}
+			if(mode=="background"){c.SetGrayFill(1);c.Rectangle(0,0,400,120);c.Fill();}
+			c.AddImage(image,400,0,0,120,0,0);
+			if(mode=="layer")c.EndLayer();
+			if(mode=="cover"){c.SetGrayFill(1);c.Rectangle(0,0,400,120);c.Fill();}
+			c.RestoreState();
+			doc.Close();
+			if(mode=="restored" || mode=="background" || mode=="opaque" || mode=="ended") {
+				Run(new[]{"image.pdf"},"image.xml","visible-"+mode+".pdf");
+				Require(File.Exists("visible-"+mode+".pdf"),mode);
+				continue;
+			}
+			var source=File.ReadAllBytes("image.pdf");
+			try {
+				Run(new[]{"a.pdf","image.pdf"},"a.xml","visibility-out");
+				throw new Exception("unsafe writeback: "+mode);
+			}
+			catch(InvalidDataException ex) {
+				Require(ex.Message.Contains(mode=="layer"?"图层":mode=="cover"?"遮挡":"透明度"),mode+": "+ex.Message);
+			}
+			Require(!File.Exists("visibility-out/a.pdf") && File.ReadAllText("visibility-out/image.pdf")=="keep"
+				&& source.SequenceEqual(File.ReadAllBytes("image.pdf")) && File.ReadAllText("image.xml")==Xml,mode);
+		}
+		Console.WriteLine("PASS transparency, optional content, overlay, mask and visible controls");
+	}
+
 	static void Encrypted() {
 		var doc=new iTextSharp.text.Document();
 		var writer=PdfWriter.GetInstance(doc,File.Create("encrypted.pdf"));
@@ -211,6 +260,7 @@ class OcrWritebackTests : IDialogService {
 			File.WriteAllText("old.pdf","keep");
 			Encrypted();
 			Clipping();
+			Visibility();
 			Compound();
 			foreach(var bad in new[]{Xml.Replace("矩阵","丢失"),Xml.Replace("400 0 0","400 0 1 0"),
 				Xml.Replace("400 0 0","0 0 0"),Xml.Replace("400 0 0","NaN 0 0"),Xml.Replace("400 0 0","399 0 0"),

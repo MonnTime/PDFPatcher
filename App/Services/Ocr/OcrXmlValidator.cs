@@ -71,10 +71,43 @@ internal static class OcrXmlValidator
 
 	// 提图器读取完整位图，写回的文字却不继承绘图时的裁切路径。
 	// 在提图合并前按实际绘制次数核对，避免用首片矩阵定位整幅拼图。
+	// GDI+ 保存的 RGB 图也可能带全白 alpha 通道。只接受能逐字节核实的简单灰度蒙版。
+	static bool HasOpaqueAlpha(PdfStream image) {
+		if (!image.Contains(PdfName.SMASK)) return true;
+		if (image.GetAsStream(PdfName.SMASK) is not PRStream mask
+			|| !PdfName.IMAGE.Equals(mask.GetAsName(PdfName.SUBTYPE))
+			|| !PdfName.DEVICEGRAY.Equals(mask.GetAsName(PdfName.COLORSPACE))
+			|| mask.GetAsNumber(PdfName.BITSPERCOMPONENT)?.IntValue != 8
+			|| !PdfName.FLATEDECODE.Equals(mask.GetAsName(PdfName.FILTER))
+			|| mask.Contains(PdfName.DECODE) || mask.Contains(PdfName.DECODEPARMS)
+			|| mask.Contains(PdfName.F) || mask.Contains(PdfName.IMAGEMASK)
+			|| mask.Length is <= 0 or > 24 * 1024 * 1024) return false;
+		int w = mask.GetAsNumber(PdfName.WIDTH)?.IntValue ?? 0;
+		int h = mask.GetAsNumber(PdfName.HEIGHT)?.IntValue ?? 0;
+		OcrProtocol.CheckSize(w, h);
+		if (w != image.GetAsNumber(PdfName.WIDTH)?.IntValue || h != image.GetAsNumber(PdfName.HEIGHT)?.IntValue) return false;
+		using var raw = new MemoryStream(PdfReader.GetStreamBytesRaw(mask));
+		using var input = new System.util.zlib.ZInflaterInputStream(raw);
+		var buffer = new byte[8192];
+		int remaining = w * h;
+		while (remaining > 0) {
+			OcrBatch.CheckCancellation();
+			int n = input.Read(buffer, 0, Math.Min(remaining, buffer.Length));
+			if (n <= 0) return false;
+			for (int i = 0; i < n; i++) if (buffer[i] != 255) return false;
+			remaining -= n;
+		}
+		return input.Read(buffer, 0, 1) <= 0;
+	}
+
 	static void CheckImageDraws(PdfReader pdf, int p, int expected) {
-		var objects = pdf.GetPageN(p).GetAsDict(PdfName.RESOURCES)?.GetAsDict(PdfName.XOBJECT);
-		var states = new Stack<bool>();
-		bool clipped = false;
+		var resources = pdf.GetPageN(p).GetAsDict(PdfName.RESOURCES);
+		var objects = resources?.GetAsDict(PdfName.XOBJECT);
+		var states = new Stack<(bool Clipped, bool Transparency)>();
+		bool clipped = false, transparency = false;
+		// 标记内容的嵌套独立于 q/Q。普通结构标签和已有 OCR 层仍可使用。
+		var marked = new Stack<bool>();
+		bool optional = false;
 		int count = 0;
 		var tokenizer = new PRTokeniser(new RandomAccessFileOrArray(pdf.GetPageContent(p)));
 		try {
@@ -83,10 +116,29 @@ internal static class OcrXmlValidator
 			while (parser.Parse(args).Count > 0) {
 				OcrBatch.CheckCancellation();
 				switch (args[args.Count - 1].ToString()) {
-					case "q": states.Push(clipped); break;
+					case "q": states.Push((clipped, transparency)); break;
 					case "Q":
 						if (states.Count == 0) throw new InvalidDataException($"第 {p} 页裁切状态异常。");
-						clipped = states.Pop();
+						(clipped, transparency) = states.Pop();
+						break;
+					case "gs":
+						var state = args[0] is PdfName key ? resources?.GetAsDict(PdfName.EXTGSTATE)?.GetAsDict(key) : null;
+						// 不推断后续部分参数能否抵消先前效果，直到 Q 恢复为止。
+						if (state == null || state.Contains(PdfName.BM)
+							|| state.Contains(PdfName.SMASK) && !PdfName.NONE.Equals(state.GetAsName(PdfName.SMASK))
+							|| state.Contains(PdfName.ca) && state.GetAsNumber(PdfName.ca)?.DoubleValue != 1) transparency = true;
+						break;
+					case "BMC": case "BDC":
+						marked.Push(optional);
+						optional |= PdfName.OC.Equals(args[0]);
+						break;
+					case "EMC":
+						if (marked.Count == 0) throw new InvalidDataException($"第 {p} 页标记内容嵌套异常。");
+						optional = marked.Pop();
+						break;
+					case "f": case "F": case "f*": case "B": case "B*": case "b": case "b*":
+					case "S": case "s": case "sh":
+						if (count > 0) throw new InvalidDataException($"第 {p} 页图片之后绘制了图形，无法排除遮挡。");
 						break;
 					case "W": case "W*": clipped = true; break;
 					case "Tr":
@@ -101,6 +153,11 @@ internal static class OcrXmlValidator
 						}
 						if (image.GetAsNumber(PdfName.WIDTH)?.IntValue < 100 || image.GetAsNumber(PdfName.HEIGHT)?.IntValue < 100) break;
 						if (clipped) throw new InvalidDataException($"第 {p} 页图片使用裁切路径，无法确认文字是否可见。");
+						if (optional || image.Contains(PdfName.OC)) throw new InvalidDataException($"第 {p} 页图片属于可选图层，无法确认文字是否可见。");
+						if (transparency || image.Contains(PdfName.MASK) || image.Contains(PdfName.IMAGEMASK)
+							|| image.Contains(PdfName.SMASKINDATA) || !HasOpaqueAlpha(image)) {
+							throw new InvalidDataException($"第 {p} 页图片使用透明度、混合模式或蒙版，无法确认文字是否可见。");
+						}
 						count++;
 						break;
 				}
@@ -108,6 +165,7 @@ internal static class OcrXmlValidator
 		}
 		finally { tokenizer.Close(); }
 		if (states.Count != 0) throw new InvalidDataException($"第 {p} 页裁切状态未还原。");
+		if (marked.Count != 0) throw new InvalidDataException($"第 {p} 页标记内容未闭合。");
 		if (count != expected) throw new InvalidDataException($"第 {p} 页图片绘制次数与识别结果不符，无法可靠定位分片或缺失图片。");
 	}
 
