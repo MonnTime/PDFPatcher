@@ -11,7 +11,7 @@ using Map = System.Collections.Generic.IDictionary<string, object>;
 
 namespace PDFPatcher.Services.Ocr;
 
-internal sealed class RapidOcrSession : IDisposable
+internal sealed class RapidOcrSession : IOcrSession
 {
 	const string ManifestHash = "DB3976A9E55D5DCB6B190A108841F71023A3D3B7797710995C49912F973F44CA";
 	internal static string Root => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OCR", "RapidOCR", "1");
@@ -86,6 +86,17 @@ internal sealed class RapidOcrSession : IDisposable
 			Stop(false);
 			throw;
 		}
+	}
+
+	public void ReadImage(string file, OcrWorkspace workspace, OcrOptions options, List<TextLine> lines) {
+		using var image = new FreeImageAPI.FreeImageBitmap(file);
+		OcrProtocol.CheckSize(image.Width, image.Height);
+		using var mono = options.PreserveColor ? null : image.GetColorConvertedInstance(FreeImageAPI.FREE_IMAGE_COLOR_DEPTH.FICD_01_BPP_THRESHOLD);
+		using var bitmap = (mono ?? image).ToBitmap();
+		using var png = new MemoryStream();
+		bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+		if (png.Length > OcrProtocol.PngMax) throw new InvalidDataException("识别图片超过 64 MiB。");
+		lines.AddRange(Recognize(png.ToArray(), bitmap.Width, bitmap.Height, options.OcrLangID));
 	}
 
 	internal List<TextLine> Recognize(byte[] png, int width, int height, int language) {

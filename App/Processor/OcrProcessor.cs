@@ -34,13 +34,20 @@ namespace PDFPatcher.Processor
 		static readonly Regex __WhiteSpaceBetweenChineseCharacters = new Regex(@"([\u4E00-\u9FFF\u3400-\u4DBF])[ 　]+(?=[\u4E00-\u9FFF\u3400-\u4DBF])", RegexOptions.Compiled);
 
 		private readonly ModiOcr _Ocr;
-		private readonly float _OcrQuantitativeFactor;
+		private readonly IOcrSession _Session;
 		private readonly PdfReader _reader;
 		private readonly OcrOptions _options;
 		private IResultWriter _resultWriter;
 
 		public OcrProcessor(PdfReader reader, OcrOptions options) : this(options) {
 			_reader = reader;
+			_Session = new ModiSession(options);
+		}
+
+		internal OcrProcessor(PdfReader reader, OcrOptions options, IOcrSession session) {
+			_reader = reader;
+			_options = options;
+			_Session = session;
 		}
 
 		private OcrProcessor(OcrOptions options) {
@@ -50,7 +57,6 @@ namespace PDFPatcher.Processor
 				OrientPage = options.OrientPage,
 				WritingDirection = options.WritingDirection
 			};
-			_OcrQuantitativeFactor = options.QuantitativeFactor;
 			_options = options;
 		}
 
@@ -172,7 +178,7 @@ namespace PDFPatcher.Processor
 			Tracker.TraceMessage("导出第 " + i + " 页的图片。");
 #endif
 			using var workspace = new OcrWorkspace();
-			var extractor = workspace.Extract(_reader, i);
+			var extractor = workspace.Extract(_reader, i, _Session is RapidOcrSession);
 #if DEBUGOCR
 			Tracker.TraceMessage("完成导出第 " + i + " 页的图片。");
 #endif
@@ -203,7 +209,8 @@ namespace PDFPatcher.Processor
 			Tracker.TraceMessage(p);
 #endif
 			result.Texts.Clear();
-			OcrImageFile(result.Texts, p, workspace);
+			if (_Session is RapidOcrSession) OcrProtocol.CheckSize(image.Image.Width, image.Image.Height);
+			_Session.ReadImage(p, workspace, _options, result.Texts);
 			#region Legacy code
 			//            var ll = new List<TextLine> ();
 			//            // 同行合并宽度最小值
@@ -347,30 +354,6 @@ namespace PDFPatcher.Processor
 			#endregion
 		}
 
-		private void OcrImageFile(List<TextLine> result, string p, OcrWorkspace workspace) {
-			if (!FileHelper.HasExtension(p, Constants.FileExtensions.Tif)) {
-				using (var fi = new FreeImageAPI.FreeImageBitmap(p)) {
-					var t = workspace.NewTiff();
-					if (_options.PreserveColor) {
-						fi.Save(t, FreeImageAPI.FREE_IMAGE_FORMAT.FIF_TIFF);
-					}
-					else {
-						using (var ti = fi.GetColorConvertedInstance(FreeImageAPI.FREE_IMAGE_COLOR_DEPTH.FICD_01_BPP_THRESHOLD)) {
-							ti.Save(t, FreeImageAPI.FREE_IMAGE_FORMAT.FIF_TIFF);
-						}
-					}
-					_Ocr.Ocr(t, null, result);
-				}
-			}
-			else {
-				_Ocr.Ocr(p, null, result);
-			}
-#if DEBUGOCR
-			Tracker.TraceMessage("完成识别图片：" + p);
-#endif
-			return;
-		}
-
 		/// <summary>
 		/// 调用图像处理引擎识别位图。如图片中的文本量太少，将无法识别，并会抛出异常。
 		/// </summary>
@@ -477,7 +460,7 @@ namespace PDFPatcher.Processor
 					WriteTextItem(optimizedText, text.Region, text.Direction);
 					return;
 				}
-				_writer.WriteComment(text.Text);
+				if (!text.Text.Contains("--") && !text.Text.EndsWith("-", StringComparison.Ordinal)) _writer.WriteComment(text.Text);
 				foreach (var item in text.Texts) {
 					WriteTextItem(item.Text, item.Region, WritingDirection.Unknown);
 				}

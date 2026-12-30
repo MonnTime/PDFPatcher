@@ -812,17 +812,19 @@ namespace PDFPatcher.Processor
 			Ocr([sourceFile], bookmarkFile, options, false);
 		}
 
-		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems) {
+		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems) =>
+			Ocr(sources, result, options, reportItems, OcrEngine.Modi);
+
+		internal static void Ocr(string[] sources, string result, OcrOptions options, bool reportItems, OcrEngine engine) {
 			var batch = new OcrBatch(sources, result, null, false);
+			using var session = new LazyOcrSession(engine, options);
 			batch.Run(job => {
 				using var pdf = PdfHelper.OpenPdfFile(job.Source, true, false);
 				OcrBatch.ValidatePages(options.PageRanges, pdf.NumberOfPages);
-				if (!ModiOcr.ModiInstalled || !ModiOcr.IsLanguageInstalled(options.OcrLangID)) {
-					throw new InvalidOperationException("未安装 MODI 或所选识别语言。可使用已有 XML 写入 PDF。");
-				}
+				OcrEngineCatalog.Validate(engine, options);
 			}, (job, file) => {
 				using var r = PdfHelper.OpenPdfFile(job.Source, AppContext.LoadPartialPdfFile, false);
-				var ocr = new OcrProcessor(r, options);
+				var ocr = new OcrProcessor(r, options, session.Value);
 				Tracker.SetProgressGoal(ocr.EstimateWorkload());
 				if (file == null) {
 					ocr.PerformOcr();
@@ -954,26 +956,27 @@ namespace PDFPatcher.Processor
 			batch.Run(job => {
 				using var pdf = PdfHelper.OpenPdfFile(job.Source, true, false);
 				if (pdf.IsEncrypted() || pdf.IsRebuilt()) throw new InvalidDataException("暂不支持加密或结构损坏的 PDF 写回。");
-				var xml = OcrXmlValidator.Read(job, pdf);
+				var xml = OcrXmlValidator.Read(job, pdf, null);
 				var pages = new List<string>();
 				foreach (XmlElement page in xml.DocumentElement.ChildNodes) pages.Add(page.GetAttribute(Constants.Content.PageNumber));
 				job.Confirmation = $"请确认识别结果确实来自此 PDF。写回将替换所列页的识别层。\n源文件：{job.Source}\n识别结果：{job.Xml}\n目标：{job.Output}\n页码：{String.Join("、", pages)}";
 			}, (job, output) => {
 				XmlDocument xml;
+				var placements = new List<OcrTextPlacement>();
 				using (var pdf = PdfHelper.OpenPdfFile(job.Source, AppContext.LoadPartialPdfFile, false)) {
-					xml = OcrXmlValidator.Read(job, pdf);
+					xml = OcrXmlValidator.Read(job, pdf, placements);
 					using var infoReader = new XmlNodeReader(xml);
 					infoReader.MoveToContent();
 					using var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write);
 					var stamper = new PdfStamper(pdf, stream);
 					var engine = new PdfProcessingEngine(pdf);
 					engine.ExtraData[DocProcessorContext.OcrData] = infoReader;
-					engine.DocumentProcessors.Add(new ImportOcrResultProcessor());
+					engine.DocumentProcessors.Add(new ImportOcrResultProcessor(placements));
 					Tracker.SetProgressGoal(engine.EstimateWorkload());
 					engine.ProcessDocument(stamper.Writer);
 					stamper.Close();
 				}
-				OcrOutputVerifier.Verify(job.Source, output, xml);
+				OcrOutputVerifier.Verify(job.Source, output, xml, placements);
 			}, reportItems);
 		}
 	}

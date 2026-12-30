@@ -17,7 +17,7 @@ internal static class OcrXmlValidator
 	internal static readonly Encoding Gbk = Encoding.GetEncoding(936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
 	// 校验通过后传递同一份 XML，禁止写回器重新按路径读取。
-	internal static XmlDocument Read(OcrBatch.Job job, PdfReader pdf) {
+	internal static XmlDocument Read(OcrBatch.Job job, PdfReader pdf, List<OcrTextPlacement> placements) {
 		using var stream = File.OpenRead(job.Xml);
 		if (stream.Length > 64L * 1024 * 1024) {
 			throw new InvalidDataException("识别结果超过 64 MiB。");
@@ -57,7 +57,7 @@ internal static class OcrXmlValidator
 			if (page.Name != O.Result || p < 1 || p > pdf.NumberOfPages || !pages.Add(p) || !page.HasChildNodes || page.NamespaceURI.Length != 0) {
 				throw new InvalidDataException("识别结果页码无效、重复或缺少图片：" + p);
 			}
-			ValidatePage(page, p, pdf);
+			ValidatePage(page, p, pdf, placements);
 		}
 		return xml;
 	}
@@ -69,7 +69,7 @@ internal static class OcrXmlValidator
 		return n;
 	}
 
-	static void ValidatePage(XmlElement page, int p, PdfReader pdf) {
+	static void ValidatePage(XmlElement page, int p, PdfReader pdf, List<OcrTextPlacement> placements) {
 		using var workspace = new OcrWorkspace();
 		var extractor = workspace.Extract(pdf, p);
 		if (extractor.PosList.Count != page.ChildNodes.Count) {
@@ -89,7 +89,12 @@ internal static class OcrXmlValidator
 				|| !positions.Add(expected) || !matrix.SequenceEqual(DocInfoImporter.ToSingleArray(expected, true))) {
 				throw new InvalidDataException($"第 {p} 页第 {index} 幅图片的尺寸、位置或内容无效。");
 			}
+			OcrProtocol.CheckSize(w, h);
+			using var raw = new FreeImageAPI.FreeImageBitmap(actual.Image.FileName);
+			using var bitmap = raw.ToBitmap();
+			if (bitmap.Width != w || bitmap.Height != h) throw new InvalidDataException($"第 {p} 页源图尺寸变化。");
 			foreach (XmlElement item in image.ChildNodes) {
+				OcrBatch.CheckCancellation();
 				int x = Number(item, C.Left), y = Number(item, C.Top);
 				int right = Number(item, C.Right), bottom = Number(item, C.Bottom);
 				string text = item.GetAttribute(O.Text);
@@ -104,6 +109,13 @@ internal static class OcrXmlValidator
 				}
 				catch (EncoderFallbackException ex) {
 					throw new InvalidDataException($"第 {p} 页第 {items} 项包含无法无损写入 GBK 的文字。", ex);
+				}
+				try {
+					var placement = new OcrTextPlacement(bitmap, System.Drawing.Rectangle.FromLTRB(x, y, right, bottom), text);
+					placements?.Add(placement);
+				}
+				catch (InvalidDataException ex) {
+					throw new InvalidDataException($"第 {p} 页第 {items} 项：{ex.Message}", ex);
 				}
 			}
 		}

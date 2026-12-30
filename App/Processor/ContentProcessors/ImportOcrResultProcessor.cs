@@ -9,7 +9,7 @@ using PDFPatcher.Services.Ocr;
 
 namespace PDFPatcher.Processor
 {
-	sealed class ImportOcrResultProcessor : IDocProcessor
+	sealed class ImportOcrResultProcessor(List<OcrTextPlacement> placements) : IDocProcessor
 	{
 		static readonly PdfName PieceInfo = new PdfName("PieceInfo");
 		static readonly PdfName ApplicationName = new PdfName(Constants.AppEngName);
@@ -24,7 +24,7 @@ namespace PDFPatcher.Processor
 		static readonly Encoding GbkEncoding = OcrXmlValidator.Gbk;
 
 		PdfIndirectReference font;
-		PdfIndirectReference fontV;
+		int _Next;
 
 		#region IDocProcessor 成员
 		public string Name => "导入光学字符识别结果";
@@ -82,13 +82,8 @@ namespace PDFPatcher.Processor
 				if (cp.LastError != null) throw new System.IO.InvalidDataException($"第 {p} 页内容流无法安全解析。");
 				var replacements = new List<PdfPageCommand>();
 				var ir = xd.SelectNodes(Constants.Ocr.Result + "/" + Constants.Ocr.Image);
-				var fontUse = 0;
 				foreach (XmlElement image in ir) {
-					var bt = EnclosingCommand.Create("BT", null, new AdjustCommand("Tr", new PdfNumber(3)));
-					var used = ImportImageOcrResult(bt, image);
-					if (used == 0) throw new System.IO.InvalidDataException($"第 {p} 页未生成识别文字。");
-					fontUse |= used;
-					replacements.Add(EnclosingCommand.Create("BMC", [OcrResultBmcName], EnclosingCommand.Create("q", null, bt)));
+					replacements.Add(ImportImageOcrResult(image));
 				}
 				if (replacements.Count == 0) throw new System.IO.InvalidDataException("不能写入空识别层。");
 				OcrOutputVerifier.CheckReplacement(commands, replacements);
@@ -104,12 +99,7 @@ namespace PDFPatcher.Processor
 				}
 				foreach (var replacement in replacements) commands.Add(replacement);
 				cp.WritePdfCommands(pdf, p);
-				if ((fontUse & 1) > 0) {
-					CreatePageOcrFontReference(context, page, font);
-				}
-				if ((fontUse & 2) > 0) {
-					CreatePageOcrFontReference(context, page, fontV);
-				}
+				CreatePageOcrFontReference(context, page, font);
 				if (l < pn) {
 					l++;
 					Tracker.IncrementProgress(1);
@@ -137,7 +127,6 @@ namespace PDFPatcher.Processor
 				d.Put(LastModified, new PdfString("D:" + DateTime.Now.ToString("yyMMddHHmmss")));
 			}
 			font = CreateOcrFont(context, d, false);
-			fontV = CreateOcrFont(context, d, true);
 		}
 
 		private static PdfIndirectReference CreateOcrFont(DocProcessorContext context, PdfDictionary d, bool isVertical) {
@@ -189,10 +178,8 @@ namespace PDFPatcher.Processor
 
 		private PdfName CreatePageOcrFontReference(DocProcessorContext context, PdfDictionary page, PdfIndirectReference fontRef) {
 			var f = page.CreateDictionaryPath(PdfName.RESOURCES, PdfName.FONT);
-			foreach (var item in f) {
-				if (PdfHelper.PdfReferencesAreEqual(fontRef, item.Value as PdfIndirectReference)) {
-					return item.Key;
-				}
+			if (f.Contains(OcrFont) && !PdfHelper.PdfReferencesAreEqual(fontRef, f.GetAsIndirectObject(OcrFont))) {
+				throw new System.IO.InvalidDataException("原文档已有同名字体资源，无法安全写回。");
 			}
 			context.IsModified = true;
 			var n = PdfHelper.PdfReferencesAreEqual(fontRef, font) ? OcrFont : OcrFontV;
@@ -200,114 +187,26 @@ namespace PDFPatcher.Processor
 			return n;
 		}
 
-		static int ImportImageOcrResult(EnclosingCommand container, XmlElement result) {
-			int w = 0, h = 0;
-			var sc = container.Commands;
-			var chars = result.SelectNodes(Constants.Ocr.Content);
-			if (chars.Count == 0) {
-				return 0;
-			}
-			if (!result.GetAttribute(Constants.Coordinates.Width).TryParse(out w)
-				|| !result.GetAttribute(Constants.Coordinates.Height).TryParse(out h)
-				|| w <= 0
-				|| h <= 0
-				) {
-				Tracker.TraceMessage($"识别结果的“{Constants.Ocr.Image}”元素{(w <= 0 ? "宽属性无效" : String.Empty)}{(h <= 0 ? "高属性无效" : String.Empty)}。");
-				return 0;
-			}
-			var m = result.GetAttribute(Constants.Content.OperandNames.Matrix);
-			if (String.IsNullOrEmpty(m)) {
-				Tracker.TraceMessage($"识别结果的“{Constants.Ocr.Image}”元素缺少{Constants.Content.OperandNames.Matrix}属性。");
-				return 0;
-			}
-			var matrix = DocInfoImporter.ToSingleArray(m, true);
-			if (matrix == null || matrix.Length < 6) {
-				Tracker.TraceMessage($"识别结果的“{Constants.Ocr.Image}”元素中，{Constants.Content.OperandNames.Matrix}属性值无效。");
-				return 0;
-			}
-			var info = new OcrContentInfo(w, h);
-			sc.Add(new AdjustCommand("Tm", 
-				new PdfNumber(matrix[OcrContentInfo.A1] / w), new PdfNumber(matrix[OcrContentInfo.A2] / w),
-				new PdfNumber(matrix[OcrContentInfo.B1] / h), new PdfNumber(matrix[OcrContentInfo.B2] / h),
-				new PdfNumber(matrix[OcrContentInfo.DX]), new PdfNumber(matrix[OcrContentInfo.DY])
-				)); // 设置初始偏移
-			var fSize = -1f;
-			bool isV = false, hasHFont = false, hasVFont = false;
-			PdfName fn;
-			foreach (var item in chars) {
-				if (info.GetInfo(item as XmlElement) && !String.IsNullOrEmpty(info.Text)) {
-					if (info.IsVertical) {
-						hasVFont = true;
-						fn = OcrFontV;
-					}
-					else {
-						hasHFont = true;
-						fn = OcrFont;
-					}
-					if (info.FontSize != fSize) {
-						sc.Add(new AdjustCommand("Tf", fn, new PdfNumber(info.FontSize)));
-						fSize = info.FontSize;
-						isV = info.IsVertical;
-					}
-					else if (isV != info.IsVertical) {
-						sc.Add(new AdjustCommand("Tf", fn, new PdfNumber(fSize)));
-					}
-					sc.Add(new AdjustCommand("Td", new PdfNumber(info.DeltaX), new PdfNumber(info.DeltaY)));
-					sc.Add(new OutputCommand("Tj", new PdfString(GbkEncoding.GetBytes(info.Text))));
+		PdfPageCommand ImportImageOcrResult(XmlElement image) {
+			int w = Int32.Parse(image.GetAttribute(Constants.Coordinates.Width));
+			int h = Int32.Parse(image.GetAttribute(Constants.Coordinates.Height));
+			var m = DocInfoImporter.ToSingleArray(image.GetAttribute(Constants.Content.OperandNames.Matrix), true);
+			var transform = new AdjustCommand("cm", new PdfNumber(m[0] / w), new PdfNumber(m[1] / w),
+				new PdfNumber(m[2] / h), new PdfNumber(m[3] / h), new PdfNumber(m[4]), new PdfNumber(m[5]));
+			var bt = EnclosingCommand.Create("BT", null, new AdjustCommand("Tr", new PdfNumber(3)));
+			foreach (XmlElement line in image.ChildNodes) {
+				var placement = placements[_Next++];
+				var box = placement.Bounds;
+				bt.Commands.Add(new AdjustCommand("Tf", OcrFont, new PdfNumber(box.Height)));
+				bt.Commands.Add(new AdjustCommand("Tm", new PdfNumber(1), new PdfNumber(0), new PdfNumber(0),
+					new PdfNumber(1), new PdfNumber(box.X), new PdfNumber(h - box.Y - .857 * box.Height)));
+				foreach (var run in placement.Runs) {
+					double scale = 100 * run.Width / (box.Height * (double)run.Text.Length);
+					bt.Commands.Add(new AdjustCommand("Tz", new PdfNumber(scale)));
+					bt.Commands.Add(new OutputCommand("Tj", new PdfString(GbkEncoding.GetBytes(run.Text))));
 				}
 			}
-			return (hasHFont ? 1 : 0) + (hasVFont ? 2 : 0);
-		}
-
-		sealed class OcrContentInfo
-		{
-			internal const int A1 = 0, A2 = 1, B1 = 2, B2 = 3, DX = 4, DY = 5; // 矩阵数组索引
-			internal int ImageWidth { get; }
-			internal int ImageHeight { get; }
-			internal string Text { get; private set; }
-			internal int DeltaX => _dx;
-			internal int DeltaY => _dy;
-			internal bool IsVertical => _isVertical;
-			internal float FontSize => _size;
-
-			bool _isVertical;
-			string _text;
-			int _top, _bottom, _left, _right, _size;
-			int _cx, _cy, _dx, _dy;
-			internal OcrContentInfo(int imageWidth, int imageHeight) {
-				ImageHeight = imageHeight;
-				ImageWidth = imageWidth;
-			}
-			internal bool GetInfo(XmlElement ocrInfoItem) {
-				if (!ocrInfoItem.GetAttribute(Constants.Coordinates.Top).TryParse(out _top)
-					|| !ocrInfoItem.GetAttribute(Constants.Coordinates.Bottom).TryParse(out _bottom)
-					|| !ocrInfoItem.GetAttribute(Constants.Coordinates.Left).TryParse(out _left)
-					|| !ocrInfoItem.GetAttribute(Constants.Coordinates.Right).TryParse(out _right)
-					|| _top < 0 || _bottom < 0 || _left < 0 || _right < 0
-					|| _top > ImageHeight || _bottom > ImageHeight || _left > ImageWidth || _right > ImageWidth
-					|| String.IsNullOrEmpty(_text = ocrInfoItem.GetAttribute(Constants.Ocr.Text))
-					) {
-					return false;
-				}
-				_isVertical = ocrInfoItem.GetAttribute(Constants.Coordinates.Direction) == Constants.Coordinates.Vertical;
-				_size = Math.Abs(_isVertical ? _right - _left : _bottom - _top);
-				if (_isVertical) {
-					_top = ImageHeight - _top;
-					_dx = _left - _cx;
-					_dy = _top - _cy;
-					_cx = _left;
-					_cy = _top;
-				}
-				else {
-					_bottom = ImageHeight - _bottom;
-					_dx = _left - _cx;
-					_dy = _bottom - _cy;
-					_cx = _left;
-					_cy = _bottom;
-				}
-				Text = _text;
-				return true;
-			}
+			return EnclosingCommand.Create("BMC", [OcrResultBmcName], EnclosingCommand.Create("q", null, transform, bt));
 		}
 	}
 }

@@ -12,7 +12,8 @@ internal sealed class OcrWorkspace : IDisposable
 	internal string Prefix { get; } = "ocr-" + Guid.NewGuid().ToString("N") + "-";
 	internal string NewTiff() => Path.Combine(Folder, Prefix + Guid.NewGuid().ToString("N") + ".tif");
 
-	internal ImageExtractor Extract(PdfReader reader, int page) {
+	internal ImageExtractor Extract(PdfReader reader, int page, bool checkSize = true) {
+		if (checkSize) CheckImages(reader.GetPageN(page).GetAsDict(PdfName.RESOURCES), 0);
 		var extractor = new ImageExtractor(new ImageExtracterOptions {
 			OutputPath = Folder,
 			FileMask = "\"" + Prefix + "\"0000",
@@ -23,6 +24,22 @@ internal sealed class OcrWorkspace : IDisposable
 		}) { PrintImageLocation = false };
 		extractor.ExtractPageImages(reader, page);
 		return extractor;
+	}
+
+	static void CheckImages(PdfDictionary resources, int depth) {
+		if (depth > 16) throw new InvalidDataException("页面图像嵌套过深。");
+		var objects = resources?.GetAsDict(PdfName.XOBJECT);
+		if (objects == null) return;
+		foreach (var key in objects.Keys) {
+			var item = objects.GetAsDict(key);
+			if (item == null) continue;
+			if (PdfName.IMAGE.Equals(item.GetAsName(PdfName.SUBTYPE))) {
+				OcrProtocol.CheckSize(item.GetAsNumber(PdfName.WIDTH)?.IntValue ?? 0, item.GetAsNumber(PdfName.HEIGHT)?.IntValue ?? 0);
+			}
+			else if (PdfName.FORM.Equals(item.GetAsName(PdfName.SUBTYPE))) {
+				CheckImages(item.GetAsDict(PdfName.RESOURCES), depth + 1);
+			}
+		}
 	}
 
 	internal OcrWorkspace() {
