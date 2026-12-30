@@ -1,5 +1,4 @@
 ﻿using System.Drawing;
-using System.Windows.Forms;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
 using PDFPatcher.Processor;
@@ -34,17 +33,7 @@ namespace PDFPatcher.Functions.Editor
 				registry.Register(new QuickSelectCommand(item), item.Name);
 			}
 		}
-		internal static void RegisterMenuItems(ToolStripItemCollection container) {
-			for (int i = 0; i < __Patterns.Length; i++) {
-				var item = __Patterns[i];
-				container.Add(new ToolStripMenuItem($"(&{i}) {item.Name}") { Name = item.Name });
-			}
-		}
-		internal static void RegisterMenuItemsWithPattern(ToolStripItemCollection container) {
-			foreach (var item in __Patterns) {
-				container.Add(new ToolStripMenuItem(item.Name) { Name = item.Name, Tag = item });
-			}
-		}
+		internal static System.Collections.Generic.IReadOnlyList<MatchPattern> Patterns => __Patterns;
 
 		readonly BookmarkMatcher _command;
 

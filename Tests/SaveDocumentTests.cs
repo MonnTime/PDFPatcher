@@ -196,6 +196,61 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		InspectSave((DocumentInspectorControl)Page(),a,true,true);
 		Require(Prompt==null && Hash(a)==saved,"Inspector overwrote open editor");
 		Console.WriteLine("PASS editor saves");
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
+		Require(Page()==e,"Return to saved PDF");
+		BookmarkFiles(e,d);
+		Require(Hash(a)==saved && Hash(inspectorPath)==other,"PDFs after bookmark saves");
+	}
+	static void BookmarkFiles(EditorControl e,EditorControl other) {
+		var original=e.DocumentPath;
+		var xml=Path.GetFullPath("bookmarks.xml");
+		var txt=Path.GetFullPath("bookmarks.txt");
+		Edit(e,"书签测试");
+		_Error=Prompt=null;
+		Choose(txt,()=>e.ExecuteCommand("_SaveAsInfoFile"));
+		Require(_Error==null && !e.IsDirty && e.DocumentPath==original && File.ReadAllText(txt).Contains("书签测试"),"TXT export");
+		var hash=Hash(txt);
+		Edit(e,"改名");
+		Reply=false;
+		Choose(txt,()=>e.ExecuteCommand("_SaveAsInfoFile"));
+		Require(Prompt.Contains(txt) && Hash(txt)==hash && e.IsDirty,"TXT decline");
+		Prompt=null;
+		Choose(xml,()=>e.ExecuteCommand("_SaveBookmark"));
+		Require(e.DocumentPath==xml && !e.IsDirty && _Error==null,"Save XML");
+		hash=Hash(xml);
+		Edit(e,"另一个标题");
+		Reply=true;
+		using(File.Open(xml,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) e.ExecuteCommand("_SaveBookmark");
+		Require(Prompt.Contains(xml) && _Error!=null && Hash(xml)==hash && e.IsDirty,"Locked XML");
+		_Error=Prompt=null;
+		e.ExecuteCommand("_SaveBookmark");
+		var doc=new PDFPatcher.Model.PdfInfoXmlDocument();
+		doc.Load(xml);
+		Require(Prompt.Contains(xml) && _Error==null && !e.IsDirty && doc.Bookmarks.Count==3
+			&& ((PDFPatcher.Model.BookmarkElement)doc.Bookmarks[0]).Title=="另一个标题","XML retry");
+		hash=Hash(xml);
+		var docs=(ComboBox)Window.FindName("_Documents");
+		docs.SelectedIndex=1;
+		Require(Page()==other,"second document");
+		Edit(other,"隐藏目标");
+		Prompt=null;
+		Choose(xml,()=>other.ExecuteCommand("_SaveAsInfoFile"));
+		Require(Prompt==null && _Error!=null && other.IsDirty && Hash(xml)==hash,"Hidden XML protected");
+		_Error=null;
+		var controller=Field(other,"_controller");
+		controller.GetType().GetMethod("Undo",Instance).Invoke(controller,new object[]{1});
+		Require(!other.IsDirty,"Undo failed save");
+		var invalid=Path.GetFullPath("bad-book.txt");
+		File.WriteAllText(invalid,"#版本=1.0\n#缩进标记=\nBroken 1\n",Encoding.UTF8);
+		Choose(invalid,()=>other.ExecuteCommand("_ImportBookmark"));
+		Require(_Error!=null && _Error.Contains("缩进标记") && !other.IsDirty,"Reject empty indent");
+		_Error=null;
+		Choose(txt,()=>other.ExecuteCommand("_ImportBookmark"));
+		Require(_Error==null && other.IsDirty && Hash(xml)==hash,"Import TXT into second editor");
+		controller.GetType().GetMethod("Undo",Instance).Invoke(controller,new object[]{1});
+		Require(!other.IsDirty && !e.IsDirty,"Undo TXT import");
+		Require(!Directory.GetFiles(".",".pdfpatcher-*").Any(),"bookmark temporary files");
+		Console.WriteLine("PASS TXT export, decline, import and invalid indent; XML save, lock, retry and hidden document protection");
 	}
 	static void Test() {
 		string a=Sample("A.pdf","A",12), hash=Hash(a);

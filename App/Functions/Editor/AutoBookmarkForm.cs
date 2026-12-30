@@ -75,7 +75,9 @@ sealed partial class AutoBookmarkForm : DraggableForm
 		_LoadListButton.Click += _LoadListButton_Click;
 		_SaveListButton.Click += _SaveListButton_Click;
 
-		QuickSelectCommand.RegisterMenuItemsWithPattern(_SetPatternMenu.DropDownItems);
+		foreach (var item in QuickSelectCommand.Patterns) {
+			_SetPatternMenu.DropDownItems.Add(new ToolStripMenuItem(item.Name) { Name = item.Name, Tag = item });
+		}
 		_SetPatternMenu.DropDownItems.AddRange([
 			new ToolStripSeparator(),
 			new ToolStripMenuItem("自定义文本匹配模式...") {

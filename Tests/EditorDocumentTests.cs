@@ -97,6 +97,50 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		viewer.GetType().GetProperty("LiteralZoom").SetValue(viewer,"125%",null);
 		viewer.GetType().GetProperty("CurrentPageNumber").SetValue(viewer,4,null);
 		Until(() => (int)Prop(viewer,"CurrentPageNumber") == 4 && (string)Prop(viewer,"LiteralZoom") == "125%");
+		var controller = Field(first,"_controller");
+		var registry=controller.GetType().Assembly.GetType("PDFPatcher.Functions.Editor.EditorCommands")
+			.GetField("__Commands",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetValue(null);
+		var commands=(System.Collections.IDictionary)Field(registry,"_container");
+		var groups=new System.Collections.Generic.Dictionary<string,int>();
+		foreach(object command in commands.Values) {
+			string name=command.GetType().Name.Split('`')[0];
+			if(!groups.ContainsKey(name))groups[name]=0;
+			groups[name]++;
+		}
+		Require(groups.Count==24 && groups["ViewerCommand"]==21 && groups["QuickSelectCommand"]==10
+			&& groups["BookmarkMarkerCommand"]==14 && groups["SaveDocumentCommand"]==5,"command registry");
+		Console.WriteLine("PASS registered commands "+commands.Count+" across "+groups.Count+" files");
+		var view=Prop(controller,"View");
+		var contract=view.GetType().Assembly.GetType("PDFPatcher.Functions.Editor.IEditView");
+		var bookmarks=contract.GetProperty("Bookmark").GetValue(view,null);
+		var reader=contract.GetProperty("Viewer").GetValue(view,null);
+		Require(reader==viewer && !(bookmarks is WF.Control),"view adapters");
+		first.ExecuteCommand("_SelectAll");
+		Require((int)Prop(bookmarks,"SelectionCount")==3,"all bookmarks");
+		first.ExecuteCommand("_SelectNone");
+		Tree(first).Items[1].Selected=true;
+		Tree(first).FocusedItem=Tree(first).Items[1];
+		var selected=Prop(bookmarks,"FirstSelected");
+		Require(selected==Prop(Tree(first).Items[1],"RowObject") && selected==Prop(bookmarks,"Focused"),"focused bookmark");
+		first.ExecuteCommand("_BookmarkBoldButton");
+		Require(first.IsDirty && ((WF.ToolStripItem)Field(first,"_UndoButton")).Enabled,"style undo enabled");
+		var panel=(WF.SplitContainer)Field(first,"_MainPanel");
+		first.ExecuteCommand("_ShowBookmarks");
+		Require(panel.Panel1Collapsed,"collapse A");
+		var other=Check(1,b,2,0);
+		var otherPanel=(WF.SplitContainer)Field(other,"_MainPanel");
+		var hidden=otherPanel.Panel1Collapsed;
+		other.ExecuteCommand("_ShowBookmarks");
+		Require(panel.Panel1Collapsed && otherPanel.Panel1Collapsed!=hidden && !other.IsDirty,"independent panels");
+		other.ExecuteCommand("_ApplyOptions");
+		Require(otherPanel.Panel1Collapsed==hidden && panel.Panel1Collapsed,"apply to B");
+		Check(0,a,12,3);
+		first.ExecuteCommand("_ApplyOptions");
+		Require(!panel.Panel1Collapsed && Prop(bookmarks,"FirstSelected")==selected,"restore A selection");
+		controller.GetType().GetMethod("Undo",Instance).Invoke(controller,new object[]{1});
+		Require(!first.IsDirty && !other.IsDirty && !((WF.ToolStripItem)Field(first,"_UndoButton")).Enabled,"undo style in A");
+		first.ExecuteCommand("_SelectNone");
+		Console.WriteLine("PASS selection, style, undo, reader and bookmark options per document");
 		Edit(first,"Edited");
 		CloseOne();
 		Require(Current == first && first.IsDirty, "Decline");
@@ -104,7 +148,6 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		Require(!second.IsDirty && Prop(Model(first),"Undo") != Prop(Model(second),"Undo"), "Isolation");
 		Forward(b,a.ToUpperInvariant(),a);
 		Require(Current == first && Documents.Items.Count == 2 && first.IsDirty, "Duplicate");
-		var controller = Field(first,"_controller");
 		controller.GetType().GetMethod("Undo", Instance).Invoke(controller, new object[]{1});
 		Require(!first.IsDirty && !second.IsDirty, "Undo");
 		Edit(first,"SavedTitle");

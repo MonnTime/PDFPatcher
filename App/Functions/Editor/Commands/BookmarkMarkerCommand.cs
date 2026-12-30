@@ -1,5 +1,4 @@
 ﻿using System.Drawing;
-using System.Windows.Forms;
 using PDFPatcher.Common;
 
 namespace PDFPatcher.Functions.Editor
@@ -45,7 +44,7 @@ namespace PDFPatcher.Functions.Editor
 				case "_MarkBookmarkPurple": b.MarkItems(b.GetSelectedElements(true), Color.Violet); break;
 				case "_UnmarkBookmark": b.UnmarkItems(b.GetSelectedElements(true)); break;
 				case "_ClearBookmarkMarks":
-					if (b.HasMarker && FormHelper.YesNoBox("是否确定清除书签标记？") == DialogResult.Yes) {
+					if (b.HasMarker && Dialogs.ConfirmYesNo("是否确定清除书签标记？")) {
 						b.ClearMarks(true);
 					}
 					break;

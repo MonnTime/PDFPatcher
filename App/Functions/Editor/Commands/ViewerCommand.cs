@@ -56,12 +56,11 @@ sealed class ViewerCommand(string command) : IEditorCommand
 			case EditorCommands.DarkMode: v.TintColor = v.TintColor != __DarkModeColor ? __DarkModeColor : Color.Transparent; break;
 			case EditorCommands.GreenMode: v.TintColor = v.TintColor != __GreenModeColor ? __GreenModeColor : Color.Transparent; break;
 			case EditorCommands.ShowAnnotations: v.HideAnnotations = !v.HideAnnotations; break;
-			case EditorCommands.ShowBookmarks: controller.View.MainPanel.Panel1Collapsed = !controller.View.MainPanel.Panel1Collapsed; break;
+			case EditorCommands.ShowBookmarks: controller.View.BookmarksVisible = !controller.View.BookmarksVisible; break;
 			case EditorCommands.OcrDetectPunctuation: v.OcrOptions.DetectContentPunctuations = !v.OcrOptions.DetectContentPunctuations; break;
-			case EditorCommands.FullScreen: AppContext.MainForm.FullScreen = !AppContext.MainForm.FullScreen; break;
+			case EditorCommands.FullScreen: controller.View.ToggleFullScreen(); break;
 			case EditorCommands.Options:
-				controller.View.Viewer.ShowDialog<ReaderOptionForm>();
-				AppContext.MainForm.ExecuteCommand(EditorCommands.ApplyOptions);
+				controller.View.ShowReaderOptions();
 				break;
 		}
 	}

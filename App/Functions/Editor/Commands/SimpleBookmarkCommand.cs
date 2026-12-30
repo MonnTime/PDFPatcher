@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Windows.Forms;
 using System.Xml;
 using PDFPatcher.Common;
 using PDFPatcher.Processor;
@@ -12,7 +11,7 @@ namespace PDFPatcher.Functions.Editor
 	{
 		public void Process(Controller controller, params string[] parameters) {
 			var b = controller.View.Bookmark;
-			if (b.FocusedItem == null) {
+			if (b.Focused == null) {
 				return;
 			}
 			controller.ProcessBookmarks(new T());
@@ -29,7 +28,7 @@ namespace PDFPatcher.Functions.Editor
 
 		public void Process(Controller controller, params string[] parameters) {
 			var b = controller.View.Bookmark;
-			if (b.FocusedItem == null) {
+			if (b.Focused == null) {
 				return;
 			}
 			controller.ProcessBookmarks(new T() { Parameter = _parameter });

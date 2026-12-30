@@ -1,11 +1,11 @@
 ﻿using System;
 using System.IO;
 using System.Text;
-using System.Windows.Forms;
 using System.Xml;
 using PDFPatcher.Common;
 using PDFPatcher.Processor;
 using PDFPatcher.Model;
+using PDFPatcher.Services;
 
 namespace PDFPatcher.Functions.Editor
 {
@@ -18,7 +18,12 @@ namespace PDFPatcher.Functions.Editor
 		}
 		public void Process(Controller controller, params string[] parameters) {
 			if (_saveAsBookmark) {
-				SaveBookmark(controller, _showDialog);
+				try {
+					SaveBookmark(controller, _showDialog);
+				}
+				catch (Exception ex) {
+					Dialogs.ShowError("保存书签失败", ex);
+				}
 			}
 			else {
 				SavePdf(controller);
@@ -35,24 +40,18 @@ namespace PDFPatcher.Functions.Editor
 
 			if (!t.HasExtension(Constants.FileExtensions.Xml)
 				|| showDialog) {
-				using (var d = new SaveFileDialog() {
-					DefaultExt = Constants.FileExtensions.Xml,
-					Title = "指定保存文件的路径",
-					Filter = Constants.FileExtensions.XmlFilter + "|" + Constants.FileExtensions.TxtFilter
-				}) {
-					if (t.ExistsFile) {
-						d.InitialDirectory = t.Directory;
-						d.FileName = t.FileNameWithoutExtension;
-					}
-					if (d.ShowDialog() != DialogResult.OK) {
-						return;
-					}
-					t = d.FileName;
-				}
+				var path = controller.View.ChooseBookmarkFile(t);
+				if (path == null) return;
+				t = path;
 			}
 
-			if (t.HasExtension(Constants.FileExtensions.Txt)) {
-				using (var writer = new StreamWriter(t)) {
+			bool text = t.HasExtension(Constants.FileExtensions.Txt);
+			if (!text) t = t.EnsureExtension(Constants.FileExtensions.Xml);
+			using var save = DocumentSave.ConfirmBookmarks(controller.View, t);
+			if (save == null) return;
+			if (text) {
+				save.SaveBookmarks(path => {
+					using var writer = new StreamWriter(path);
 					const string indentString = "\t";
 					writer.WriteLine("#版本=" + Constants.InfoDocVersion);
 					if (mupdf != null) {
@@ -62,18 +61,25 @@ namespace PDFPatcher.Functions.Editor
 					writer.WriteLine("#首页页码=1");
 					writer.WriteLine();
 					OutlineManager.WriteSimpleBookmark(writer, infoDoc.BookmarkRoot, 0, indentString);
-				}
+				});
 			}
 			else {
-				t = t.EnsureExtension(Constants.FileExtensions.Xml);
+				var snapshot = new PdfInfoXmlDocument();
+				using (var reader = infoDoc.CreateNavigator().ReadSubtree()) snapshot.Load(reader);
+				if (mupdf != null) snapshot.PdfDocumentPath = t.GetRelativePath(mupdf.FilePath);
 				var ws = DocInfoExporter.GetWriterSettings();
-				try {
-					SaveBookmarkDocument(infoDoc, mupdf, t, ws);
-				}
-				catch (EncoderFallbackException) when (ws.Encoding != Encoding.UTF8) {
-					ws.Encoding = Encoding.UTF8;
-					SaveBookmarkDocument(infoDoc, mupdf, t, ws);
-				}
+				save.SaveBookmarks(path => {
+					void Write() {
+						using var writer = XmlWriter.Create(path, ws);
+						snapshot.WriteContentTo(writer);
+					}
+					try { Write(); }
+					catch (EncoderFallbackException) when (ws.Encoding != Encoding.UTF8) {
+						ws.Encoding = Encoding.UTF8;
+						Write();
+					}
+				});
+				if (mupdf != null) infoDoc.PdfDocumentPath = snapshot.PdfDocumentPath;
 				controller.View.DocumentPath = t;
 
 				RecentFileMenuHelper.AddRecentHistoryFile(t);
@@ -81,31 +87,12 @@ namespace PDFPatcher.Functions.Editor
 			controller.Model.Undo.MarkClean();
 		}
 
-		static void SaveBookmarkDocument(Model.PdfInfoXmlDocument infoDoc, MuPDF.Document mupdf, FilePath t, XmlWriterSettings ws) {
-			using (var writer = XmlWriter.Create(t, ws)) {
-				if (mupdf != null) {
-					infoDoc.PdfDocumentPath = t.GetRelativePath(mupdf.FilePath);
-				}
-				infoDoc.WriteContentTo(writer);
-			}
-		}
-
 		static void SavePdf(Controller controller) {
 			var m = controller.Model;
 			var vv = controller.View.Viewer;
-			if (controller.IsBusy || AppContext.MainForm.IsTaskBusy) {
-				return;
-			}
-			using var f = new SavePdfForm((IDocumentEditor)controller.View, m.GetPdfFilePath(), m.LastSavedPdfPath, m.Document);
-			if (f.ShowDialog() != DialogResult.OK) {
-				return;
-			}
-			var save = f.Save;
-			var source = f.SourceFilePath;
-			var bookmarks = f.Bookmarks;
-			var shell = AppContext.MainForm.ShellBridge;
-			AppContext.MainForm.ResetWorker();
-			var worker = AppContext.MainForm.GetWorker();
+			var save = controller.View.ChoosePdfSave(out var source, out var bookmarks);
+			if (save == null) return;
+			var worker = controller.View.PrepareSaveWorker();
 			void Generate(object sender, System.ComponentModel.DoWorkEventArgs args) {
 				var input = new SourceItem.Pdf(source);
 				save.Generate(temp => {
@@ -129,7 +116,7 @@ namespace PDFPatcher.Functions.Editor
 				try {
 					using (save) {
 						if (args.Cancelled || args.Error is OperationCanceledException || AppContext.Abort) {
-							shell?.ReportSave(Tracker.Category.Notice, "已取消保存，未替换目标文件。");
+							controller.View.ReportSave(Tracker.Category.Notice, "已取消保存，未替换目标文件。");
 							return;
 						}
 						if (args.Error != null) {
@@ -145,13 +132,13 @@ namespace PDFPatcher.Functions.Editor
 						m.Document.PdfDocumentPath = source;
 						m.LastSavedPdfPath = save.Target;
 						m.Undo.MarkClean();
-						shell?.ReportSave(Tracker.Category.Alert, $"已保存 PDF 文件：<<{save.Target}>>。");
+						controller.View.ReportSave(Tracker.Category.Alert, $"已保存 PDF 文件：<<{save.Target}>>。");
 						AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, source);
 						AppContext.RecentItems.AddHistoryItem(AppContext.Recent.TargetPdfFiles, save.Target);
 					}
 				}
 				catch (Exception ex) {
-					shell?.ReportSave(Tracker.Category.Error, "保存 PDF 文件失败：" + ex.Message);
+					controller.View.ReportSave(Tracker.Category.Error, "保存 PDF 文件失败：" + ex.Message);
 					Dialogs.ShowError("保存 PDF 文件失败", ex);
 				}
 				finally {

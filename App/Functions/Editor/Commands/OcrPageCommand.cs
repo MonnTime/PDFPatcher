@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Windows.Forms;
 using System.Xml;
 using PDFPatcher.Common;
 using PDFPatcher.Processor;
@@ -18,10 +17,10 @@ namespace PDFPatcher.Functions.Editor
 			}
 			var or = v.OcrPage(pp.Page, true);
 			if (or.HasContent()) {
-				Clipboard.SetText(String.Join(Environment.NewLine, v.CleanUpOcrResult(or)));
+				controller.View.CopyText(String.Join(Environment.NewLine, v.CleanUpOcrResult(or)));
 			}
 			else {
-				FormHelper.InfoBox("页面不包含可识别的文本，或出现识别引擎错误。");
+				Dialogs.ShowInfo("页面不包含可识别的文本，或出现识别引擎错误。");
 			}
 		}
 

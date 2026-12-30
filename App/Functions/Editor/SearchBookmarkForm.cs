@@ -85,7 +85,7 @@ namespace PDFPatcher.Functions
 				var matches = _controller.View.Bookmark.SearchBookmarks(matcher);
 				if (matches.Count > 0) {
 					_ResultLabel.Text = "找到 " + matches.Count + " 个匹配的书签。";
-					_controller.View.Bookmark.FindForm().Activate();
+					_controller.View.Bookmark.ActivateEditor();
 				}
 				else {
 					_ResultLabel.Text = "没有找到任何匹配的书签。";
@@ -147,7 +147,7 @@ namespace PDFPatcher.Functions
 			}
 
 			var si = new List<XmlNode>();
-			var ol = replaceInSelection ? b.SelectedObjects : (b.GetModelObject(0) as XmlElement).ParentNode.SelectNodes(".//" + Constants.Bookmark) as IEnumerable;
+			var ol = replaceInSelection ? b.SelectedObjects : b.GetBookmark(0).ParentNode.SelectNodes(".//" + Constants.Bookmark) as IEnumerable;
 			foreach (XmlNode item in ol) {
 				si.Add(item);
 			}

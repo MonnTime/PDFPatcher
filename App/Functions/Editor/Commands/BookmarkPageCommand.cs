@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Windows.Forms;
 using PDFPatcher.Processor;
 
 namespace PDFPatcher.Functions.Editor
@@ -7,7 +6,7 @@ namespace PDFPatcher.Functions.Editor
 	sealed class BookmarkPageCommand : IEditorCommand
 	{
 		readonly int _number;
-		bool _takeFollowing;
+		readonly bool _takeFollowing;
 
 		public BookmarkPageCommand(int number, bool takeFollowing = false) {
 			_number = number;
@@ -16,17 +15,13 @@ namespace PDFPatcher.Functions.Editor
 
 		public void Process(Controller controller, params string[] parameters) {
 			var n = _number;
+			var following = _takeFollowing;
 			if (_number == 0) {
-				using (var form = new ShiftPageNumberEntryForm() { TakeFollowing = _takeFollowing }) {
-					if (form.ShowDialog() != DialogResult.OK
-						|| form.ShiftNumber == 0 && !form.TakeFollowing) {
-						return;
-					}
-					n = form.ShiftNumber;
-					_takeFollowing = form.TakeFollowing;
-				}
+				if (controller.View.ChoosePageShift(following) is not { } shift
+					|| shift.Shift == 0 && !shift.Following) return;
+				(n, following) = shift;
 			}
-			controller.ProcessBookmarks(new ChangePageNumberProcessor(n, false, true, _takeFollowing));
+			controller.ProcessBookmarks(new ChangePageNumberProcessor(n, false, true, following));
 		}
 
 	}

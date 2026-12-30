@@ -16,7 +16,7 @@ using DrawingRectangle = System.Drawing.Rectangle;
 
 namespace PDFPatcher.Functions;
 
-internal sealed class ViewerControl : ImageBoxEx
+internal sealed class ViewerControl : ImageBoxEx, IEditorReader
 {
 	enum ZoomMode
 	{
@@ -703,7 +703,7 @@ internal sealed class ViewerControl : ImageBoxEx
 		g.ResetTransform();
 	}
 
-	internal Editor.Selection GetSelection() {
+	public Editor.Selection GetSelection() {
 		var s = GetSelectionPageRegion();
 		if (s.Page == 0 || _mupdf.IsDisposed) {
 			return Editor.Selection.Empty;
@@ -719,7 +719,7 @@ internal sealed class ViewerControl : ImageBoxEx
 		}
 	}
 
-	internal Editor.PageRegion GetSelectionPageRegion() {
+	public Editor.PageRegion GetSelectionPageRegion() {
 		var area = SelectionRegion;
 		if (area.IsEmpty) {
 			return Editor.PageRegion.Empty;
@@ -735,7 +735,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// </summary>
 	/// <param name="position">查找文本行的位置。</param>
 	/// <returns>返回指定位置的文本行以及与该文本行具有相同样式的后续文本行。</returns>
-	internal Editor.TextInfo FindTextLines(Editor.PagePosition position) {
+	public Editor.TextInfo FindTextLines(Editor.PagePosition position) {
 		var rect = new Box();
 		var ti = new Editor.TextInfo();
 		if (_mupdf.IsDisposed) {
@@ -804,7 +804,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// </summary>
 	/// <param name="region">选择的区域。</param>
 	/// <returns>区域内的文本行。</returns>
-	internal List<TextLine> FindTextLines(Editor.PageRegion region) {
+	public List<TextLine> FindTextLines(Editor.PageRegion region) {
 		if (_mupdf.IsDisposed) {
 			return null;
 		}
@@ -1046,15 +1046,15 @@ internal sealed class ViewerControl : ImageBoxEx
 	}
 
 	#region 坐标转换
-	internal Editor.PagePosition GetCurrentScrollPosition() {
+	public Editor.PagePosition GetCurrentScrollPosition() {
 		return _LayoutProvider != null ? TransposeClientToPagePosition(_LayoutProvider.ScrollEdgeOnClient, 0) : default;
 	}
 
-	internal bool IsClientPointInSelection(DrawingPoint point) {
+	public bool IsClientPointInSelection(DrawingPoint point) {
 		return SelectionRegion.Contains(PointToImage(point));
 	}
 
-	internal RectangleF MuRectangleToImageRegion(int pageNumber, Box box) {
+	public RectangleF MuRectangleToImageRegion(int pageNumber, Box box) {
 		var pageRect = _LayoutProvider.GetPageRect(pageNumber);
 		var ox = (int)pageRect.Left;
 		var oy = (int)pageRect.Top;
@@ -1070,7 +1070,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// <param name="clientX">横坐标。</param>
 	/// <param name="clientY">纵坐标。</param>
 	/// <returns>页面坐标。</returns>
-	internal Editor.PagePosition TransposeClientToPagePosition(int clientX, int clientY) {
+	public Editor.PagePosition TransposeClientToPagePosition(int clientX, int clientY) {
 		if (_DisplayRange.StartValue <= 0 || _pageBounds == null) {
 			return Editor.PagePosition.Empty;
 		}
@@ -1084,7 +1084,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// <param name="imageX">虚拟画布位置的横坐标。</param>
 	/// <param name="imageY">虚拟画布位置的横坐标。</param>
 	/// <returns>屏幕客户区域的位置。</returns>
-	internal DrawingPoint TransposeVirtualImageToClient(float imageX, float imageY) {
+	public DrawingPoint TransposeVirtualImageToClient(float imageX, float imageY) {
 		var vp = GetImageViewPort();
 		return new DrawingPoint(vp.Left + AutoScrollPosition.X + imageX.ToInt32(), vp.Top + AutoScrollPosition.Y + imageY.ToInt32());
 	}
@@ -1104,7 +1104,7 @@ internal sealed class ViewerControl : ImageBoxEx
 
 		return new DrawingPoint(o.X + (int)imageX, o.Y + (int)imageY);
 	}
-	internal DrawingPoint GetVirtualImageOffset(int pageNumber) {
+	public DrawingPoint GetVirtualImageOffset(int pageNumber) {
 		if (_LayoutProvider is null) {
 			return default;
 		}
@@ -1118,7 +1118,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// <param name="imageX">虚拟画布位置的横坐标。</param>
 	/// <param name="imageY">虚拟画布位置的纵坐标。</param>
 	/// <returns>页面坐标。</returns>
-	internal Editor.PagePosition TransposeVirtualImageToPagePosition(int imageX, int imageY) {
+	public Editor.PagePosition TransposeVirtualImageToPagePosition(int imageX, int imageY) {
 		var n = GetPageNumberFromOffset(imageX, imageY);
 		return TransposeVirtualImageToPagePosition(n, imageX, imageY);
 	}
@@ -1129,7 +1129,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// <param name="clientX">屏幕区域的横坐标。</param>
 	/// <param name="clientY">屏幕区域的纵坐标。</param>
 	/// <returns>渲染页面的位置。</returns>
-	internal Editor.PagePoint TransposeClientToPageImage(int clientX, int clientY) {
+	public Editor.PagePoint TransposeClientToPageImage(int clientX, int clientY) {
 		if (_DisplayRange.StartValue <= 0 || _pageBounds == null || !IsPointInImage(clientX, clientY)) {
 			return Editor.PagePoint.Empty;
 		}
@@ -1146,7 +1146,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	/// <param name="imageX">虚拟图片的横坐标。</param>
 	/// <param name="imageY">虚拟图片的纵坐标。</param>
 	/// <returns>PDF 页面的位置。</returns>
-	internal Editor.PagePosition TransposeVirtualImageToPagePosition(int pageNumber, int imageX, int imageY) {
+	public Editor.PagePosition TransposeVirtualImageToPagePosition(int pageNumber, int imageX, int imageY) {
 		var o = GetVirtualImageOffset(pageNumber);
 		var b = _pageBounds[pageNumber];
 		var z = GetZoomFactorForPage(b);
@@ -1199,7 +1199,7 @@ internal sealed class ViewerControl : ImageBoxEx
 		return true;
 	}
 
-	internal void ScrollToPosition(Editor.PagePosition position) {
+	public void ScrollToPosition(Editor.PagePosition position) {
 		if (_mupdf is null || _LayoutProvider is null) {
 			return;
 		}
@@ -1315,7 +1315,7 @@ internal sealed class ViewerControl : ImageBoxEx
 	}
 
 
-	internal void StopRendering(Action dispose) {
+	public void StopRendering(Action dispose) {
 		_refreshTimer.Stop();
 		_disposed = true;
 		if (_renderWorker.IsBusy) {
@@ -1327,7 +1327,7 @@ internal sealed class ViewerControl : ImageBoxEx
 		}
 	}
 
-	internal void ReplaceFile(Action commit) {
+	public void ReplaceFile(Action commit) {
 		lock (_cache.SyncObj) {
 			CloseFile();
 			try {

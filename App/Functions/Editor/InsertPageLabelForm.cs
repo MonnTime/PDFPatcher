@@ -14,7 +14,7 @@ namespace PDFPatcher.Functions.Editor
 		internal MuPDF.PageLabel PageLabel => new MuPDF.PageLabel(PageNumber - 1, (int)_StartAtBox.Value, _PrefixBox.Text, (MuPDF.PageLabelStyle)Constants.PageLabelStyles.PdfValues[_NumericStyleBox.SelectedIndex]);
 
 		internal EditModel Model { get; set; }
-		internal ViewerControl Viewer { get; set; }
+		internal IEditorReader Viewer { get; set; }
 
 		public InsertPageLabelForm() {
 			InitializeComponent();

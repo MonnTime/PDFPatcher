@@ -12,9 +12,9 @@ sealed class BookmarkTitleEditHandler
 	readonly Controller _controller;
 	readonly BookmarkEditorView _bookmarkBox;
 
-	public BookmarkTitleEditHandler(Controller controller) {
+	public BookmarkTitleEditHandler(Controller controller, BookmarkEditorView bookmarkBox) {
 		_controller = controller;
-		_bookmarkBox = controller.View.Bookmark;
+		_bookmarkBox = bookmarkBox;
 		_bookmarkBox.BeforeLabelEdit += BookmarkBoxBeforeLabelEdit;
 		_bookmarkBox.CellClick += BookmarkBoxCellClick;
 		_bookmarkBox.CellEditStarting += BookmarkBoxCellEditStarting;

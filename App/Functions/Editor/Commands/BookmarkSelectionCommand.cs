@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Linq;
 using System.Xml;
-using BrightIdeasSoftware;
 
 namespace PDFPatcher.Functions.Editor
 {
@@ -46,10 +45,10 @@ namespace PDFPatcher.Functions.Editor
 					}
 					break;
 				case Commands.ExpandSelection:
-					b.Expand(b.SelectedObjects, true);
+					b.ExpandSelection(true);
 					break;
 				case Commands.CollapseSelection:
-					b.Collapse(b.SelectedObjects, true);
+					b.ExpandSelection(false);
 					break;
 			}
 		}

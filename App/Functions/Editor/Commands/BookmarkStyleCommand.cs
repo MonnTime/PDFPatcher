@@ -1,5 +1,4 @@
 ﻿using System;
-using BrightIdeasSoftware;
 using PDFPatcher.Processor;
 
 namespace PDFPatcher.Functions.Editor
@@ -14,10 +13,10 @@ namespace PDFPatcher.Functions.Editor
 
 		public void Process(Controller controller, params string[] parameters) {
 			var b = controller.View.Bookmark;
-			if (b.FocusedItem == null) {
+			if (b.Focused == null) {
 				return;
 			}
-			var i = b.GetFirstSelectedModel<Model.BookmarkElement>();
+			var i = b.FirstSelected;
 			if (i == null) {
 				return;
 			}

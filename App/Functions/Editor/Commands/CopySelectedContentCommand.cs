@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Linq;
-using System.Windows.Forms;
 using MuPDF.Extensions;
 using PDFPatcher.Common;
 
@@ -17,11 +16,11 @@ sealed class CopySelectedContentCommand : IEditorCommand
 		var r = viewer.GetSelectionPageRegion();
 		var lines = viewer.FindTextLines(r);
 		if (lines != null) {
-			Clipboard.SetText(String.Join(Environment.NewLine, lines.Select(i => i.GetText())));
+			controller.View.CopyText(String.Join(Environment.NewLine, lines.Select(i => i.GetText())));
 		}
 		else {
 			using var b = sel.GetSelectedBitmap();
-			Clipboard.SetImage(b);
+			controller.View.CopyImage(b);
 		}
 	}
 }

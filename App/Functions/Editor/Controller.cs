@@ -5,14 +5,13 @@ using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Windows.Forms;
 using System.Xml;
-using BrightIdeasSoftware;
 using CLR;
 using MuPDF.Extensions;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
 using PDFPatcher.Processor;
+using PDFPatcher.Services;
 
 namespace PDFPatcher.Functions.Editor;
 
@@ -26,8 +25,7 @@ sealed class Controller
 	public Controller(IEditView view) {
 		Model = new EditModel();
 		View = view;
-		Model.Undo.OnAddUndo += (UndoManager u, IUndoAction a) => View.UndoButton.Enabled = true;
-		View.Bookmark.Undo = Model.Undo;
+		Model.Undo.OnAddUndo += (u, a) => View.CanUndo = true;
 	}
 	internal bool IsSaving { get; set; }
 	bool _ImportingBookmarks;
@@ -108,20 +106,19 @@ sealed class Controller
 				Model.PdfDocument = v.Document = MuPdfHelper.OpenMuDocument(s);
 				d.TryDispose();
 				if (v.Document.RepairAttempted
-					&& AppContext.MainForm.ConfirmYesBox("文档存在错误。如需处理文档，请点击“是”按钮保存文档。\n是否保存修复过的文档？")) {
+					&& Dialogs.ConfirmYesNo("文档存在错误。如需处理文档，请点击“是”按钮保存文档。\n是否保存修复过的文档？")) {
 					v.Document.Save(s + ".repair", new MuPDF.WriterOptions { Clean = true });
 					Uninitialize(v);
 					File.Replace(s + ".repair", s, s + ".bak");
 					Model.PdfDocument = v.Document = MuPdfHelper.OpenMuDocument(s);
-					FormHelper.InfoBox("已完成文档的修复工作。旧文档被保存为如下文件：\n" + s + ".bak");
+					Dialogs.ShowInfo("已完成文档的修复工作。旧文档被保存为如下文件：\n" + s + ".bak");
 				}
-				View.AutoBookmark.TryDispose();
-				v.Enabled = true;
-				View.ViewerToolbar.Enabled = true;
+				View.CloseAutoBookmark();
+				View.ReaderEnabled = true;
 				View.Viewer.Invalidate();
 			}
 			catch (Exception ex) {
-				AppContext.MainForm.ErrorBox("加载文件时出错", ex);
+				Dialogs.ShowError("加载文件时出错", ex);
 				s = null;
 			}
 		}
@@ -130,12 +127,11 @@ sealed class Controller
 		}
 	}
 
-	internal void Uninitialize(ViewerControl v) {
+	void Uninitialize(IEditorReader v) {
 		v.Document.TryDispose();
-		View.AutoBookmark.TryDispose();
+		View.CloseAutoBookmark();
 		Model.PdfDocument = v.Document = null;
-		v.Enabled = false;
-		View.ViewerToolbar.Enabled = false;
+		View.ReaderEnabled = false;
 	}
 
 	internal void DetachLoader() {
@@ -149,14 +145,14 @@ sealed class Controller
 	internal void Destroy() {
 		DetachLoader();
 		Model.PdfDocument.TryDispose();
-		View.AutoBookmark.TryDispose();
+		View.CloseAutoBookmark();
 	}
 
 	internal void InitBookmarkEditor() {
 		Model.Undo.Clear();
 		View.Bookmark.DeselectAll();
-		View.UndoButton.DropDown.Items.Clear();
-		View.UndoButton.Enabled = false;
+		View.ResetUndoMenu();
+		View.CanUndo = false;
 		View.Bookmark.ClearMarks(false);
 	}
 
@@ -165,20 +161,26 @@ sealed class Controller
 			return;
 		}
 		if (!File.Exists(path)) {
-			FormHelper.ErrorBox("找不到文件：" + path);
+			Dialogs.ShowError("找不到文件：" + path);
 			return;
 		}
 		var ext = Path.GetExtension(path).ToLowerInvariant();
 		var infoDoc = new PdfInfoXmlDocument();
 		switch (ext) {
 			case Constants.FileExtensions.Txt:
-				OutlineManager.ImportSimpleBookmarks(path, infoDoc);
+				using (var input = File.OpenRead(path)) {
+					using (var check = PatchDocumentBatch.OpenBookmarkText(input, path))
+						PatchDocumentBatch.CheckBookmarkText(check, path, false);
+					input.Position = 0;
+					using var validated = PatchDocumentBatch.OpenBookmarkText(input, path);
+					OutlineManager.ImportSimpleBookmarks(validated, infoDoc);
+				}
 				goto case "<load>";
 			case Constants.FileExtensions.Xml:
 				infoDoc.Load(path);
 				goto case "<load>";
 			case Constants.FileExtensions.Pdf:
-				View.MainPanel.Enabled = View.BookmarkToolbar.Enabled = false;
+				View.EditingEnabled = false;
 				if (!importMode) {
 					View.DocumentPath = path;
 				}
@@ -225,7 +227,7 @@ sealed class Controller
 		}
 		DetachLoader();
 		Model.IsLoadingDocument = false;
-		View.MainPanel.Enabled = View.BookmarkToolbar.Enabled = true;
+		View.EditingEnabled = true;
 		var r = e.Error == null ? e.Result as object[] : null;
 		if (r == null) {
 			if (!_ImportingBookmarks) {
@@ -253,7 +255,7 @@ sealed class Controller
 		}
 		else {
 			if (importMode) {
-				FormHelper.InfoBox("文档不包含书签。");
+				Dialogs.ShowInfo("文档不包含书签。");
 				return;
 			}
 			ClearBookmarks();
@@ -276,10 +278,10 @@ sealed class Controller
 			if (decryptedFilePath.Equals(View.DocumentPath)) {
 				decryptedFilePath.ToFileInfo().CreationTime = t;
 			}
-			FormHelper.InfoBox("处理完毕，请尝试重新打开文档。");
+			Dialogs.ShowInfo("处理完毕，请尝试重新打开文档。");
 		}
 		catch (Exception ex) {
-			AppContext.MainForm.ErrorBox("解密文档时出错", ex);
+			Dialogs.ShowError("解密文档时出错", ex);
 		}
 	}
 
@@ -310,15 +312,15 @@ sealed class Controller
 		}
 	}
 
-	void LoadBookmarks(BookmarkEditorView view, XmlNodeList bookmarks) {
+	void LoadBookmarks(IBookmarkView view, XmlNodeList bookmarks) {
 		InitBookmarkEditor();
 		view.LoadBookmarks(bookmarks);
 	}
 
-	void ImportBookmarks(BookmarkEditorView editView, XmlNodeList bookmarks) {
+	void ImportBookmarks(IBookmarkView editView, XmlNodeList bookmarks) {
 		var d = Model.Document;
 		var g = new UndoActionGroup();
-		var s = editView.GetFirstSelectedModel<BookmarkElement>();
+		var s = editView.FirstSelected;
 		var il = new List<XmlNode>();
 		XmlElement n;
 		if (s != null) {
@@ -429,7 +431,7 @@ sealed class Controller
 
 	internal void InsertBookmark(InsertBookmarkPositionType position = InsertBookmarkPositionType.Undefined) {
 		if (position == InsertBookmarkPositionType.Undefined) {
-			position = (Control.ModifierKeys & Keys.Shift) > 0 ? InsertBookmarkPositionType.BeforeCurrent : InsertBookmarkPositionType.AfterCurrent;
+			position = View.InsertBeforeCurrent ? InsertBookmarkPositionType.BeforeCurrent : InsertBookmarkPositionType.AfterCurrent;
 		}
 		if (Model.PdfDocument != null) {
 			var pn = View.Viewer.CurrentPageNumber;
@@ -450,7 +452,7 @@ sealed class Controller
 		var d = Model.Document;
 		int i = b.SelectedIndex;
 		BookmarkElement c = null;
-		if (i == -1 && b.Items.Count == 0) {
+		if (i == -1 && b.GetItemCount() == 0) {
 			c = d.BookmarkRoot.AppendBookmark();
 			Model.Undo.AddUndo("插入书签", new RemoveElementAction(c));
 			var s = title ?? Path.GetFileNameWithoutExtension(Model.DocumentPath);
@@ -461,7 +463,7 @@ sealed class Controller
 			b.Roots = new XmlElement[] { c };
 		}
 		else {
-			var o = b.GetModelObject(i != -1 ? i : b.GetItemCount() - 1) as BookmarkElement;
+			var o = b.GetBookmark(i != -1 ? i : b.GetItemCount() - 1);
 			var t = title ?? Constants.Bookmark;
 			var p = pageNumber > 0 ? pageNumber : o.Page;
 			if (type == InsertBookmarkPositionType.Undefined) {
@@ -526,10 +528,7 @@ sealed class Controller
 				b.Expand(c.ParentNode);
 			}
 			b.Expand(c);
-			b.EnsureItemsVisible(new BookmarkElement[] { c });
-			b.SelectedObjects = new BookmarkElement[] { c };
-			b.FocusedObject = c;
-			b.ModelToItem (c).BeginEdit ();
+			b.BeginEdit(c);
 		}
 	}
 
@@ -560,7 +559,7 @@ sealed class Controller
 			View.Bookmark.Roots = Model.Document.Bookmarks;
 		}
 		View.Bookmark.SelectedObjects = sl;
-		View.UndoButton.Enabled = Model.Undo.CanUndo;
+		View.CanUndo = Model.Undo.CanUndo;
 		Model.LockDownViewer = false;
 		View.Bookmark.FireBookmarkChanged();
 	}
@@ -573,7 +572,7 @@ sealed class Controller
 		var p = es[0].ParentNode;
 		for (int i = 1; i < l; i++) {
 			if (es[i].ParentNode != p && es[i].ParentNode != es[0]) {
-				FormHelper.ErrorBox("合并的书签必须有相同的上级书签。");
+				Dialogs.ShowError("合并的书签必须有相同的上级书签。");
 				return;
 			}
 		}
@@ -651,12 +650,7 @@ sealed class Controller
 	}
 
 	internal void ShowAutoBookmarkForm() {
-		var f = View.AutoBookmark;
-		if (!f.Visible) {
-			f.Location = Cursor.Position.Transpose(-16, -16);
-			f.Show(View.Viewer);
-		}
-		f.SetValues(Model.TitleStyles);
+		View.ShowAutoBookmark();
 	}
 
 	internal void AutoBookmark(IEnumerable<EditModel.AutoBookmarkSettings> list, bool mergeAdjacentTitle, bool keepExisting) {

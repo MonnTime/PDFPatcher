@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Windows.Forms;
-using BrightIdeasSoftware;
 using PDFPatcher.Common;
 using PDFPatcher.Processor;
 
@@ -16,34 +14,21 @@ namespace PDFPatcher.Functions.Editor
 
 		public void Process(Controller controller, params string[] parameters) {
 			var b = controller.View.Bookmark;
-			if (b.FocusedItem == null) {
+			if (b.Focused == null) {
 				return;
 			}
 			switch (_viewType) {
 				case Constants.DestinationAttributes.ViewType.XYZ:
-					using (var form = new ZoomRateEntryForm()) {
-						if (form.ShowDialog() != DialogResult.OK) {
-							return;
-						}
-						var z = form.ZoomRate;
-						float r;
-						if (z == Constants.Coordinates.Unchanged) {
-							controller.ProcessBookmarks(new ChangeZoomRateProcessor(null));
-						}
-						else if (z.TryParse(out r)) {
-							controller.ProcessBookmarks(new ChangeZoomRateProcessor(r));
-						}
-					}
+					var z = controller.View.ChooseZoom();
+					if (z == Constants.Coordinates.Unchanged) goto case Constants.Coordinates.Unchanged;
+					if (z != null && z.TryParse(out float r)) controller.ProcessBookmarks(new ChangeZoomRateProcessor(r));
 					break;
 				case Constants.Coordinates.Unchanged:
 					controller.ProcessBookmarks(new ChangeZoomRateProcessor(null));
 					break;
 				case "_ChangeCoordinates":
-					using (var f = new NewCoordinateEntryForm()) {
-						if (f.ShowDialog() == DialogResult.OK) {
-							controller.ProcessBookmarks(new ChangeCoordinateProcessor(f.CoordinateName, f.AdjustmentValue, f.IsAbsolute, f.IsProportional));
-						}
-					}
+					if (controller.View.ChooseCoordinates() is { } c)
+						controller.ProcessBookmarks(new ChangeCoordinateProcessor(c.Name, c.Value, c.Absolute, c.Proportional));
 					break;
 				case Commands.EditorBookmarkSetCurrentCoordinates:
 					var pp = controller.View.Viewer.GetCurrentScrollPosition();
@@ -53,7 +38,7 @@ namespace PDFPatcher.Functions.Editor
 					controller.ProcessBookmarks(new ChangePageCoordinateProcessor(Constants.Coordinates.Top, pp.Page, pp.PageX, pp.PageY));
 					break;
 				case "_BookmarkAction":
-					b.ShowBookmarkProperties(b.GetFirstSelectedModel<Model.BookmarkElement>());
+					b.ShowBookmarkProperties(b.FirstSelected);
 					break;
 				default:
 					controller.ProcessBookmarks(new ChangeZoomRateProcessor(_viewType));

@@ -1,5 +1,4 @@
 ﻿using System;
-using BrightIdeasSoftware;
 using CLR;
 using PDFPatcher.Model;
 
@@ -12,11 +11,9 @@ sealed class ViewerScrollToBookmarkCommand : IEditorCommand
 {
 	public void Process(Controller context, params string[] parameters) {
 		var b = context.View.Bookmark;
-		var i = b.GetFirstSelectedIndex();
-		if (i == -1
-			|| context.Model.LockDownViewer
-			|| b.GetModelObject(i) is not BookmarkElement el
-			|| b.SelectedIndices.Count != 1
+		if (context.Model.LockDownViewer
+			|| b.SelectionCount != 1
+			|| b.FirstSelected is not BookmarkElement el
 			|| el.Page <= 0
 			|| el.Action != Constants.ActionType.Goto) {
 			return;

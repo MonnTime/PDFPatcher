@@ -34,9 +34,6 @@ namespace PDFPatcher.Functions.Editor
 					: _AfterLastRootBox.Checked ? InsertBookmarkPositionType.LastRoot
 					: InsertBookmarkPositionType.Undefined;
 
-		[Browsable(false)]
-		internal Controller Controller { get; set; }
-
 		public InsertBookmarkForm() {
 			InitializeComponent();
 			this.OnFirstLoad(OnLoad);

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Windows.Forms;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
 
@@ -10,15 +9,10 @@ namespace PDFPatcher.Functions.Editor;
 sealed class CopyBookmarkItemCommand : IEditorCommand
 {
 	public void Process(Controller controller, params string[] parameters) {
-		BookmarkEditorView.CopiedBookmarks = controller.View.Bookmark.GetSelectedElements(false);
-		var d = new DataObject(nameof(PDFPatcher), String.Empty);
-		if (BookmarkEditorView.CopiedBookmarks.HasContent()) {
-			var sb = StringBuilderCache.Acquire();
-			var p = BookmarkEditorView.CopiedBookmarks;
-			BookmarkText(sb, p, 0);
-			d.SetText(StringBuilderCache.GetStringAndRelease(sb));
-		}
-		Clipboard.SetDataObject(d, false, 10, 100);
+		var items = controller.View.Bookmark.GetSelectedElements(false);
+		var sb = StringBuilderCache.Acquire();
+		if (items.HasContent()) BookmarkText(sb, items, 0);
+		controller.View.CopyBookmarks(items, StringBuilderCache.GetStringAndRelease(sb));
 	}
 
 	static void BookmarkText(StringBuilder sb, IList<BookmarkElement> p, int indent) {

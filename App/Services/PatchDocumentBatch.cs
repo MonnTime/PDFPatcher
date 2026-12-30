@@ -62,22 +62,27 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 	}
 
 	// 同名 OCR 导出也可能以 PDF信息 或 #版本 开头，不能将识别正文当书签导入。
-	internal static void CheckInfo(string path) {
+	internal static void CheckInfo(string path, bool cancellable = true) {
 		const string wrongType = "不能将识别结果作为信息文件导入：";
 		if (FileHelper.HasExtension(path, Constants.FileExtensions.Xml)) {
 			using var reader = XmlReader.Create(path, new XmlReaderSettings { XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit });
 			if (reader.MoveToContent() != XmlNodeType.Element || reader.Name != Constants.PdfInfo)
 				throw new InvalidDataException("信息文件格式有误：" + path);
 			while (reader.Read()) {
-				CheckCancellation();
+				if (cancellable) CheckCancellation();
 				if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.Name == Constants.Ocr.Result)
 					throw new InvalidDataException(wrongType + path);
 			}
 			return;
 		}
+		using var input = File.OpenRead(path);
+		using var text = OpenBookmarkText(input, path);
+		CheckBookmarkText(text, path, cancellable);
+	}
+
+	internal static StreamReader OpenBookmarkText(Stream input, string path) {
 		// 与 OutlineManager 的版本头探测一致，StreamReader 另按 BOM 识别编码。
 		var prefix = new byte[20];
-		using var input = File.OpenRead(path);
 		if (input.Read(prefix, 0, prefix.Length) < prefix.Length) throw new InvalidDataException("简易书签内容不足：" + path);
 		input.Position = 0;
 		var encoding = Constants.Encoding.Encodings.FirstOrDefault(e => {
@@ -85,10 +90,13 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 			var header = e.GetString(prefix);
 			return header.HasPrefix("#版本") || header.HasPrefix("＃版本");
 		}) ?? Encoding.Default;
-		using var text = new StreamReader(input, encoding);
+		return new StreamReader(input, encoding, true, 1024, leaveOpen: true);
+	}
+
+	internal static void CheckBookmarkText(TextReader text, string path, bool cancellable) {
 		while (text.ReadLine() is string line) {
-			CheckCancellation();
-			if (line.HasPrefix("#识别页码=") || line.HasPrefix("#识别图片=")) throw new InvalidDataException(wrongType + path);
+			if (cancellable) CheckCancellation();
+			if (line.HasPrefix("#识别页码=") || line.HasPrefix("#识别图片=")) throw new InvalidDataException("不能将识别结果作为信息文件导入：" + path);
 			// 旧导入器按缩进标记长度推进，空标记会让下一行无法结束。
 			if (line.Length == 6 && (line.HasPrefix("#缩进标记") || line.HasPrefix("＃缩进标记")) && "=﹦＝:：".Contains(line[5]))
 				throw new InvalidDataException("简易书签的缩进标记不能为空：" + path);

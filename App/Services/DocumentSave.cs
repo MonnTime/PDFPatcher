@@ -54,6 +54,24 @@ internal sealed class DocumentSave : IDisposable
 		return save;
 	}
 
+	internal static DocumentSave ConfirmBookmarks(IDocumentEditor owner, string target) {
+		var save = new DocumentSave(owner, owner.DocumentPath, target);
+		if (save._Confirmation.HasValue && !Dialogs.ConfirmYesNo(
+			(save.InPlace ? "是否覆盖原始书签文件？" : "目标文件已存在，是否覆盖？") + Environment.NewLine + save.Target))
+			return null;
+		save.Recheck();
+		return save;
+	}
+
+	internal void SaveBookmarks(Action<string> write) {
+		var path = Path.Combine(Path.GetDirectoryName(Target), ".pdfpatcher-" + Guid.NewGuid().ToString("N") + Path.GetExtension(Target));
+		using (File.Open(path, FileMode.CreateNew, FileAccess.Write)) { }
+		Temporary = path;
+		write(path);
+		PatchDocumentBatch.CheckInfo(path, false);
+		Commit();
+	}
+
 	internal void Generate(Action<string> write, int pages, Func<bool> cancelled) {
 		if (cancelled()) {
 			throw new OperationCanceledException();

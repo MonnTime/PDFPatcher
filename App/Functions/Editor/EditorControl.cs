@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Xml;
 using System.Drawing;
 using System.Security.Permissions;
 using System.Windows.Forms;
@@ -26,8 +28,16 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 
 	public EditorControl() {
 		InitializeComponent();
+		_bookmarks = new BookmarkViewAdapter(_BookmarkBox);
 		_controller = new Controller(this);
-		Disposed += (s, args) => _controller.Destroy();
+		_BookmarkBox.Undo = _controller.Model.Undo;
+		Disposed += (_, _) => {
+			_searchForm?.Dispose();
+			_insertForm?.Dispose();
+			_pageForm?.Dispose();
+			_labelForm?.Dispose();
+			_controller.Destroy();
+		};
 		this.OnFirstLoad(OnLoad);
 	}
 
@@ -50,7 +60,7 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 
 	void OnLoad() {
 		new Editor.Parts.BookmarkInViewSynchronizer(_BookmarkBox, _ViewerBox);
-		new Editor.Parts.BookmarkTitleEditHandler(_controller);
+		new Editor.Parts.BookmarkTitleEditHandler(_controller, _BookmarkBox);
 		new Editor.Parts.CurrentPageBoxHandler(_CurrentPageBox, _ViewerBox);
 		new Editor.Parts.MousePositionInfoHandler(_PageInfoBox, _ViewerBox);
 		ListRecentFiles = _OpenButton_DropDownOpening;
@@ -96,7 +106,10 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 			}
 		};
 		_UndoButton.DropDownItemClicked += (s, args) => _controller.Undo(args.ClickedItem.Owner.Items.IndexOf(args.ClickedItem) + 1);
-		QuickSelectCommand.RegisterMenuItems(_QuickSelect.DropDownItems);
+		for (int i = 0; i < QuickSelectCommand.Patterns.Count; i++) {
+			var name = QuickSelectCommand.Patterns[i].Name;
+			_QuickSelect.DropDownItems.Add(new ToolStripMenuItem($"(&{i}) {name}") { Name = name });
+		}
 		_ViewerButton.DropDownOpening += (s, args) => SetupMenu(_ViewerButton.DropDownItems);
 		_OcrMenu.DropDownItemClicked += (s, args) => _ViewerBox.OcrLanguage = (int)(args.ClickedItem.Tag ?? 0);
 		_OcrMenu.DropDownOpening += (s, args) => {
@@ -138,6 +151,14 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 	}
 
 	internal void OpenDocument(string path) => _controller.LoadDocument(path, false);
+	internal override void OnDeselected() {
+		if (_searchForm?.Visible == true) _searchForm.Close();
+		if (_insertForm?.Visible == true) _insertForm.Hide();
+		if (_pageForm?.Visible == true) _pageForm.Close();
+		if (_labelForm?.Visible == true) _labelForm.Close();
+		if (_autoBookmarkForm?.Visible == true) _autoBookmarkForm.Hide();
+		base.OnDeselected();
+	}
 
 	internal bool IsSaving => _controller.IsSaving;
 
@@ -150,7 +171,7 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 
 	internal void CloseWhenIdle(Action dispose) {
 		_controller.DetachLoader();
-		_ViewerBox.StopRendering(dispose);
+		_controller.View.Viewer.StopRendering(dispose);
 	}
 
 	void CreateChangeZoomRateItems() {
@@ -368,7 +389,7 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 				return true;
 			case Keys.Alt | Keys.W:
 				ExecuteCommand(Commands.EditorBookmarkSetCurrentCoordinates);
-				_controller.View.Bookmark.SelectNext();
+				_BookmarkBox.SelectNext();
 				return true;
 			case Keys.Down:
 				_controller.InsertBookmark(InsertBookmarkPositionType.AfterCurrent);
@@ -389,13 +410,13 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 			case Keys.D8:
 				ExecuteCommand("_ShiftMultiPageNumber"); return true;
 			case Keys.Up:
-				_controller.View.Bookmark.SelectPrevious(); return true;
+				_BookmarkBox.SelectPrevious(); return true;
 			case Keys.Down:
-				_controller.View.Bookmark.SelectNext(); return true;
+				_BookmarkBox.SelectNext(); return true;
 			case Keys.Right:
-				_controller.View.Bookmark.ExpandSelected(true); return true;
+				_BookmarkBox.ExpandSelected(true); return true;
 			case Keys.Left:
-				_controller.View.Bookmark.CollapseSelected(true); return true;
+				_BookmarkBox.CollapseSelected(true); return true;
 			case Keys.Enter:
 				_controller.ExecuteCommand(Commands.EditorViewerScrollToBookmark); return true;
 		}
@@ -464,26 +485,85 @@ public sealed partial class EditorControl : FunctionControl, IDocumentEditor, IE
 	#region IEditView
 	bool IEditView.AffectsDescendantBookmarks => _IncludeDecendantBox.Checked || ModifierKeys == Keys.Shift;
 
-	ToolStripSplitButton IEditView.UndoButton => _UndoButton;
+	readonly BookmarkViewAdapter _bookmarks;
+	SearchBookmarkForm _searchForm;
+	IBookmarkView IEditView.Bookmark => _bookmarks;
+	IEditorReader IEditView.Viewer => _ViewerBox;
+	bool IEditView.InsertBeforeCurrent => (ModifierKeys & Keys.Shift) != 0;
+	bool IEditView.CanUndo { set => _UndoButton.Enabled = value; }
+	void IEditView.ResetUndoMenu() => _UndoButton.DropDown.Items.Clear();
+	bool IEditView.EditingEnabled { set => _MainPanel.Enabled = _BookmarkToolbar.Enabled = value; }
+	bool IEditView.ReaderEnabled { set => _ViewerBox.Enabled = _ViewerToolbar.Enabled = value; }
+	bool IEditView.BookmarksVisible { get => !_MainPanel.Panel1Collapsed; set => _MainPanel.Panel1Collapsed = !value; }
 
-	AutoBookmarkForm IEditView.AutoBookmark {
-		get {
-			if (_autoBookmarkForm?.IsDisposed != false) {
-				_autoBookmarkForm = new AutoBookmarkForm(_controller);
-			}
-			return _autoBookmarkForm;
-		}
+	void IEditView.ApplyBookmarkFont(string name, float size) {
+		var current = _BookmarkBox.Font;
+		if (String.IsNullOrWhiteSpace(name)) name = current.FontFamily.Name;
+		size = size == 0 ? MainForm.DefaultFont.Size : Math.Max(7f, Math.Min(72f, size));
+		if (Math.Abs(size - current.Size) < 1f) size = current.Size;
+		if (name != current.FontFamily.Name || size != current.Size) _BookmarkBox.Font = new Font(name, size);
 	}
 
-	BookmarkEditorView IEditView.Bookmark => _BookmarkBox;
+	void IEditView.ShowAutoBookmark() {
+		if (_autoBookmarkForm?.IsDisposed != false) _autoBookmarkForm = new AutoBookmarkForm(_controller);
+		if (!_autoBookmarkForm.Visible) {
+			_autoBookmarkForm.Location = Cursor.Position.Transpose(-16, -16);
+			_autoBookmarkForm.Show(_ViewerBox);
+		}
+		_autoBookmarkForm.SetValues(_controller.Model.TitleStyles);
+	}
 
-	ViewerControl IEditView.Viewer => _ViewerBox;
+	void IEditView.CloseAutoBookmark() {
+		_autoBookmarkForm?.Dispose();
+		_autoBookmarkForm = null;
+	}
 
-	ToolStrip IEditView.ViewerToolbar => _ViewerToolbar;
+	void IEditView.ShowSearch() {
+		if (_searchForm?.IsDisposed != false) _searchForm = new SearchBookmarkForm(_controller);
+		if (!_searchForm.Visible) _searchForm.Show(this);
+		_searchForm.BringToFront();
+	}
 
-	ToolStrip IEditView.BookmarkToolbar => _BookmarkToolbar;
+	void IEditView.ShowReaderOptions() {
+		_ViewerBox.ShowDialog<ReaderOptionForm>();
+		AppContext.MainForm.ExecuteCommand(EditorCommands.ApplyOptions);
+	}
+	void IEditView.ToggleFullScreen() => AppContext.MainForm.FullScreen = !AppContext.MainForm.FullScreen;
+	void IEditView.CopyText(string text) => Clipboard.SetText(text);
+	void IEditView.CopyImage(Bitmap image) => Clipboard.SetImage(image);
+	void IEditView.CopyBookmarks(List<BookmarkElement> items, string text) {
+		// 跨文档粘贴只共享复制时的快照，不持有原文档的节点。
+		var snapshot = new PdfInfoXmlDocument();
+		var copies = items.ConvertAll(item => (BookmarkElement)snapshot.ImportNode(item, true));
+		var data = new DataObject(nameof(PDFPatcher), String.Empty);
+		if (!String.IsNullOrEmpty(text)) data.SetText(text);
+		Clipboard.SetDataObject(data, false, 10, 100);
+		BookmarkEditorView.CopiedBookmarks = copies;
+	}
 
-	SplitContainer IEditView.MainPanel => _MainPanel;
+	void IEditView.PasteBookmarks(XmlElement target, bool asChild) {
+		try {
+			var data = Clipboard.GetDataObject();
+			if (data == null) return;
+			var external = data.GetData(nameof(PDFPatcher), false) == null;
+			var items = BookmarkEditorView.CopiedBookmarks;
+			if (external) {
+				var text = data.GetData(DataFormats.UnicodeText) as string;
+				if (String.IsNullOrWhiteSpace(text)) return;
+				using (var check = new System.IO.StringReader(text))
+					Services.PatchDocumentBatch.CheckBookmarkText(check, "剪贴板", false);
+				var doc = new PdfInfoXmlDocument();
+				using var reader = new System.IO.StringReader(text);
+				OutlineManager.ImportSimpleBookmarks(reader, doc);
+				items = doc.Bookmarks.ToNodeList<BookmarkElement>() as List<BookmarkElement>;
+			}
+			if (items.HasContent()) _BookmarkBox.CopyOrMoveElement(items, target, asChild, true, true,
+				external || _BookmarkBox.OperationAffectsDescendants);
+		}
+		catch (Exception ex) {
+			Dialogs.ShowError("粘贴书签失败", ex);
+		}
+	}
 
 	#endregion
 }
