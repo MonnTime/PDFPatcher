@@ -4,7 +4,7 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**本次交接：T2.4 已通过，下一项是 T2.5「提取图片」。稳定版发布仍暂缓。** T0.1～T2.4、F01～F16 已完成。8 项 P0 综合复验结果见第 11.3 节，发行缺口见第 11.5 节。
+**本次交接：T2.5 已通过，下一项是 T2.6「识别图片文本与写回」。稳定版发布仍暂缓。** T0.1～T2.5、F01～F16 已完成。8 项 P0 综合复验结果见第 11.3 节，发行缺口见第 11.5 节。
 
 | 接手时先看 | 用途 |
 |---|---|
@@ -1166,7 +1166,7 @@ ViewModel 使用普通 C# 类，需要通知绑定值变化时实现 `INotifyPro
 | T2.2 | 批量重命名（已迁移） | `RenameControl.cs`、`RenamePreviewForm.cs` | `Recent`、`Encodings`、`TargetFile` | `GetExpandedFileName`；F02 后 WPF 不再调用 `RenameFiles` | S02、F02；复制/移动、预览、排序 |
 | T2.3 | 提取页面（已迁移） | `ExtractPageControl.cs` | `ExtractPage`、`Exporter` | `ExtractPages` | S03、F03、F13；三种拆分、排除、表单 |
 | T2.4 | 转换页面为图片（已迁移） | `RenderImageControl.cs` | `ImageRenderer` | `RenderPages`、`RenderPagesToPdf` | S07、F04、F15；逐页图片与合并图片 PDF |
-| T2.5 | 提取图片 | `ExtractImageControl.cs` | `ImageExtracter` | `ExtractImages` | S06、F15；多文件子目录、路径恢复 |
+| T2.5 | 提取图片（已迁移） | `ExtractImageControl.cs` | `ImageExtracter` | `ExtractImages` | S06、F15；多文件子目录、路径恢复 |
 | T2.6 | 识别图片文本 | `OcrControl.cs` | `Ocr`、`BookmarkFile`、`TargetFile` | `Ocr`、`ImportOcr` | 识别导出、XML 写回、缺少 MODI、取消 |
 | T2.7 | 修改 PDF 文档 | `PatcherControl.cs`、`PatcherOptionsControl.cs`、`PatcherOptionForm.cs` | `Importer`、`Patcher` | `PatchDocument` | S05、F09、F10；多文件、设置及原位保存保护 |
 | T2.8 | 自动生成书签 | `AutoBookmarkControl.cs`、`AutoBookmark/` | `AutoBookmarker`、`BookmarkFile` | `CreateBookmark` | 测字号、条件、层级、XML 和简易文本书签 |
@@ -1424,7 +1424,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** T2.4 已通过。下一项 **T2.5**，按第 5 节迁移提取图片页，核对 `App/Functions/ExtractImageControl.cs`、`ImageExtracterOptions.CopyForWorker()` 和 `Worker.ExtractImages`，复测 S01、S02、S06、F15、多文件子目录、批注与合并选项。稳定版发布暂缓。当前代码基准 `4836438`，审查快照 `d8bb3d4`。
+**当前交接：** T2.5 已通过。下一项 **T2.6**，按第 5 节核对 `App/Functions/OcrControl.cs`、`Worker.Ocr` 和 `Worker.ImportOcr`，分开验证缺少 MODI 的提示、识别导出和 XML 写回，见 11.5 节。未经确认不安装旧版组件或引入替代引擎。稳定版发布暂缓。当前代码基准 `4c3367e`，审查快照 `d8bb3d4`。
 
 每完成一项，按 0.3 节更新文首交接提示、本段和对应行，写明下一项。状态用“待做 / 进行中 / 待验证 / 受阻 / 通过”。部分通过要列出差距；受阻时写明原因、已完成部分和恢复条件。代码任务填代码提交号，纯验证任务填被测提交号。详细证据可在表后按编号追加，至少保留可重建的输入、步骤、预期和实测结果，不能只留本机日志路径。
 
@@ -1639,8 +1639,8 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | 任务 | 内容 | 状态 | 日期 / 提交 | 实测结果与遗留项 |
 |---|---|---|---|---|
 | T2.4 | 转换页面为图片 | 通过 | 2026-12-30 / `4836438` | S01、S02、S07、F04、F15，转换 28 例及旧版对照见表后 |
-| T2.5 | 提取图片 | 待做 | — | 下一项；保留 F15 路径隔离和后台选项副本 |
-| T2.6 | 识别图片文本与写回 | 待做 | — | 分开记录 MODI 缺失、识别和导入，测试清单见 11.5 节 |
+| T2.5 | 提取图片 | 通过 | 2026-12-30 / `4c3367e` | S01、S02、S06、F15，专项 17 例及旧版对照见表后 |
+| T2.6 | 识别图片文本与写回 | 待做 | — | 下一项；分开记录 MODI 缺失、识别和导入，测试清单见 11.5 节 |
 | T2.7 | 修改 PDF 文档 | 待做 | — | — |
 | T2.8 | 自动生成书签 | 待做 | — | — |
 | T2.9 | 导出/导入信息文件 | 待做 | — | — |
@@ -1671,6 +1671,15 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - S07、F04：原 20 例及新增 8 例通过。A 留空输出 12 张，A+B 各前两页分别输出 JPEG 或合成 4 页 PDF，单页 TIFF 可读。逐页误填 PDF、后续输入冲突、越界路径掩码、重复名均阻止写入。覆盖、拒绝、取消、锁定和第二张失败保留原件及应保留的旧输出，日志和磁盘无临时残留。第 2 页 `图片000`、144 DPI、顺时针 90° 得 `图片002.png` 1684×1190；固定宽 300、0.5 倍、表单批注显隐、红块彩色与灰度取样、双向翻转位置、文件名预览均通过。
 - 旧版对照：在测试副本清理前保留 A、B 及输出，用 `05a05fa` 独立副本的 x86 临时宿主调用 `Worker.RenderPages`，默认彩色及上述旋转灰度共 13 张 PNG 逐字节相同。另用一个零边距文档依次调用 `RenderPagesToPdf`，两份各取 1-2 页，与新页输出逐页比较内容流及图片原始流，4 页一致。新 PDF 未重建、无书签和表单，Creator 为测试宿主 `RenderImageTests 0.0.0.0`，未据此验收发行元数据。
 - F15：合并到目录后重载实际 `.pdf` 路径与合并勾选，单文件历史去重、多文件不追加。两页单份、多份、取消、失败、退出 JSON 及重启路径独立。空源传递、保留已有输入、浏览自动目录、重置与空源默认命令通过。重复执行后关窗等待合并 12 页完成，再提示隐藏文档。转换源框以 WPF 路由事件验双文件拖入，未改目标、未额外打开编辑器。真实鼠标拖入该页、目录对话框操作、物理键盘焦点组合和跨屏 DPI 尚待补测。
+
+**T2.5 提取图片（2026-12-30）**
+
+- `ExtractImagePage`、`ExtractImageViewModel` 接入外壳打开、默认动作、重置、源路径传递及 `OperationRunner`。单份记录历史，多份按源文件名分目录。启动时写回填写的 `ImageExtracter.OutputPath`，页码只在当前会话保留，后台逐份使用 `CopyForWorker()`。保留旧 `ExtractImageControl`、`MainForm` 分支和选项，不改 `Processor/`。T4.5 复核 `FolderBrowserDialog`、`MainForm.IsTaskBusy`、`IResettableControl`、`IDocumentSource`、旧命令和 `FileHelper.CheckOverwrite`。
+- `ExtractImageBatch` 先展开替代符、检查页码生成的文件名和各输入的工作目录，让原 `Worker.ExtractImages` 在独立临时目录内合并和重命名。依赖“成功提取图片文件”结束消息；报错或未完成时停止。整批暂存后用现有 FreeImage 解码校验（原始 `.dat` 只检查非空），预检实际路径，逐张确认覆盖并替换或移动。整批按图片计数，全部无图时按源文件报告跳过。与原来直接写入相比，需要容纳整批图片的临时磁盘空间，取消或失败可能留下空目录。
+- Windows 10，按 0.2 节编译 Debug、Release x86 均 0 错误、8 个既有警告。临时 Release 副本依次运行 `Tests/RunPageTests.ps1` 的 `ExtractImageTests`、`NavigationTests`、`ConfigurationTests`、`RenderImageTests`、`CloseTests`、`TaskExclusionTests`、`StartupTests`，另跑 `Tests/ReleaseNavigation.ps1`、`Tests/BatchPathPreflight.ps1`，全部退出 0。S01 真实打开框、S02 两轮通知和独立导航 12/12、预检 29 例通过。损坏 PDF 负例有预期修复警告。
+- S06 专项 17 例：B 选 1-2 得两张可读 PNG，B+C 各选第 2 页得各自的 `图002.png`。同页两张 16×8 色条默认提取 2 张，启用批注增加一张 12×6 印章，关闭批注并合并得一张 16×16；垂直翻转像素、最小宽度 17 全部过滤、命名预览、倒数页与替代符通过。拒绝源文件作目录、越界掩码、重复名称和同名子目录。覆盖拒绝、取消、锁定、重试通过；锁定第二张时第一张已提交，旧文件不变，部分失败 1/2。源文件哈希不变，日志及磁盘无临时输出残留。
+- 旧版对照：保留专项测试临时副本，在 `05a05fa` 独立目录用 x86 宿主调用 `Worker.ExtractImages`，按上述单份、多份、普通色条、批注、合并、翻转、倒数页参数比较。首次宿主未声明目标框架，批注三张内容相同但编号顺序不同；补齐与测试一致的 `TargetFramework(".NETFramework,Version=v4.8")` 后，在全新目录复跑，13 张 PNG 同名且逐字节一致。
+- F15 两页单份、多份、取消、失败、重启 JSON 与界面路径独立，页码未持久化。导航传递、保留已有源、自动目录、重置、空源默认命令、双 PDF 路由拖入保留目标均通过。重复点击后关窗等待两张图片提交，再提示隐藏文档。真实鼠标拖入该页、目录选择操作、跨屏 DPI、特殊色域、掩模、JP2、加密输入及磁盘耗尽尚未专项实测。
 
 ### 11.5 尚待验证与发行决定
 
