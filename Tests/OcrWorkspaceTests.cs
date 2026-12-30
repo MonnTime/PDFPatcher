@@ -10,6 +10,45 @@ class OcrWorkspaceTests {
 	static Type TypeOf(string name) { return typeof(OcrOptions).Assembly.GetType("PDFPatcher." + name, true); }
 	static void Require(bool ok, string name) { if (!ok) throw new Exception(name); }
 
+	static void CheckImageSize(int width, int height, bool nested, bool allowed) {
+		var doc = new iTextSharp.text.Document(new iTextSharp.text.Rectangle(595.2f,841.92f));
+		var writer = PdfWriter.GetInstance(doc, File.Create("size.pdf"));
+		doc.Open();
+		var image = iTextSharp.text.Image.GetInstance(width,height,1,1,new byte[((width+7)/8)*height]);
+		var canvas = writer.DirectContent;
+		if (nested) {
+			var form = canvas.CreateTemplate(595.2f,841.92f);
+			form.AddImage(image,595.2f,0,0,841.92f,0,0);
+			canvas.AddTemplate(form,0,0);
+		}
+		else canvas.AddImage(image,595.2f,0,0,841.92f,0,0);
+		doc.Close();
+		var type = TypeOf("Services.Ocr.OcrWorkspace");
+		using (var pdf = new PdfReader("size.pdf")) {
+			var resources = pdf.GetPageN(1).GetAsDict(PdfName.RESOURCES);
+			try {
+				type.GetMethod("CheckImages",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{resources,0});
+				Require(allowed,"oversized stream passed preflight: "+width+"x"+height);
+			}
+			catch (TargetInvocationException ex) {
+				Require(!allowed && ex.InnerException is InvalidDataException
+					&& ex.InnerException.Message.Contains(width+"×"+height),ex.ToString());
+			}
+			if (allowed) return;
+			using (var workspace = (IDisposable)Activator.CreateInstance(type,true)) {
+				try {
+					type.GetMethod("Extract",Hidden).Invoke(workspace,new object[]{pdf,1,true});
+					throw new Exception("oversized image extracted");
+				}
+				catch (TargetInvocationException ex) {
+					Require(ex.InnerException is InvalidDataException && ex.InnerException.Message.Contains(width+"×"+height),ex.ToString());
+				}
+				var folder = (string)type.GetProperty("Folder",Hidden).GetValue(workspace,null);
+				Require(Directory.GetFileSystemEntries(folder).Length==0,"image created before rejection");
+			}
+		}
+	}
+
 	[STAThread]
 	static int Main() {
 		try {
@@ -37,6 +76,14 @@ class OcrWorkspaceTests {
 			File.Delete(foreign);
 			Directory.Delete(Path.GetDirectoryName(a));
 			second.Dispose();
+			foreach (var nested in new[]{false,true}) {
+				CheckImageSize(1240,1754,nested,true);
+				CheckImageSize(2480,3508,nested,true);
+				CheckImageSize(10000,2000,nested,true);
+				CheckImageSize(4960,7016,nested,false);
+				CheckImageSize(10001,100,nested,false);
+			}
+			Console.WriteLine("PASS direct and Form image limits before extraction");
 
 			var doc = new iTextSharp.text.Document();
 			PdfWriter.GetInstance(doc, File.Create("sample.pdf"));

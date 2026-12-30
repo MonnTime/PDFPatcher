@@ -31,7 +31,9 @@ internal sealed class OcrWorkspace : IDisposable
 		var objects = resources?.GetAsDict(PdfName.XOBJECT);
 		if (objects == null) return;
 		foreach (var key in objects.Keys) {
-			var item = objects.GetAsDict(key);
+			// Image 和 Form 都是流，当前 iTextSharp 的 GetAsDict 会跳过它们。
+			OcrBatch.CheckCancellation();
+			var item = objects.GetAsStream(key);
 			if (item == null) continue;
 			if (PdfName.IMAGE.Equals(item.GetAsName(PdfName.SUBTYPE))) {
 				OcrProtocol.CheckSize(item.GetAsNumber(PdfName.WIDTH)?.IntValue ?? 0, item.GetAsNumber(PdfName.HEIGHT)?.IntValue ?? 0);
