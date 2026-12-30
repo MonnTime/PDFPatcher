@@ -4,7 +4,7 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**本次交接：F16 已通过，恢复迁移，下一项是 T2.4「转换页面为图片」。稳定版发布仍暂缓。** T0.1～T2.3、F01～F16 已完成。8 项 P0 综合复验结果见第 11.3 节，发行缺口见第 11.5 节。
+**本次交接：T2.4 已通过，下一项是 T2.5「提取图片」。稳定版发布仍暂缓。** T0.1～T2.4、F01～F16 已完成。8 项 P0 综合复验结果见第 11.3 节，发行缺口见第 11.5 节。
 
 | 接手时先看 | 用途 |
 |---|---|
@@ -1165,7 +1165,7 @@ ViewModel 使用普通 C# 类，需要通知绑定值变化时实现 `INotifyPro
 |---|---|---|---|---|---|
 | T2.2 | 批量重命名（已迁移） | `RenameControl.cs`、`RenamePreviewForm.cs` | `Recent`、`Encodings`、`TargetFile` | `GetExpandedFileName`；F02 后 WPF 不再调用 `RenameFiles` | S02、F02；复制/移动、预览、排序 |
 | T2.3 | 提取页面（已迁移） | `ExtractPageControl.cs` | `ExtractPage`、`Exporter` | `ExtractPages` | S03、F03、F13；三种拆分、排除、表单 |
-| T2.4 | 转换页面为图片 | `RenderImageControl.cs` | `ImageRenderer` | `RenderPages`、`RenderPagesToPdf` | S07、F04、F15；逐页图片与合并图片 PDF |
+| T2.4 | 转换页面为图片（已迁移） | `RenderImageControl.cs` | `ImageRenderer` | `RenderPages`、`RenderPagesToPdf` | S07、F04、F15；逐页图片与合并图片 PDF |
 | T2.5 | 提取图片 | `ExtractImageControl.cs` | `ImageExtracter` | `ExtractImages` | S06、F15；多文件子目录、路径恢复 |
 | T2.6 | 识别图片文本 | `OcrControl.cs` | `Ocr`、`BookmarkFile`、`TargetFile` | `Ocr`、`ImportOcr` | 识别导出、XML 写回、缺少 MODI、取消 |
 | T2.7 | 修改 PDF 文档 | `PatcherControl.cs`、`PatcherOptionsControl.cs`、`PatcherOptionForm.cs` | `Importer`、`Patcher` | `PatchDocument` | S05、F09、F10；多文件、设置及原位保存保护 |
@@ -1424,7 +1424,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** F16 已通过，恢复 **T2.4**。按第 5 节迁移转换页面为图片，保留 `App/Functions/RenderImageControl.cs`，复用 `App/Services/RenderImageBatch.cs`，复测 S01、S02、S07、F04、F15 和受影响的取消、导航及配置用例。稳定版发布暂缓。当前代码基准 `803567c`，审查快照 `d8bb3d4`。
+**当前交接：** T2.4 已通过。下一项 **T2.5**，按第 5 节迁移提取图片页，核对 `App/Functions/ExtractImageControl.cs`、`ImageExtracterOptions.CopyForWorker()` 和 `Worker.ExtractImages`，复测 S01、S02、S06、F15、多文件子目录、批注与合并选项。稳定版发布暂缓。当前代码基准 `4836438`，审查快照 `d8bb3d4`。
 
 每完成一项，按 0.3 节更新文首交接提示、本段和对应行，写明下一项。状态用“待做 / 进行中 / 待验证 / 受阻 / 通过”。部分通过要列出差距；受阻时写明原因、已完成部分和恢复条件。代码任务填代码提交号，纯验证任务填被测提交号。详细证据可在表后按编号追加，至少保留可重建的输入、步骤、预期和实测结果，不能只留本机日志路径。
 
@@ -1638,8 +1638,8 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 
 | 任务 | 内容 | 状态 | 日期 / 提交 | 实测结果与遗留项 |
 |---|---|---|---|---|
-| T2.4 | 转换页面为图片 | 待做 | — | 下一项；F16 已通过，复用 F04、F15 保护 |
-| T2.5 | 提取图片 | 待做 | — | — |
+| T2.4 | 转换页面为图片 | 通过 | 2026-12-30 / `4836438` | S01、S02、S07、F04、F15，转换 28 例及旧版对照见表后 |
+| T2.5 | 提取图片 | 待做 | — | 下一项；保留 F15 路径隔离和后台选项副本 |
 | T2.6 | 识别图片文本与写回 | 待做 | — | 分开记录 MODI 缺失、识别和导入，测试清单见 11.5 节 |
 | T2.7 | 修改 PDF 文档 | 待做 | — | — |
 | T2.8 | 自动生成书签 | 待做 | — | — |
@@ -1663,6 +1663,14 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T5.5 | 拖放完善与快捷键 | 待做 | — | — |
 | T5.6 | 全屏 | 待做 | — | — |
 | T5.7 | 主页、关于与更新 | 待做 | — | — |
+
+**T2.4 转换页面为图片（2026-12-30）**
+
+- `RenderImagePage`、`RenderImageViewModel` 接入外壳打开、默认动作、重置、路径传递及 `OperationRunner`。沿用 `RenderImageBatch` 整批预检、隔离、校验提交与日志筛选。保留旧 `RenderImageControl`、`MainForm` 旧分支和选项；未改 `Processor/`。T4.5 核查 `FolderBrowserDialog`、`MainForm.IsTaskBusy`、`IResettableControl`、`IDocumentSource`、旧命令桥及批处理中的 WinForms 产品信息。文件名示例随格式显示 `.png`、`.jpg` 或 `.tif`。
+- Windows 10，按 0.2 节编译 Debug、Release x86 各 0 错误、8 个既有警告。以 `Tests/RunPageTests.ps1` 依次运行 `RenderImageTests`、`NavigationTests`、`ConfigurationTests`、`CloseTests`、`TaskExclusionTests`、`StartupTests`，另跑 `Tests/ReleaseNavigation.ps1`，均退出 0。均使用临时副本。S01 默认编辑器及真实打开框通过，S02 两轮通知及独立导航 12/12 正常退出；损坏 PDF 负例出现预期修复警告。
+- S07、F04：原 20 例及新增 8 例通过。A 留空输出 12 张，A+B 各前两页分别输出 JPEG 或合成 4 页 PDF，单页 TIFF 可读。逐页误填 PDF、后续输入冲突、越界路径掩码、重复名均阻止写入。覆盖、拒绝、取消、锁定和第二张失败保留原件及应保留的旧输出，日志和磁盘无临时残留。第 2 页 `图片000`、144 DPI、顺时针 90° 得 `图片002.png` 1684×1190；固定宽 300、0.5 倍、表单批注显隐、红块彩色与灰度取样、双向翻转位置、文件名预览均通过。
+- 旧版对照：在测试副本清理前保留 A、B 及输出，用 `05a05fa` 独立副本的 x86 临时宿主调用 `Worker.RenderPages`，默认彩色及上述旋转灰度共 13 张 PNG 逐字节相同。另用一个零边距文档依次调用 `RenderPagesToPdf`，两份各取 1-2 页，与新页输出逐页比较内容流及图片原始流，4 页一致。新 PDF 未重建、无书签和表单，Creator 为测试宿主 `RenderImageTests 0.0.0.0`，未据此验收发行元数据。
+- F15：合并到目录后重载实际 `.pdf` 路径与合并勾选，单文件历史去重、多文件不追加。两页单份、多份、取消、失败、退出 JSON 及重启路径独立。空源传递、保留已有输入、浏览自动目录、重置与空源默认命令通过。重复执行后关窗等待合并 12 页完成，再提示隐藏文档。转换源框以 WPF 路由事件验双文件拖入，未改目标、未额外打开编辑器。真实鼠标拖入该页、目录对话框操作、物理键盘焦点组合和跨屏 DPI 尚待补测。
 
 ### 11.5 尚待验证与发行决定
 
