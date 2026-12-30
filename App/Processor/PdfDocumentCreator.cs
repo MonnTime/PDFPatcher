@@ -100,10 +100,8 @@ sealed class PdfDocumentCreator
 		areMarginsEqual = (ps.Margins.Top == ps.Margins.Left
 			&& ps.Margins.Top == ps.Margins.Right
 			&& ps.Margins.Top == ps.Margins.Bottom);
-		if (impOptions.ImportBookmarks) {
-			PdfBookmarks = new PdfInfoXmlDocument();
-			var root = PdfBookmarks.BookmarkRoot;
-		}
+		// 合并列表和源 PDF 的书签独立于外部信息文件的导入开关。
+		PdfBookmarks = new PdfInfoXmlDocument();
 		if (_content.SpecialSize == SpecialPaperSize.None) {
 			_doc.SetPageSize(new Rectangle(ps.PaperSize.Width, ps.PaperSize.Height));
 		}

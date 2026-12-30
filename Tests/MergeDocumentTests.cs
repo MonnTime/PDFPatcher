@@ -202,30 +202,90 @@ class MergeDocumentTests : ExtractPageTests
 					Require(child == null, "Orphan bookmark");
 				}
 			}
-			var before = Hash("range.pdf");
 			importer.ImportBookmarks = false;
-			bool observed = false;
-			EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> handler = delegate(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e) {
-				if (e.Exception is NullReferenceException && e.Exception.TargetSite.Name == "MergeDocuments") observed = true;
-			};
-			AppDomain.CurrentDomain.FirstChanceException += handler;
-			try {
-				var log = Merge("disabled bookmark import", "range.pdf", error: true, reply: 6);
-				Require(observed && !log.Contains("成功合并") && Hash("range.pdf") == before
-					&& Hash("chapters.pdf") == hash, "Disabled import protection");
-				Console.WriteLine("Reproduced MergeDocuments NullReferenceException; source and target unchanged");
+			Merge("disabled bookmark import", "range.pdf", reply: 6);
+			CheckResult("range.pdf", false, true, true, false);
+			File.WriteAllText("external.xml", "<PDF信息><文档信息 标题=\"ImportedTitle\"/>"
+				+ "<文档书签><书签 文本=\"External\" 页码=\"2\"/></文档书签>"
+				+ "<页码样式><样式 实际页码=\"1\" 起始页码=\"3\" 页码前缀=\"Xml-\"/></页码样式></PDF信息>");
+			var xmlHash = Hash("external.xml");
+			var title = item.Bookmark;
+			foreach (bool import in new[]{true,false})
+			foreach (bool keep in new[]{true,false})
+			foreach (bool list in new[]{true,false})
+			foreach (bool external in new[]{true,false}) {
+				importer.ImportBookmarks = import;
+				merger.KeepBookmarks = keep;
+				item.Bookmark = list ? title : null;
+				var file = "merge-" + import + "-" + keep + "-" + list + "-" + external + ".pdf";
+				Merge(file, file, info: external ? "external.xml" : "");
+				CheckResult(file, import, keep, list, external);
+				Require(importer.ImportBookmarks == import && merger.KeepBookmarks == keep, "Options changed");
 			}
-			finally { AppDomain.CurrentDomain.FirstChanceException -= handler; }
+			item.Bookmark = title;
+			Require(hash == Hash("chapters.pdf") && xmlHash == Hash("external.xml"), "Inputs changed");
 		}
 		finally {
 			importer.ImportBookmarks = true;
+			merger.KeepBookmarks = true;
 			labels.Clear();
 		}
 		Merge("retry after enabling import", "retry.pdf");
+		importer.ImportBookmarks = false;
+	}
+
+	static void CheckResult(string file, bool import, bool keep, bool list, bool external) {
+		using (var pdf = new PdfReader(file))
+		using (var input = new PdfReader("chapters.pdf")) {
+			Require(!pdf.IsRebuilt() && pdf.NumberOfPages == 3, file);
+			for (int i = 1; i <= 3; i++)
+				Require(pdf.GetPageContent(i).SequenceEqual(input.GetPageContent(i+1)), file + " page " + i);
+			if (external) Require(pdf.Info["Title"] == "ImportedTitle", file + " title");
+			var labels = PdfPageLabels.GetPageLabels(pdf);
+			Require(labels.SequenceEqual(external ? new[]{"Xml-3","Xml-4","Xml-5"} : new[]{"Part-7","Part-8","Part-9"}), file + " labels");
+			var outlines = pdf.Catalog.GetAsDict(PdfName.OUTLINES);
+			var entry = outlines == null ? null : outlines.GetAsDict(PdfName.FIRST);
+			if (external && import) {
+				CheckEntry(pdf, entry, "External", 2);
+				Require(entry.Get(PdfName.NEXT) == null && entry.Get(PdfName.FIRST) == null, file + " external");
+				return;
+			}
+			if (list) {
+				CheckEntry(pdf, entry, "chapters", 1);
+				Require(entry.Get(PdfName.NEXT) == null, file + " extra root");
+				entry = entry.GetAsDict(PdfName.FIRST);
+			}
+			if (keep) {
+				for (int i = 1; i <= 3; i++) {
+					CheckEntry(pdf, entry, "Chapter" + (i+1), i);
+					entry = entry.GetAsDict(PdfName.NEXT);
+				}
+			}
+			Require(entry == null, file + " extra bookmark");
+		}
+	}
+
+	static void CheckEntry(PdfReader pdf, PdfDictionary entry, string title, int page) {
+		Require(entry != null && entry.GetAsString(PdfName.TITLE).ToUnicodeString() == title, title);
+		var dest = entry.GetAsArray(PdfName.DEST) ?? entry.GetAsDict(PdfName.A).GetAsArray(PdfName.D);
+		Require(dest.GetAsIndirectObject(0).Number == pdf.GetPageOrigRef(page).Number, title + " destination");
+	}
+
+	static void Restart() {
+		var context = typeof(SourceItem).Assembly.GetType("PDFPatcher.AppContext");
+		var importer = (PDFPatcher.ImporterOptions)context.GetProperty("Importer").GetValue(null, null);
+		var merger = (PDFPatcher.MergerOptions)context.GetProperty("Merger").GetValue(null, null);
+		Require(!importer.ImportBookmarks && merger.KeepBookmarks, "Restart settings");
+		var item = Item("chapters.pdf");
+		item.GetType().GetProperty("PageRanges").SetValue(item, "2-4", null);
+		SetItems(item);
+		Merge("disabled after restart", "restart.pdf", info: "external.xml");
+		CheckResult("restart.pdf", false, true, true, true);
+		Console.WriteLine("PASS merge restart");
 	}
 
 	[STAThread]
-	static int Main() {
+	static int Main(string[] args) {
 		Console.OutputEncoding = System.Text.Encoding.UTF8;
 		var app = new PDFPatcher.App();
 		app.InitializeComponent();
@@ -238,7 +298,8 @@ class MergeDocumentTests : ExtractPageTests
 				var host = ((ContentControl)window.FindName("_ContentHost")).Content;
 				_Page = (MergerControl)host.GetType().GetProperty("Page").GetValue(host, null);
 				app.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
-				Test();
+				if (args.Length == 0) Test();
+				else Restart();
 				window.Close();
 			}
 			catch (Exception ex) {

@@ -47,6 +47,10 @@ try {
         }
         & "$work\$Suite.exe"
         if ($LASTEXITCODE) { throw "$Suite failed" }
+        if ($Suite -eq 'MergeDocumentTests') {
+            & "$work\$Suite.exe" restart
+            if ($LASTEXITCODE) { throw 'Merge restart failed' }
+        }
         if ($Suite -eq 'PatcherPageTests') {
             $baseline = Join-Path $PSScriptRoot '..\baseline'
             if (Test-Path "$baseline\PDFPatcher.exe") {

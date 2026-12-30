@@ -676,7 +676,9 @@ namespace PDFPatcher.Processor
 					var import = new DocInfoImporter(impOptions, infoFile);
 					info = import.ImportDocumentInformation();
 					labels = import.ImportPageLabels();
-					bookmarks = import.GetBookmarks();
+					if (impOptions.ImportBookmarks) {
+						bookmarks = import.GetBookmarks();
+					}
 				}
 				if (labels == null && option.PageLabels.Count > 0) {
 					labels = DocInfoImporter.ImportPageLabels(option.PageLabels);
