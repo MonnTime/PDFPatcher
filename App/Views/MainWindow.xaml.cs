@@ -230,6 +230,7 @@ namespace PDFPatcher.Views
 				switch (item.Function) {
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
 					case Function.ExtractPages: page = new Pages.ExtractPagesPage(_Runner); break;
+					case Function.ExtractImages: page = new Pages.ExtractImagePage(_Runner); break;
 					case Function.RenderPages: page = new Pages.RenderImagePage(_Runner); break;
 				}
 				if (page != null) {
@@ -287,6 +288,9 @@ namespace PDFPatcher.Views
 				if (page is Pages.ExtractPagesPage extract) {
 					extract.SetSource(path);
 				}
+				else if (page is Pages.ExtractImagePage images) {
+					images.SetSource(path);
+				}
 				else if (page is Pages.RenderImagePage render) {
 					render.SetSource(path);
 				}
@@ -295,7 +299,7 @@ namespace PDFPatcher.Views
 				}
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.ExtractPagesPage or Pages.RenderImagePage or Pages.RenamePage;
+			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.RenamePage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -328,6 +332,12 @@ namespace PDFPatcher.Views
 					if (ActivePage is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
 						r.Reset();
 					}
+					break;
+				case Commands.Open when ActivePage is Pages.ExtractImagePage images:
+					images.OpenFiles();
+					break;
+				case Commands.Action when ActivePage is Pages.ExtractImagePage images:
+					images.RunDefaultAction();
 					break;
 				case Commands.Open when ActivePage is Pages.RenderImagePage render:
 					render.OpenFiles();

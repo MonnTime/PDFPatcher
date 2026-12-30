@@ -172,6 +172,27 @@ partial class SaveDocumentTests {
 		_Error=null;
 		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
 		Require(_Error!=null,"Render default command");
+		nav.SelectedIndex=5;
+		var images=(FrameworkElement)body.Content;
+		input=(FilePickerBox)images.FindName("_Source");
+		output=(ComboBox)images.FindName("_Target");
+		Require(input.Text==b,"Extract preserved source");
+		input.Text="";
+		nav.SelectedIndex=3;
+		nav.SelectedIndex=5;
+		Require(input.Text==a && ((Button)images.FindName("_Extract")).IsDefault,"Extract source/default");
+		Choose(b,()=>Click(open));
+		Require(input.Text==b && output.Text==System.IO.Path.ChangeExtension(b,null),"Extract auto folder");
+		((CheckBox)images.FindName("_Merge")).SetCurrentValue(CheckBox.IsCheckedProperty,true);
+		Prompt=null;
+		Reply=true;
+		Click(reset);
+		Require(input.Text==b && output.Text=="" && ((CheckBox)images.FindName("_Merge")).IsChecked==false
+			&& ((ComboBox)images.FindName("_Mask")).Text=="0000","Reset extract");
+		input.Text="";
+		_Error=null;
+		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
+		Require(_Error!=null,"Extract default command");
 		nav.SelectedIndex=3;
 		// 在剩余托管页隔离按键路由，避免实际启动书签生成器。
 		auto.DefaultButton.Click-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),auto,

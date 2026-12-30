@@ -207,6 +207,24 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS "+directory+": "+files.Length+" readable files");
 	}
+	static void CloseDuringExtractImages() {
+		Navigation.SelectedIndex=5;
+		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		((PDFPatcher.Views.Controls.FilePickerBox)page.FindName("_Source")).Text=Sample("pictures.pdf","Images",2);
+		((ComboBox)page.FindName("_Target")).Text=Path.GetFullPath("waitingImages");
+		Plan(true,null);
+		var button=(Button)page.FindName("_Extract");
+		button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		var runner=Field(Window,"_Runner");
+		Require((bool)Prop(runner,"IsBusy"),"Extract images started");
+		button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Window.Close();
+		Until(()=>!(bool)Prop(runner,"IsBusy") && !(bool)Field(Window,"_Closing"));
+		Require(Window.IsVisible && Questions.Count==2 && Questions[0].Contains("任务")
+			&& Questions[1].Contains("one.pdf") && Directory.GetFiles("waitingImages").Length==2
+			&& !Directory.GetDirectories("waitingImages").Any(),"Extract images shutdown");
+		Console.WriteLine("PASS close during image extraction");
+	}
 	static void CloseDuringRender() {
 		Navigation.SelectedIndex=6;
 		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
@@ -251,6 +269,7 @@ partial class SaveDocumentTests {
 		Split("wait",false);
 		Split("cancel",true);
 		CloseDuringRender();
+		CloseDuringExtractImages();
 		Plan(false,true);
 		Reply=true;
 		Choose(Path.GetFullPath("deleted.pdf"),delegate {
