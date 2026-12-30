@@ -147,10 +147,21 @@ partial class SaveDocumentTests {
 				Until(()=>true);
 				Require(body.Content!=previous && changes.SequenceEqual(old==null?new[]{"selected"}:new[]{"left","selected"}),"S02 "+i);
 				if(old!=null) old.Deselected-=leave;
-				Require(open.IsEnabled==(i!=11) && reset.IsEnabled==(i>=2 && i<=6),"Actions "+i);
+				Require(open.IsEnabled==(i!=11) && reset.IsEnabled==(i==0 || i>=2 && i<=6),"Actions "+i);
 			}
 		}
 		Console.WriteLine("PASS S02 two rounds, document selection and hidden options");
+		nav.SelectedIndex=0;
+		var patch=(FrameworkElement)body.Content;
+		var patchFiles=(DataGrid)patch.FindName("_Files");
+		Require(patchFiles.Items.Count==0 && ((Button)patch.FindName("_Apply")).IsDefault,"Empty patch list");
+		Choose(b,()=>Click(open));
+		Until(()=>patch.IsEnabled && patchFiles.Items.Count==1);
+		Require((string)Prop(patchFiles.Items[0],"FileName")=="B.pdf","Patch open");
+		nav.SelectedIndex=7;
+		Require(((DataGrid)((FrameworkElement)body.Content).FindName("_Files")).Items.Count==0,"Rename shared patch list");
+		nav.SelectedIndex=0;
+		Require(body.Content==patch && patchFiles.Items.Count==1,"Patch list lost");
 		nav.SelectedIndex=6;
 		var render=(FrameworkElement)body.Content;
 		var input=(FilePickerBox)render.FindName("_Source");

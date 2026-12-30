@@ -17,7 +17,6 @@ namespace PDFPatcher.Functions
 		/// <returns>旧功能页控件；没有对应旧页面时为 null。</returns>
 		public static FunctionControl Create(Function function) {
 			switch (function) {
-				case Function.Patcher: return new PatcherControl();
 				case Function.Merger: return new MergerControl();
 				case Function.BookmarkGenerator: return new AutoBookmarkControl();
 				case Function.InfoExchanger: return new InfoExchangerControl();

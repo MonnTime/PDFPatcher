@@ -1,4 +1,4 @@
-<UserControl x:Class="PDFPatcher.Views.Pages.RenamePage"
+<UserControl x:Class="PDFPatcher.Views.Pages.PdfListPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:PDFPatcher.Views.Controls"
@@ -17,7 +17,7 @@
 					<AccessText Text="添加文件(_T)" />
 				</StackPanel>
 			</Button>
-			<Button Content="▾" Padding="8,4" Margin="2,0,8,0" Click="Recent_Click" ToolTip="最近文件" />
+			<Button x:Name="_Recent" Content="▾" Padding="8,4" Margin="2,0,8,0" Click="Recent_Click" ToolTip="最近文件" AutomationProperties.Name="最近文件" />
 			<Button Content="排序 ▾" Click="Menu_Click" Margin="0,0,8,0">
 				<Button.ContextMenu>
 					<ContextMenu>
@@ -80,15 +80,15 @@
 			</StackPanel>
 		</Grid>
 		<DockPanel Grid.Row="2" Margin="0,16,0,12">
-			<Label Content="命名模板(_M)：" Target="{Binding ElementName=_Target}" VerticalAlignment="Center" />
+			<Label x:Name="_TargetLabel" Target="{Binding ElementName=_Target}" VerticalAlignment="Center" />
 			<controls:FilePickerBox x:Name="_Target" IsTarget="True" Text="{Binding Template}"
 			                        BrowseSelectedFiles="Target_Selected" />
 		</DockPanel>
 		<DockPanel Grid.Row="3">
-			<Button DockPanel.Dock="Right" Content="重命名文件(_C)" Style="{StaticResource AccentButtonStyle}"
-			        Margin="8,0,0,0" IsDefault="True" Click="Rename_Click" />
-			<Button DockPanel.Dock="Right" Content="测试命名模板" Click="Preview_Click" />
-			<CheckBox Content="保留原始文件" IsChecked="{Binding KeepSource}" VerticalAlignment="Center" />
+			<Button x:Name="_Apply" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}"
+			        Margin="8,0,0,0" IsDefault="True" />
+			<Button x:Name="_Options" DockPanel.Dock="Right" />
+			<CheckBox x:Name="_Choice" VerticalAlignment="Center" />
 		</DockPanel>
 	</Grid>
 </UserControl>

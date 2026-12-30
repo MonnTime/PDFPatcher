@@ -150,14 +150,29 @@ partial class SaveDocumentTests {
 			Require(Drag(source,data,DragDrop.PreviewDropEvent).Handled && source.Files.SequenceEqual(new[]{B,C})
 				&& ((ComboBox)images.FindName("_Target")).Text=="preserved" && nav.SelectedIndex==index && docs.Items.Count==1,"Image drop "+index);
 		}
-		nav.SelectedIndex=7;
-		Until(()=>true);
-		var grid=(DataGrid)((FrameworkElement)content.Content).FindName("_Files");
-		Require(Drag(grid,data,DragDrop.PreviewDropEvent).Handled,"Grid drop");
-		Until(()=>grid.Items.Count==2 && grid.IsEnabled);
-		Require(nav.SelectedIndex==7 && docs.Items.Count==1,"Grid opened editor");
+		foreach(var index in new[]{0,7}) {
+			nav.SelectedIndex=index;
+			Until(()=>true);
+			var grid=(DataGrid)((FrameworkElement)content.Content).FindName("_Files");
+			Require(grid.Items.Count==0 && Drag(grid,data,DragDrop.PreviewDropEvent).Handled,"Grid drop "+index);
+			Require(Drag(grid,new DataObject(DataFormats.FileDrop,new[]{A}),DragDrop.PreviewDropEvent).Effects==DragDropEffects.None,"Busy grid drop");
+			Until(()=>grid.Items.Count==2 && grid.IsEnabled);
+			Require(nav.SelectedIndex==index && docs.Items.Count==1,"Grid opened editor");
+			if(index==0) {
+				var patch=(FrameworkElement)content.Content;
+				_Runner=Field(Window,"_Runner");
+				Require(Drag(grid,new DataObject(DataFormats.FileDrop,new[]{B}),DragDrop.PreviewDropEvent).Handled,"patch source");
+				Until(()=>grid.IsEnabled && grid.Items.Count==1);
+				var original=Hash(A);
+				((FilePickerBox)patch.FindName("_Target")).SetCurrentValue(FilePickerBox.TextProperty,A);
+				var log=Execute("hidden editor protected",false,0,delegate {
+					((Button)patch.FindName("_Apply")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+				});
+				Require(log.Contains("不能覆盖编辑器") && Hash(A)==original,log);
+			}
+		}
 		var header=(UIElement)Window.FindName("_HeaderTitle");
-		Require(!Drag(header,new DataObject("PDFPatcher.RenameRows",true),DragDrop.DropEvent).Handled,"Row drop");
+		Require(!Drag(header,new DataObject("PDFPatcher.PdfRows",true),DragDrop.DropEvent).Handled,"Row drop");
 		var bad=new DataObject(DataFormats.FileDrop,new[]{"missing.pdf",Path.GetDirectoryName(A),Path.Combine(Path.GetDirectoryName(A),"bad.png")});
 		Require(Drag(header,bad,DragDrop.DropEvent).Effects==DragDropEffects.None && nav.SelectedIndex==7,"Invalid drop");
 		Require(Drag(header,data,DragDrop.DragOverEvent).Effects==DragDropEffects.Copy,"Drag feedback");

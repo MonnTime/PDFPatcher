@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -13,21 +14,20 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using PDFPatcher.Common;
 using PDFPatcher.Model;
-using PDFPatcher.Services;
 using PDFPatcher.ViewModels;
-using PDFPatcher.Views.Dialogs;
 
 namespace PDFPatcher.Views.Pages
 {
-	public partial class RenamePage : UserControl
+	// 两个批量页面共享列表交互；每个实例独立持有文件、选择、排序及目标模板。
+	public partial class PdfListPage : UserControl
 	{
-		readonly RenameViewModel _Model;
+		readonly PdfListViewModel _Model;
 		Point? _DragStart;
 		SourceItem.Pdf[] _DraggedItems;
 
-		internal RenamePage(OperationRunner runner) {
+		internal PdfListPage(PdfListViewModel model) {
 			InitializeComponent();
-			DataContext = _Model = new RenameViewModel(runner);
+			DataContext = _Model = model;
 			_Target.SuggestFileName = () => {
 				var source = _Files.Items.Cast<SourceItem.Pdf>().FirstOrDefault();
 				return source == null ? null
@@ -58,6 +58,7 @@ namespace PDFPatcher.Views.Pages
 		void Add_Click(object sender, RoutedEventArgs e) => OpenFiles();
 
 		void Recent_Click(object sender, RoutedEventArgs e) {
+			if (!IsEnabled || AppContext.MainForm.IsTaskBusy) return;
 			var files = AppContext.Recent.SourcePdfFiles;
 			if (files.Count == 0) {
 				OpenFiles();
@@ -66,6 +67,7 @@ namespace PDFPatcher.Views.Pages
 			var menu = new ContextMenu();
 			foreach (var path in files) {
 				var item = new MenuItem { Header = new TextBlock { Text = FileHelper.GetEllipticPath(path, 50) }, ToolTip = path };
+				AutomationProperties.SetName(item, path);
 				item.Click += (s, args) => AddFiles(new[] { path });
 				menu.Items.Add(item);
 			}
@@ -106,7 +108,7 @@ namespace PDFPatcher.Views.Pages
 			var selected = new HashSet<SourceItem.Pdf>(_Files.SelectedItems.Cast<SourceItem.Pdf>());
 			_DraggedItems = _Files.Items.Cast<SourceItem.Pdf>().Where(selected.Contains).ToArray();
 			try {
-				DragDrop.DoDragDrop(_Files, new DataObject("PDFPatcher.RenameRows", true), DragDropEffects.Move);
+				DragDrop.DoDragDrop(_Files, new DataObject("PDFPatcher.PdfRows", true), DragDropEffects.Move);
 			}
 			finally {
 				_DraggedItems = null;
@@ -114,14 +116,15 @@ namespace PDFPatcher.Views.Pages
 		}
 
 		void Files_DragOver(object sender, DragEventArgs e) {
-			e.Effects = _DraggedItems != null ? DragDropEffects.Move
+			e.Effects = !IsEnabled || AppContext.MainForm.IsTaskBusy ? DragDropEffects.None
+				: _DraggedItems != null ? DragDropEffects.Move
 				: e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
 			e.Handled = true;
 		}
 
 		void Files_Drop(object sender, DragEventArgs e) {
 			e.Handled = true;
-			if (AppContext.MainForm.IsTaskBusy) {
+			if (!IsEnabled || AppContext.MainForm.IsTaskBusy) {
 				e.Effects = DragDropEffects.None;
 				return;
 			}
@@ -159,7 +162,7 @@ namespace PDFPatcher.Views.Pages
 
 		internal bool IsAddingFiles { get; private set; }
 
-		async void AddFiles(string[] paths, int? position = null) {
+		internal async void AddFiles(string[] paths, int? position = null) {
 			if (!IsEnabled || AppContext.MainForm.IsTaskBusy || paths.Length == 0 || !CommitEdits()) {
 				return;
 			}
@@ -204,7 +207,7 @@ namespace PDFPatcher.Views.Pages
 			}
 		}
 
-		bool CommitEdits() => _Files.CommitEdit(DataGridEditingUnit.Cell, true)
+		internal bool CommitEdits() => _Files.CommitEdit(DataGridEditingUnit.Cell, true)
 			&& _Files.CommitEdit(DataGridEditingUnit.Row, true);
 
 		void Refresh_Click(object sender, RoutedEventArgs e) => Refresh(AppContext.Encodings.DocInfoEncoding);
@@ -287,7 +290,7 @@ namespace PDFPatcher.Views.Pages
 			}
 		}
 
-		void SortNames(bool natural, bool descending) {
+		internal void SortNames(bool natural, bool descending) {
 			if (!CommitEdits()) {
 				return;
 			}
@@ -313,27 +316,7 @@ namespace PDFPatcher.Views.Pages
 			}
 		}
 
-		void Preview_Click(object sender, RoutedEventArgs e) {
-			if (CommitEdits() && _Model.Validate()) {
-				new RenamePreviewDialog {
-					Owner = Window.GetWindow(this),
-					DataContext = _Model.Preview(_Files.Items.Cast<SourceItem.Pdf>())
-				}.ShowDialog();
-			}
-		}
-
-		void Rename_Click(object sender, RoutedEventArgs e) => RunDefaultAction();
-
-		internal void RunDefaultAction() {
-			if (AppContext.MainForm.IsTaskBusy || !CommitEdits()) {
-				return;
-			}
-			if (String.IsNullOrWhiteSpace(_Model.Template) && !_Target.BrowseFile()) {
-				return;
-			}
-			if (_Model.Validate()) {
-				_Model.Rename(_Files.Items.Cast<SourceItem.Pdf>().ToList());
-			}
-		}
+		internal bool PrepareTarget() => IsEnabled && !AppContext.MainForm.IsTaskBusy && CommitEdits()
+			&& (!String.IsNullOrWhiteSpace(_Model.Template) || _Target.BrowseFile());
 	}
 }

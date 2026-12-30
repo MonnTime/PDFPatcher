@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using PDFPatcher.Common;
@@ -11,13 +10,10 @@ using PDFPatcher.Services;
 namespace PDFPatcher.ViewModels
 {
 	/// <summary>预览和实际重命名都使用原有的文件名展开规则。</summary>
-	internal sealed class RenameViewModel
+	internal sealed class RenameViewModel : PdfListViewModel
 	{
 		readonly OperationRunner _Runner;
-		public ObservableCollection<SourceItem.Pdf> Files { get; } = new();
-		public string Template { get; set; } = String.Empty;
 		public bool KeepSource { get; set; } = true;
-		public bool AutoClear { get; set; } = true;
 
 		internal RenameViewModel(OperationRunner runner) {
 			_Runner = runner;

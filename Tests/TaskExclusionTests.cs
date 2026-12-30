@@ -124,13 +124,13 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS deferred forward");
 	}
-	static void CheckRename(string[] files,string other) {
+	static void CheckList(int index,string[] files,string other) {
 		var navigation=(ListBox)Window.FindName("_Navigation");
-		navigation.SelectedIndex=7;
+		navigation.SelectedIndex=index;
 		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
 		var add=page.GetType().GetMethod("AddFiles",Instance);
 		add.Invoke(page,new object[]{files,null});
-		Require(Locked() && !navigation.IsEnabled,"Rename busy");
+		Require(Locked() && !navigation.IsEnabled,"List busy");
 		Previous.ExecuteCommand("OpenFile",other);
 		Require(!((BackgroundWorker)Field(Previous,"_AddDocumentWorker")).IsBusy,"Overlap rename");
 		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -142,7 +142,33 @@ partial class SaveDocumentTests {
 		Until(()=>!Locked());
 		Require(list.Items.Count==1 && page.IsEnabled,"Rename retry");
 		Result("成功",1,1);
-		Console.WriteLine("PASS rename lock and retry");
+		if(index==0) {
+			var model=page.DataContext;
+			var clear=model.GetType().GetProperty("AutoClear");
+			clear.SetValue(model,false,null);
+			var button=(Button)page.FindName("_Recent");
+			button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			var item=button.ContextMenu.Items.Cast<MenuItem>().First(i=>(string)i.ToolTip==other);
+			button.ContextMenu.IsOpen=false;
+			add.Invoke(page,new object[]{files,null});
+			clear.SetValue(model,true,null);
+			item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+			add.Invoke(page,new object[]{new[]{other},null});
+			page.GetType().GetMethod("RunDefaultAction",Instance).Invoke(page,null);
+			Require(Locked() && list.Items.Count==1 && !(bool)Prop(Field(Window,"_Runner"),"IsBusy"),"Reentry during load");
+			Until(()=>!Locked());
+			Require(list.Items.Count==13,"List cleared during load");
+			Result("成功",12,12);
+			clear.SetValue(model,false,null);
+			add.Invoke(page,new object[]{new[]{"missing.pdf"},null});
+			Until(()=>!Locked());
+			Require(_Error!=null && list.Items.Count==13 && page.IsEnabled,"Missing source");
+			_Error=null;
+			add.Invoke(page,new object[]{new[]{other},null});
+			Until(()=>!Locked());
+			Require(list.Items.Count==14 && _Error==null,"Retry after load error");
+		}
+		Console.WriteLine("PASS WPF list "+index+" lock and retry");
 	}
 	static void CheckPage(int index,string[] files,string other) {
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=index;
@@ -218,10 +244,10 @@ partial class SaveDocumentTests {
 				var ctx=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext");
 				var history=ctx.GetProperty("Recent",BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic).GetValue(null,null);
 				((System.Collections.IList)Prop(history,"SourcePdfFiles")).Add(other);
-				CheckPage(0,files,other);
-				CheckRename(files,other);
-				CheckForward(other);
 				CheckPage(1,files,other);
+				CheckList(0,files,other);
+				CheckList(7,files,other);
+				CheckForward(other);
 				CheckPage(9,files,other);
 			}
 			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }

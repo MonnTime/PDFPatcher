@@ -60,17 +60,29 @@ class RecentExitTests : ExtractPageTests {
 				var root=AutomationElement.FromHandle(p.MainWindowHandle);
 				((SelectionItemPattern)Find(root,ControlType.ListItem)[page].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 				Thread.Sleep(550);
-				int before=Rows(p);
+				bool patch=page==0;
+				int before=patch?Find(root,ControlType.DataItem).Length:Rows(p);
 				if(mode!="plain") {
-					var bar=Find(root,ControlType.ToolBar).First(b=>Find(b,ControlType.Button).Any(x=>x.Current.Name.StartsWith(label)));
-					var add=Find(bar,ControlType.Button).First(x=>x.Current.Name.StartsWith(label));
-					Click(p,bar,add,true);
+					var bar=patch?root:Find(root,ControlType.ToolBar).First(b=>Find(b,ControlType.Button).Any(x=>x.Current.Name.StartsWith(label)));
+					var add=Find(bar,ControlType.Button).First(x=>patch?x.Current.AutomationId=="_Recent":x.Current.Name.StartsWith(label));
+					if(patch)((InvokePattern)add.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+					else Click(p,bar,add,true);
 					Thread.Sleep(500);
 					var windows=AutomationElement.RootElement.FindAll(TreeScope.Children,
 						new PropertyCondition(AutomationElement.ProcessIdProperty,p.Id));
 					var menu=windows.Cast<AutomationElement>().SelectMany(w=>Find(w,ControlType.MenuItem))
 						.First(x=>x.Current.Name.EndsWith("A.pdf"));
-					if(mode=="dismiss") Click(p,bar,add,true);
+					if(mode=="dismiss" && patch) {
+						menu.SetFocus();
+						var r=menu.Current.BoundingRectangle;
+						var popup=WindowFromPoint(new System.Drawing.Point((int)(r.Left+5),(int)(r.Top+5)));
+						int pid;
+						GetWindowThreadProcessId(popup,out pid);
+						Require(pid==p.Id,"Unexpected menu owner");
+						PostMessage(popup,0x100,(IntPtr)27,IntPtr.Zero);
+						PostMessage(popup,0x101,(IntPtr)27,IntPtr.Zero);
+					}
+					else if(mode=="dismiss") Click(p,bar,add,true);
 					else if(mode=="click") Click(p,null,menu,false);
 					else ((InvokePattern)menu.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 					Thread.Sleep(1000);
@@ -79,7 +91,7 @@ class RecentExitTests : ExtractPageTests {
 					}
 					catch(ElementNotAvailableException) { /* 已销毁的弹出菜单 */ }
 				}
-				int after=Rows(p);
+				int after=patch?Find(root,ControlType.DataItem).Length:Rows(p);
 				Require(before==0 && (page==10?after>0:after==(mode=="plain" || mode=="dismiss"?0:1)),"Rows "+before+" -> "+after);
 				Require(p.WaitForInputIdle(5000) && p.CloseMainWindow() && p.WaitForExit(20000),"Normal close");
 				using(var log=new EventLog("Application")) {

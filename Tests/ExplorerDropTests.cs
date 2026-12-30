@@ -95,25 +95,26 @@ partial class SaveDocumentTests {
 				DragMouse(explorer,Inside(other,36),app,Inside(source,60));
 				Require(picker.Current.Value==second,"Source picker");
 				Console.WriteLine("PASS Explorer -> extraction source");
-				((SelectionItemPattern)nav[7].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
-				Thread.Sleep(400);
-				var grid=ById(root,"_Files").Single();
-				((SelectionItemPattern)sample.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
-				((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).AddToSelection();
-				DragMouse(explorer,Inside(sample,36),app,Inside(grid,100));
-				var rows=(GridPattern)grid.GetCurrentPattern(GridPattern.Pattern);
-				Require(rows.Current.RowCount==2,"Grid count "+rows.Current.RowCount);
-				var first=rows.GetItem(0,0);
-				var last=rows.GetItem(1,0);
-				var originalName=first.Current.Name;
-				var lastName=last.Current.Name;
-				Console.WriteLine("Grid: "+originalName+", "+lastName);
-				var end=Inside(last,40);
-				end.Y=(int)last.Current.BoundingRectangle.Bottom-3;
-				DragMouse(app,Inside(first,40),app,end);
-				Require(originalName!=lastName && rows.GetItem(0,0).Current.Name==lastName &&
-					rows.GetItem(1,0).Current.Name==originalName,"Reorder");
-				Console.WriteLine("PASS Explorer -> rename and mouse reorder");
+				foreach(var index in new[]{0,7}) {
+					((SelectionItemPattern)nav[index].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+					Thread.Sleep(400);
+					var grid=ById(root,"_Files").Single();
+					((SelectionItemPattern)sample.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+					((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).AddToSelection();
+					DragMouse(explorer,Inside(sample,36),app,Inside(grid,100));
+					var rows=(GridPattern)grid.GetCurrentPattern(GridPattern.Pattern);
+					Require(rows.Current.RowCount==2,"Grid count "+rows.Current.RowCount);
+					var first=rows.GetItem(0,0);
+					var last=rows.GetItem(1,0);
+					var originalName=first.Current.Name;
+					var lastName=last.Current.Name;
+					var end=Inside(last,40);
+					end.Y=(int)last.Current.BoundingRectangle.Bottom-3;
+					DragMouse(app,Inside(first,40),app,end);
+					Require(originalName!=lastName && rows.GetItem(0,0).Current.Name==lastName &&
+						rows.GetItem(1,0).Current.Name==originalName,"Reorder");
+					Console.WriteLine("PASS Explorer -> list "+index+" and mouse reorder");
+				}
 				Require(p.CloseMainWindow() && p.WaitForExit(10000) && p.ExitCode==0 && Hash(file)==hash,"Exit");
 			}
 			finally {

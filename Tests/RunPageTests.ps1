@@ -1,4 +1,4 @@
-param([ValidateSet('OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -22,7 +22,7 @@ try {
         $sources += "$PSScriptRoot\SaveDocumentTests.cs","$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\ReleaseClose.cs",
             "/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }
-    if ($Suite -in 'RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
+    if ($Suite -in 'PatcherPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
     & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$work\$Suite.exe" "/main:$Suite" `
         "/r:$fx\WPF\PresentationFramework.dll" "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" `
         /r:System.Xaml.dll /r:System.Windows.Forms.dll "/r:$work\PDFPatcher.exe" "/r:$work\itextsharp.dll" `
@@ -36,6 +36,26 @@ try {
         }
         & "$work\$Suite.exe"
         if ($LASTEXITCODE) { throw "$Suite failed" }
+        if ($Suite -eq 'PatcherPageTests') {
+            $baseline = Join-Path $PSScriptRoot '..\baseline'
+            if (Test-Path "$baseline\PDFPatcher.exe") {
+                $old = New-Item -ItemType Directory -Path "$work\baseline"
+                Copy-Item "$baseline\*" $old -Recurse -Exclude AppConfig.json,OCR
+                Copy-Item "$old\PDFPatcher.exe.config" "$old\PatcherComparison.exe.config"
+                & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$old\PatcherComparison.exe" `
+                    "/r:$old\PDFPatcher.exe" "/r:$old\itextsharp.dll" "$PSScriptRoot\PatcherComparison.cs"
+                if ($LASTEXITCODE) { throw 'Baseline test compilation failed' }
+                & "$old\PatcherComparison.exe"
+                if ($LASTEXITCODE) { throw 'Patch comparison failed' }
+            }
+            else { Write-Warning 'No baseline (05a05fa); patch comparison NOT RUN' }
+            $saved = [IO.File]::ReadAllBytes("$work\AppConfig.json")
+            foreach ($mode in 'cancel','wait') {
+                [IO.File]::WriteAllBytes("$work\AppConfig.json",$saved)
+                & "$work\$Suite.exe" $mode
+                if ($LASTEXITCODE) { throw "$Suite close $mode failed" }
+            }
+        }
         if ($Suite -eq 'OcrPageTests' -and $OcrArchives) {
             foreach ($mode in 'cancel','wait') {
                 & "$work\$Suite.exe" $mode

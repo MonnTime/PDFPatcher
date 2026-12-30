@@ -1,0 +1,234 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.PatcherOptionsDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019"
+	ui:WindowHelper.UseModernWindowStyle="True" Title="修改 PDF 文档设置" WindowStartupLocation="CenterOwner"
+	Width="860" Height="580" MinWidth="660" MinHeight="420" FontSize="14">
+	<Window.Resources>
+		<Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+			<Setter Property="Margin" Value="0,4,16,4" />
+		</Style>
+		<Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+			<Setter Property="AutoGenerateColumns" Value="False" />
+			<Setter Property="CanUserAddRows" Value="False" />
+			<Setter Property="CanUserSortColumns" Value="False" />
+			<Setter Property="HeadersVisibility" Value="Column" />
+			<Setter Property="GridLinesVisibility" Value="Horizontal" />
+		</Style>
+		<Style x:Key="Heading" TargetType="TextBlock">
+			<Setter Property="Margin" Value="0,16,0,8" />
+			<Setter Property="FontWeight" Value="SemiBold" />
+		</Style>
+	</Window.Resources>
+	<DockPanel Margin="16">
+		<DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+			<Button DockPanel.Dock="Right" Content="取消" IsCancel="True" MinWidth="84" Margin="8,0,0,0" />
+			<Button DockPanel.Dock="Right" x:Name="_Accept" Content="确定" IsDefault="True" MinWidth="84"
+				Style="{StaticResource AccentButtonStyle}" Click="Accept_Click" />
+			<Button x:Name="_Reset" Content="还原默认设置" HorizontalAlignment="Left" Click="Reset_Click" />
+		</DockPanel>
+		<TabControl x:Name="_Tabs">
+			<TabControl.ItemContainerStyle>
+				<Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+					<Setter Property="Padding" Value="10,8" />
+				</Style>
+			</TabControl.ItemContainerStyle>
+			<TabItem Header="页面尺寸">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12,0,12,12">
+						<TextBlock Style="{StaticResource Heading}" Text="页面布局及尺寸（厘米）" />
+						<WrapPanel>
+							<ComboBox x:Name="_Paper" MinWidth="230" SelectionChanged="Paper_Changed" />
+							<Label Content="宽" Margin="12,0,0,0" />
+							<ui:NumberBox x:Name="_Width" Width="100" Minimum="0" Maximum="999" SmallChange="0.1" />
+							<Label Content="高" Margin="12,0,0,0" />
+							<ui:NumberBox x:Name="_Height" Width="100" Minimum="0" Maximum="999" SmallChange="0.1" />
+						</WrapPanel>
+						<WrapPanel Margin="0,12,0,4">
+							<ComboBox x:Name="_Horizontal" Width="130" />
+							<ComboBox x:Name="_Vertical" Width="130" Margin="8,0,16,0" />
+							<CheckBox x:Name="_Rotate" Content="适应原始内容纵横方向" IsChecked="{Binding UnifiedPageSettings.AutoRotation}" />
+							<CheckBox x:Name="_Scale" Content="按比例缩放至页面边缘" IsChecked="{Binding UnifiedPageSettings.ScaleContent}" />
+						</WrapPanel>
+						<TextBlock Style="{StaticResource Heading}" Text="调整页边留白" />
+						<WrapPanel>
+							<ComboBox x:Name="_Unit" Width="220" Margin="0,0,16,0">
+								<ComboBoxItem Content="厘米" />
+								<ComboBoxItem Content="相对原页面尺寸比例" />
+							</ComboBox>
+							<CheckBox x:Name="_Sync" Content="同步调整四边留白" />
+						</WrapPanel>
+						<WrapPanel Margin="0,12,0,8">
+							<Label Content="上" /><ui:NumberBox x:Name="_Top" Minimum="-99" Maximum="99" SmallChange="0.1" Width="92" />
+							<Label Content="下" /><ui:NumberBox x:Name="_Bottom" Minimum="-99" Maximum="99" SmallChange="0.1" Width="92" />
+							<Label Content="左" /><ui:NumberBox x:Name="_Left" Minimum="-99" Maximum="99" SmallChange="0.1" Width="92" />
+							<Label Content="右" /><ui:NumberBox x:Name="_Right" Minimum="-99" Maximum="99" SmallChange="0.1" Width="92" />
+						</WrapPanel>
+						<TextBlock TextWrapping="Wrap" Text="正值增加留白，负值裁减。相对比例 0.1 表示原页面宽度或高度的 10%。切换单位时保留输入数值。" />
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="阅读方式">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12,0,12,12" DataContext="{Binding ViewerPreferences}">
+						<TextBlock Style="{StaticResource Heading}" Text="打开文档时" />
+						<WrapPanel>
+							<Label Content="页面布局" /><ComboBox x:Name="_View" MinWidth="155" />
+							<Label Content="阅读方向" /><ComboBox x:Name="_Direction" MinWidth="125" />
+							<Label Content="初始模式" /><ComboBox x:Name="_Mode" MinWidth="145" />
+						</WrapPanel>
+						<TextBlock Style="{StaticResource Heading}" Text="书签及链接" />
+						<WrapPanel>
+							<ComboBox x:Name="_BookmarkState" Width="140" Margin="0,0,16,0" />
+							<CheckBox Content="删除目标缩放比例" IsChecked="{Binding RemoveZoomRate}" />
+							<CheckBox Content="强制使用内部链接" IsChecked="{Binding ForceInternalLink}" />
+						</WrapPanel>
+						<CheckBox x:Name="_SpecifyViewer" Margin="0,16,0,4" Content="指定阅读器界面设置" IsChecked="{Binding SpecifyViewerPreferences}" />
+						<WrapPanel IsEnabled="{Binding IsChecked, ElementName=_SpecifyViewer}">
+							<CheckBox Content="隐藏菜单" IsChecked="{Binding HideMenu}" />
+							<CheckBox Content="隐藏工具栏" IsChecked="{Binding HideToolbar}" />
+							<CheckBox Content="隐藏程序界面" IsChecked="{Binding HideUI}" />
+							<CheckBox Content="适合窗口" IsChecked="{Binding FitWindow}" />
+							<CheckBox Content="窗口居中" IsChecked="{Binding CenterWindow}" />
+							<CheckBox Content="显示文档标题" IsChecked="{Binding DisplayDocTitle}" />
+						</WrapPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="清理">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12,0,12,12">
+						<TextBlock Style="{StaticResource Heading}" Text="文档" />
+						<WrapPanel>
+							<CheckBox x:Name="_RemoveBookmarks" Content="删除导航书签" IsChecked="{Binding RemoveBookmarks}" />
+							<CheckBox Content="清除所有附件" IsChecked="{Binding RemoveAttachments}" />
+							<CheckBox Content="尝试修复文档错误" IsChecked="{Binding FixContents}" />
+							<CheckBox Content="清除复制、打印等限制" IsChecked="{Binding RemoveUsageRights}" />
+							<CheckBox Content="删除 XML 元数据属性" IsChecked="{Binding RemoveXmlMetadata}" />
+							<CheckBox Content="禁止打开文档时自动执行动作" IsChecked="{Binding RemoveDocAutoActions}" />
+						</WrapPanel>
+						<TextBlock Style="{StaticResource Heading}" Text="页面" />
+						<WrapPanel>
+							<CheckBox Content="清除所有批注" IsChecked="{Binding RemoveAnnotations}" />
+							<CheckBox Content="清除链接批注" IsChecked="{Binding RemovePageLinks}" />
+							<CheckBox Content="清除所有表单" IsChecked="{Binding RemovePageForms}" />
+							<CheckBox Content="清除缩略图" IsChecked="{Binding RemovePageThumbnails}" />
+							<CheckBox Content="清除所有文本" IsChecked="{Binding RemovePageTextBlocks}" />
+							<CheckBox Content="删除页面 XML 元数据" IsChecked="{Binding RemovePageMetaData}" />
+							<CheckBox Content="禁止页面自动执行动作" IsChecked="{Binding RemovePageAutoActions}" />
+						</WrapPanel>
+						<WrapPanel Margin="0,12,0,0">
+							<Label Content="清除页面开头" /><ui:NumberBox x:Name="_Leading" Minimum="0" Maximum="100" Width="90" />
+							<Label Content="条指令，结尾" /><ui:NumberBox x:Name="_Trailing" Minimum="0" Maximum="100" Width="90" />
+							<Label Content="条指令" />
+						</WrapPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="压缩">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12,0,12,12">
+						<TextBlock Style="{StaticResource Heading}" Text="无损压缩" />
+						<CheckBox Content="压缩索引表和书签" IsChecked="{Binding FullCompression}" />
+						<CheckBox x:Name="_Jbig" Content="优化黑白图片压缩率" IsChecked="{Binding RecompressWithJbig2}" />
+						<TextBlock Style="{StaticResource Heading}" Text="有损压缩" />
+						<StackPanel IsEnabled="{Binding IsChecked, ElementName=_Jbig}">
+							<CheckBox x:Name="_Binary" Content="尽量将图片转成黑白" IsChecked="{Binding RecompressImageToBinary}" />
+							<StackPanel Margin="18,0,0,0" IsEnabled="{Binding IsChecked, ElementName=_Binary}">
+								<RadioButton x:Name="_Dither" GroupName="Binary" Content="抖动图像（用斑点模拟灰度）" />
+								<WrapPanel>
+									<RadioButton x:Name="_UseThreshold" GroupName="Binary" Content="门限值约束（值越大，图片笔画越粗）" />
+									<ui:NumberBox x:Name="_Threshold" Minimum="1" Maximum="255" Width="100" IsEnabled="{Binding IsChecked, ElementName=_UseThreshold}" />
+								</WrapPanel>
+							</StackPanel>
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="文档属性">
+				<ScrollViewer VerticalScrollBarVisibility="Auto">
+					<StackPanel Margin="12" DataContext="{Binding MetaData}">
+						<CheckBox x:Name="_SpecifyMetadata" Content="统一使用以下文档属性（优先于同名信息文件和列表）" IsChecked="{Binding SpecifyMetaData}" />
+						<StackPanel x:Name="_Metadata" IsEnabled="{Binding IsChecked, ElementName=_SpecifyMetadata}">
+							<DockPanel Margin="0,8"><Label Width="80" Content="标题" /><TextBox Text="{Binding Title}" /></DockPanel>
+							<DockPanel Margin="0,8"><Label Width="80" Content="作者" /><TextBox x:Name="_Author" Text="{Binding Author}" /></DockPanel>
+							<DockPanel Margin="0,8"><Label Width="80" Content="主题" /><TextBox Text="{Binding Subject}" /></DockPanel>
+							<DockPanel Margin="0,8"><Label Width="80" Content="关键词" /><TextBox Text="{Binding Keywords}" /></DockPanel>
+							<TextBlock Text="右键可插入 &lt;源文件名&gt; 或 &lt;源目录名&gt;。" Margin="80,0,0,8" />
+							<CheckBox Content="重写扩展标记（XML）元数据属性" IsChecked="{Binding RewriteXmp}" />
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="页码标签">
+				<DockPanel Margin="12">
+					<StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+						<Button Content="添加标签" Click="AddLabel_Click" /><Button Content="删除所选" Click="RemoveLabel_Click" Margin="8,0" />
+					</StackPanel>
+					<DataGrid x:Name="_Labels">
+						<DataGrid.Columns>
+							<DataGridTextColumn Header="实际页码" Width="*" Binding="{Binding PageNumber, ValidatesOnExceptions=True}" />
+							<DataGridTextColumn Header="起始编号" Width="*" Binding="{Binding StartPage, ValidatesOnExceptions=True}" />
+							<DataGridComboBoxColumn x:Name="_LabelStyle" Header="样式" Width="2*" SelectedItemBinding="{Binding Style}" />
+							<DataGridTextColumn Header="前缀" Width="2*" Binding="{Binding Prefix}" />
+						</DataGrid.Columns>
+					</DataGrid>
+				</DockPanel>
+			</TabItem>
+			<TabItem Header="页面设置">
+				<DockPanel Margin="12">
+					<WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+						<Button Content="添加设置" Click="AddRange_Click" /><Button Content="删除所选" Click="RemoveRange_Click" Margin="8,0" />
+						<Label Content="页码留空代表全部，例如 1-3,5,-1。设置按列表顺序生效。" />
+					</WrapPanel>
+					<DataGrid x:Name="_Ranges">
+						<DataGrid.Columns>
+							<DataGridTextColumn Header="页码范围" Width="2*" Binding="{Binding PageRanges}" />
+							<DataGridComboBoxColumn x:Name="_Filter" Header="页面筛选" Width="2*" SelectedValueBinding="{Binding Filter}" />
+							<DataGridComboBoxColumn x:Name="_Rotation" Header="旋转方向" Width="2*" SelectedValueBinding="{Binding Rotation}" />
+						</DataGrid.Columns>
+					</DataGrid>
+				</DockPanel>
+			</TabItem>
+			<TabItem Header="替换字体">
+				<DockPanel Margin="12">
+					<WrapPanel DockPanel.Dock="Top">
+						<CheckBox Content="嵌入汉字库" IsChecked="{Binding EmbedFonts}" />
+						<CheckBox x:Name="_Substitute" Content="允许替换字体" IsChecked="{Binding EnableFontSubstitutions}" />
+						<CheckBox Content="同时删除文本尾随空格" IsEnabled="{Binding ElementName=_Substitute, Path=IsChecked}" IsChecked="{Binding TrimTrailingWhiteSpace}" />
+					</WrapPanel>
+					<WrapPanel DockPanel.Dock="Top" Margin="0,4,0,8">
+						<Button x:Name="_ListFonts" Content="列出文档字体…" Click="ListFonts_Click" Margin="0,0,8,0" />
+						<Button Content="添加替换" Click="AddFont_Click" />
+						<Button Content="删除所选" Click="RemoveFont_Click" Margin="8,0" />
+					</WrapPanel>
+					<DataGrid x:Name="_Fonts" IsEnabled="{Binding ElementName=_Substitute, Path=IsChecked}" MinColumnWidth="90">
+						<DataGrid.ContextMenu>
+							<ContextMenu>
+								<MenuItem Header="复制替换字体" Click="CopyFont_Click" />
+								<MenuItem Header="粘贴替换字体" Click="PasteFont_Click" />
+							</ContextMenu>
+						</DataGrid.ContextMenu>
+						<DataGrid.Columns>
+							<DataGridTextColumn Header="原字体" Width="130" Binding="{Binding OriginalFont}" />
+							<DataGridTemplateColumn Header="替换字体" Width="160">
+								<DataGridTemplateColumn.CellTemplate>
+									<DataTemplate><TextBlock Text="{Binding Substitution}" /></DataTemplate>
+								</DataGridTemplateColumn.CellTemplate>
+								<DataGridTemplateColumn.CellEditingTemplate>
+									<DataTemplate><ComboBox IsEditable="True" Loaded="Font_Loaded" Text="{Binding Substitution, UpdateSourceTrigger=PropertyChanged}" /></DataTemplate>
+								</DataGridTemplateColumn.CellEditingTemplate>
+							</DataGridTemplateColumn>
+							<DataGridTextColumn Header="原字符" Binding="{Binding OriginalCharacters}" />
+							<DataGridTextColumn Header="替换字符" Binding="{Binding SubstituteCharacters}" />
+							<DataGridComboBoxColumn x:Name="_Chinese" Header="简繁" Width="126" SelectedValueBinding="{Binding TraditionalChineseConversion}" />
+							<DataGridComboBoxColumn x:Name="_Numbers" Header="数字" Width="126" SelectedValueBinding="{Binding NumericWidthConversion}" />
+							<DataGridComboBoxColumn x:Name="_Letters" Header="字母" Width="126" SelectedValueBinding="{Binding AlphabeticWidthConversion}" />
+							<DataGridComboBoxColumn x:Name="_Punctuation" Header="符号" Width="126" SelectedValueBinding="{Binding PunctuationWidthConversion}" />
+						</DataGrid.Columns>
+					</DataGrid>
+				</DockPanel>
+			</TabItem>
+		</TabControl>
+	</DockPanel>
+</Window>

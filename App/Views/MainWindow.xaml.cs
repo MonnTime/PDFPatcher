@@ -228,6 +228,7 @@ namespace PDFPatcher.Views
 			}
 			if (!_Pages.TryGetValue(item.Function, out var page)) {
 				switch (item.Function) {
+					case Function.Patcher: page = new Pages.PatcherPage(_Runner); break;
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
 					case Function.Ocr: page = new Pages.OcrPage(_Runner); break;
 					case Function.ExtractPages: page = new Pages.ExtractPagesPage(_Runner); break;
@@ -303,7 +304,7 @@ namespace PDFPatcher.Views
 				}
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.OcrPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.RenamePage;
+			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.OcrPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -361,8 +362,14 @@ namespace PDFPatcher.Views
 				case Commands.Open when ActivePage is Pages.ExtractPagesPage extract:
 					extract.OpenFiles();
 					break;
-				case Commands.Open when ActivePage is Pages.RenamePage rename:
-					rename.OpenFiles();
+				case Commands.Open when ActivePage is Pages.PdfListPage list:
+					list.OpenFiles();
+					break;
+				case Commands.Options when ActivePage is Pages.PatcherPage patcher:
+					patcher.ShowOptions();
+					break;
+				case Commands.Action when ActivePage is Pages.PatcherPage patcher:
+					patcher.RunDefaultAction();
 					break;
 				case Commands.Action when ActivePage is Pages.ExtractPagesPage extract:
 					extract.RunDefaultAction();
@@ -484,6 +491,11 @@ namespace PDFPatcher.Views
 		/// <param name="function">目标功能。</param>
 		void SelectFunction(Function function) {
 			if (_Closing || HasFileTask) {
+				return;
+			}
+			if (function == Function.PatcherOptions) {
+				if (ActivePage is Pages.PatcherPage patcher) patcher.ShowOptions();
+				else Dialogs.PatcherOptionsDialog.Edit(this, null);
 				return;
 			}
 			foreach (var obj in _Navigation.Items) {
