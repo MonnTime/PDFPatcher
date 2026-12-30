@@ -56,7 +56,7 @@
 
 ## 3. 可选组件、部署和完整性
 
-**建议目录，尚未创建：**
+**组件目录（本机研发版已实现）：**
 
 ```text
 仓库/Components/RapidOCR/        worker.py、离线构建脚本、锁定清单、许可清单
@@ -235,7 +235,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 Navig
 git diff --check
 ```
 
-按顺序另跑 `ConfigurationTests`、`TaskExclusionTests`、`CloseTests`、`StartupTests`、`EditorDocumentTests` 和新增的 OCR 套件。页面测试前确认没有现有 PDFPatcher 实例。每次记录源码提交、操作系统、模型和组件版本、样本哈希、选项、页数、峰值、耗时、输出及复读差异。新增测试名是实施目标，当前仓库尚未提供。
+按顺序另跑 `ConfigurationTests`、`TaskExclusionTests`、`CloseTests`、`StartupTests`、`EditorDocumentTests` 和新增的 OCR 套件。页面测试前确认没有现有 PDFPatcher 实例。每次记录源码提交、操作系统、模型和组件版本、样本哈希、选项、页数、峰值、耗时、输出及复读差异。测试入口、生成样本及复测命令见[本机验收记录](OCR验证/产品验收/本机验收记录.md)第 2 节。
 
 ## 10. 发行与回退
 
@@ -248,4 +248,4 @@ git diff --check
 3. 按依赖逆序撤回界面切换、引擎适配和定位变更，尽量保留已验收的临时目录隔离、校验和输出保护。必要时恢复升级前配置副本，绝不删除或覆盖用户的 PDF、XML、TXT。
 4. 回退后复测无组件启动、旧语言与配置、MODI 环境、独立 XML 写回、现存文件保护及非 OCR 导航。记录最后安全版本和被停用范围。若无可安全写回的版本，明确禁用写回并提示原因。
 
-**当前交接：** 按第 9 节顺序实施，D 在发行验收时另审。研发授权不能作为 T2.6 或稳定版发行通过记录。
+**当前交接：** 第 9 节第 1～5 步已实施，第 6 步本机验证结果和待补测范围见[验收记录](OCR验证/产品验收/本机验收记录.md)。D 在发行验收时另审。研发授权不能作为 T2.6 或稳定版发行通过记录。
