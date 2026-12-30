@@ -59,6 +59,69 @@ class OcrWritebackTests : IDialogService {
 		var field = App.GetType("PDFPatcher.Common.FileHelper").GetField("__OverwriteMode",Static);
 		field.SetValue(null,Enum.Parse(field.FieldType,name));
 	}
+	static void Compound() {
+		var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(800,800));
+		var writer=PdfWriter.GetInstance(doc,File.Create("book.pdf"));
+		doc.Open();
+		var image=iTextSharp.text.Image.GetInstance(Path.GetFullPath("pic.png"));
+		new PdfOutline(writer.RootOutline,new PdfDestination(PdfDestination.FIT),"Keep chapter");
+		doc.Add(new iTextSharp.text.Paragraph("Native PDF label"));
+		writer.DirectContent.AddImage(image,400,0,0,120,15,400);
+		var field=new TextField(writer,new iTextSharp.text.Rectangle(50,600,250,630),"Entry");
+		field.Text="Keep value";
+		writer.AddAnnotation(field.GetTextField());
+		doc.NewPage();
+		writer.DirectContent.AddImage(image,0,400,-120,0,300,150);
+		doc.NewPage();
+		writer.DirectContent.AddImage(image,400,30,0,120,15,400);
+		doc.NewPage();
+		writer.DirectContent.AddImage(image,400,0,0,120,15,400);
+		writer.DirectContent.AddImage(image,400,0,0,120,55,150);
+		doc.NewPage();
+		doc.Add(new iTextSharp.text.Paragraph("Untouched"));
+		doc.NewPage();
+		writer.DirectContent.AddImage(image,400,0,0,120,15,400);
+		writer.DirectContent.AddImage(image,400,0,0,120,15,150);
+		doc.Close();
+		var result=Xml.Replace("400 0 0 120 0 0","400 0 0 120 15 400");
+		var tag=result.Substring(result.IndexOf("<图片"),result.IndexOf("</识别结果>")-result.IndexOf("<图片"));
+		var page2="<识别结果 页码=\"2\">"+tag.Replace("400 0 0 120 15 400","0 400 -120 0 300 150")+"</识别结果>";
+		var page3="<识别结果 页码=\"3\">"+tag.Replace("400 0 0 120 15 400","400 30 0 120 15 400")+"</识别结果>";
+		var page4="<识别结果 页码=\"4\">"+tag+tag.Replace("15 400","55 150")+"</识别结果>";
+		File.WriteAllText("book.xml",result.Replace("</PDF信息>",page2+page3+page4+"</PDF信息>"));
+		var original=File.ReadAllBytes("book.pdf");
+		Run(new[]{"book.pdf"},"book.xml","book-out.pdf");
+		Run(new[]{"book-out.pdf"},"book.xml","book-again.pdf");
+		foreach(var path in new[]{"book-out.pdf","book-again.pdf"}) {
+			using(var pdf=new PdfReader(path))
+			using(var input=new PdfReader("book.pdf")) {
+				Require(pdf.NumberOfPages==6 && !pdf.IsRebuilt(),"compound structure");
+				Require(pdf.AcroFields.GetField("Entry")=="Keep value","form value");
+				Require(pdf.Catalog.GetAsDict(PdfName.OUTLINES).GetAsDict(PdfName.FIRST).GetAsString(PdfName.TITLE).ToUnicodeString()=="Keep chapter","outline");
+				Require(Encoding.ASCII.GetString(pdf.GetPageContent(1)).Contains("Native PDF label"),"native label");
+				Require(input.GetPageContent(5).SequenceEqual(pdf.GetPageContent(5)),"unselected page");
+			}
+		}
+		File.WriteAllText("partial.xml","<PDF信息><识别结果 页码=\"4\">"+tag+"</识别结果></PDF信息>");
+		Reject(delegate{Run(new[]{"book.pdf"},"partial.xml","partial.pdf");});
+		File.WriteAllText("ambiguous.xml","<PDF信息>"+page4.Replace("页码=\"4\"","页码=\"6\"").Replace("55 150","15 150")+"</PDF信息>");
+		Reject(delegate{Run(new[]{"book.pdf"},"ambiguous.xml","partial.pdf");});
+		Require(!File.Exists("partial.pdf") && original.SequenceEqual(File.ReadAllBytes("book.pdf")),"partial write");
+		Console.WriteLine("PASS forms, outline, native text, rotation, skew, repeated image, unselected page and repeat");
+	}
+
+	static void Encrypted() {
+		var doc=new iTextSharp.text.Document();
+		var writer=PdfWriter.GetInstance(doc,File.Create("encrypted.pdf"));
+		writer.SetEncryption(null,Encoding.UTF8.GetBytes("temporary-owner"),PdfWriter.ALLOW_PRINTING,PdfWriter.STANDARD_ENCRYPTION_128);
+		doc.Open();
+		writer.DirectContent.AddImage(iTextSharp.text.Image.GetInstance(Path.GetFullPath("pic.png")),400,0,0,120,0,0);
+		doc.Close();
+		var before=File.ReadAllBytes("encrypted.pdf");
+		Reject(delegate{Run(new[]{"encrypted.pdf"},"a.xml","old.pdf");});
+		Require(File.ReadAllText("old.pdf")=="keep" && before.SequenceEqual(File.ReadAllBytes("encrypted.pdf")),"encrypted");
+		Console.WriteLine("PASS encrypted PDF refusal");
+	}
 	[STAThread]
 	static int Main() {
 		try {
@@ -96,6 +159,8 @@ class OcrWritebackTests : IDialogService {
 			Run(new[]{"first.pdf"},"a.xml","again.pdf");
 			var good = File.ReadAllBytes("first.pdf");
 			File.WriteAllText("old.pdf","keep");
+			Encrypted();
+			Compound();
 			foreach(var bad in new[]{Xml.Replace("矩阵","丢失"),Xml.Replace("400 0 0","400 0 1 0"),
 				Xml.Replace("400 0 0","0 0 0"),Xml.Replace("400 0 0","NaN 0 0"),Xml.Replace("400 0 0","399 0 0"),
 				Xml.Replace("800","799"),Xml.Replace("测试","𠮷"),Xml.Replace("测试"," "),
@@ -116,7 +181,6 @@ class OcrWritebackTests : IDialogService {
 			Reject(delegate{Run(one,"a.xml","a.pdf");});
 			Confirm = delegate { File.AppendAllText("b.xml"," "); };
 			Reject(delegate{Run(one,"b.xml","old.pdf");});
-			Confirm = null;
 			Confirm = delegate { throw new OperationCanceledException(); };
 			Reject(delegate {Run(one,"a.xml","old.pdf");});
 			Confirm = null;
@@ -132,6 +196,12 @@ class OcrWritebackTests : IDialogService {
 			}
 			Require(File.ReadAllText("old.pdf")=="keep","lock");
 			Run(one,"a.xml","old.pdf");
+			Directory.CreateDirectory("locked");
+			File.WriteAllText("locked/b.pdf","keep");
+			using(File.Open("locked/b.pdf",FileMode.Open,FileAccess.Read,FileShare.Read)) {
+				Reject(delegate {Run(both,"a.xml","locked");});
+			}
+			Require(File.Exists("locked/a.pdf") && File.ReadAllText("locked/b.pdf")=="keep","second failure");
 			Run(both,"a.xml","out");
 			Require(Directory.GetFiles("out","*.pdf").Length==2 && !Directory.GetDirectories(".",".ocr-*").Any(),"staging");
 			Require(source.SequenceEqual(File.ReadAllBytes("a.pdf")) && good.SequenceEqual(File.ReadAllBytes("first.pdf")) && File.ReadAllText("a.xml")==Xml,"sources");

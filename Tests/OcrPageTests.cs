@@ -12,9 +12,11 @@ using PDFPatcher.Views.Controls;
 
 class OcrPageTests : ExtractPageTests, IDialogService {
 	static bool Asked;
+	static string CloseMode;
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
 		Require(message.Contains("任务"),message);
 		Asked=true;
+		if(CloseMode!=null)return CloseMode=="wait";
 		return null;
 	}
 	static OcrPage Page;
@@ -96,6 +98,24 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		Require(engine.SelectedIndex==2 && source.Text==Path.GetFullPath("sample.pdf"),"navigation");
 		if(Directory.Exists("OCR")) {
 			Require(recognize.IsEnabled,hint.Text);
+			var component=Path.GetFullPath(@"OCR\RapidOCR\1");
+			result.Text="removed.xml";
+			Directory.Move(component,"disabled");
+			try {
+				var failed=Execute("removed package",false,0,delegate{Command("_Action");});
+				Require(failed.Contains("失败") && failed.Contains("未找到 RapidOCR") && !File.Exists("removed.xml") && engine.SelectedIndex==2,"unexpected engine switch");
+				Page.GetType().GetMethod("Detect_Click",Instance).Invoke(Page,new object[]{null,null});
+				Pump(delegate{return !hint.Text.Contains("正在检查");});
+				Require(!recognize.IsEnabled && hint.Text.Contains("未找到"),hint.Text);
+				result.Text="existing.xml";
+				target.Text="disabled-out.pdf";
+				Preview(true,1);
+				Require(File.Exists("disabled-out.pdf"),"XML after removal");
+			}
+			finally { Directory.Move("disabled",component); }
+			Page.GetType().GetMethod("Detect_Click",Instance).Invoke(Page,new object[]{null,null});
+			Pump(delegate{return !hint.Text.Contains("正在检查");});
+			Require(recognize.IsEnabled && engine.SelectedIndex==2,"restore");
 			File.Copy("sample.pdf","second.pdf");
 			string[] files={source.Text,Path.GetFullPath("second.pdf")};
 			source.GetType().GetMethod("SelectFiles",Instance).Invoke(source,new object[]{files});
@@ -123,8 +143,25 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 		Require((int)lang.SelectedValue==2052 && engine.SelectedIndex==0,"reset");
 		Console.WriteLine("PASS WPF OCR, component="+Directory.Exists("OCR"));
 	}
+	static void CloseDuringOcr() {
+		((ListBox)Shell.FindName("_Navigation")).SelectedIndex=2;
+		Page=(OcrPage)((ContentControl)Shell.FindName("_ContentHost")).Content;
+		Control<FilePickerBox>("_Source").Text=Path.GetFullPath("sample.pdf");
+		Control<ComboBox>("_Result").Text=Path.GetFullPath(CloseMode+".xml");
+		Control<ComboBox>("_Engine").SelectedIndex=2;
+		Control<ComboBox>("_Language").SelectedValue=2052;
+		Pump(delegate{return Control<Button>("_Recognize").IsEnabled;});
+		Command("_Action");
+		var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};
+		timer.Tick+=delegate {
+			timer.Stop();
+			Shell.Close();
+		};
+		timer.Start();
+	}
 	[STAThread]
-	static int Main() {
+	static int Main(string[] args) {
+		if(args.Length>0)CloseMode=args[0];
 		Console.OutputEncoding=System.Text.Encoding.UTF8;
 		var app=new PDFPatcher.App();
 		app.InitializeComponent();
@@ -133,11 +170,18 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 				Dialogs.Current=new OcrPageTests();
 				Shell=app.MainWindow;
 				_Runner=Shell.GetType().GetField("_Runner",Instance).GetValue(Shell);
+				if(CloseMode!=null) {CloseDuringOcr();return;}
 				Test();
 				Shell.Close();
 			}
 			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
 		}));
-		return app.Run();
+		int code=app.Run();
+		if(code==0 && CloseMode!=null) {
+			Require(Asked && File.Exists(CloseMode+".xml")== (CloseMode=="wait")
+				&& !Directory.GetDirectories(".",".ocr-*").Any(),"close during OCR: "+CloseMode);
+			Console.WriteLine("PASS close during OCR "+CloseMode);
+		}
+		return code;
 	}
 }

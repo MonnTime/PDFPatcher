@@ -32,6 +32,12 @@ try {
     try {
         & "$work\$Suite.exe"
         if ($LASTEXITCODE) { throw "$Suite failed" }
+        if ($Suite -eq 'OcrPageTests' -and $OcrArchives) {
+            foreach ($mode in 'cancel','wait') {
+                & "$work\$Suite.exe" $mode
+                if ($LASTEXITCODE) { throw "$Suite close $mode failed" }
+            }
+        }
     }
     finally { Pop-Location }
 }

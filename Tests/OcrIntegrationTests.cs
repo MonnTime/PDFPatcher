@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using PDFPatcher;
 using PDFPatcher.Common;
@@ -31,6 +33,22 @@ class OcrIntegrationTests {
 		writer.DirectContent.AddImage(image,image.Width/2,0,0,image.Height/2,0,0);
 		doc.Close();
 	}
+	static int Distance(string a,string b) {
+		var last=Enumerable.Range(0,b.Length+1).ToArray();
+		for(int i=1;i<=a.Length;i++) {
+			var next=new int[b.Length+1];
+			next[0]=i;
+			for(int j=1;j<=b.Length;j++) {
+				next[j]=Math.Min(last[j-1]+(a[i-1]==b[j-1]?0:1),Math.Min(next[j-1],last[j])+1);
+			}
+			last=next;
+		}
+		return last[b.Length];
+	}
+	static bool Overlap(float[] a,float[] b) {
+		float intersection=Math.Max(0,Math.Min(a[2],b[2])-Math.Max(a[0],b[0]))*Math.Max(0,Math.Min(a[3],b[3])-Math.Max(a[1],b[1]));
+		return intersection/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-intersection)>=.70;
+	}
 	static void Samples(string root) {
 		string opt=Path.Combine(root,"opt");
 		var templates=Directory.GetFiles(Path.Combine(opt,"q1280"),"*.xml").Where(f=>Path.GetFileNameWithoutExtension(f).Length>3)
@@ -44,18 +62,36 @@ class OcrIntegrationTests {
 		}
 		Export(files,"results.xml",true,true);
 		Import(files,"results.xml","output");
-		int fields=0,rows=0,matched=0,exact=0;
+		int fields=0,rows=0,matched=0,exact=0,positions=0;
+		var scores=new Dictionary<string,int[]>();
 		foreach(var template in templates) {
 			var name=Path.GetFileNameWithoutExtension(template);
+			var group=Regex.Replace(name,@"\d+$","");
+			if(!scores.ContainsKey(group))scores[group]=new int[5];
+			var counts=scores[group];
+			var original=File.ReadAllLines(Path.Combine(group=="new"?Path.Combine(opt,"samples"):Path.Combine(root,"extra"),name+".gt.txt"));
 			var lines=XElement.Load(name+".xml").Descendants("内容").ToArray();
 			int i=0;
 			using(var doc=MuPDF.Document.Open(Path.GetFullPath(Path.Combine("output",name+".pdf"))))
 			using(var page=doc.LoadPage(0)) {
 				var tp=page.TextPage;
+				var bounds=new List<float[]>();
+				foreach(var block in tp) if(block.Type!=MuPDF.BlockType.Image) foreach(var row in block) {
+					var b=row.Bound;
+					bounds.Add(new float[]{b.X0*2,b.Y0*2,b.X1*2,b.Y1*2});
+				}
 				foreach(var line in XElement.Load(template).Descendants("内容")) {
 					var truth=line.Attribute("truth").Value.Split(' ').Select(float.Parse).ToArray();
 					var y=(truth[1]+truth[3])/4;
+					if(bounds.Count==original.Length && Overlap(truth,bounds[i]))positions++;
+					var drawn=original[i];
 					string expected=lines[i++].Attribute("文本").Value;
+					var clean=Regex.Replace(drawn,@"\s","");
+					counts[0]+=Distance(clean,Regex.Replace(expected,@"\s",""));
+					counts[1]+=clean.Length;
+					counts[2]+=Distance(drawn,expected);
+					counts[3]+=drawn.Length;
+					if(drawn!=expected)counts[4]++;
 					var row=tp.GetSelectionText(new MuPDF.Point(1,y),new MuPDF.Point((float)line.Parent.Attribute("宽")/2-1,y));
 					rows++;
 					if(row==expected) matched++;
@@ -70,8 +106,13 @@ class OcrIntegrationTests {
 				Require(lines.Length==i,"line count "+name);
 			}
 		}
-		Console.WriteLine("PDF roundtrip: rows {0}/{1}, fields {2}/{3}",matched,rows,exact,fields);
-		Require(matched==244 && rows==244 && exact==156 && fields==156,"selection");
+		foreach(var score in scores) {
+			var n=score.Value;
+			Console.WriteLine("{0} CER {1}/{2} incl-space {3}/{4}, changed lines {5}",score.Key,n[0],n[1],n[2],n[3],n[4]);
+			Require(n[0]<=(score.Key=="mix"?.03:.02)*n[1],"CER");
+		}
+		Console.WriteLine("PDF roundtrip: rows {0}/{1}, fields {2}/{3}, IoU >= 0.70: {4}/{1}",matched,rows,exact,fields,positions);
+		Require(matched==244 && rows==244 && exact==156 && fields==156 && positions>=rows*.95,"selection");
 		var other=Directory.GetFiles(Path.Combine(root,"line"),"*.png")
 			.Concat(Directory.GetFiles(Path.Combine(root,"extra"),"*.png").Where(f=>!files.Contains(Path.ChangeExtension(Path.GetFileName(f),".pdf")))).ToArray();
 		Require(other.Length==31,"additional samples");
