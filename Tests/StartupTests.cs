@@ -150,7 +150,7 @@ partial class SaveDocumentTests {
 			Require(Drag(source,data,DragDrop.PreviewDropEvent).Handled && source.Files.SequenceEqual(new[]{B,C})
 				&& ((ComboBox)images.FindName("_Target")).Text=="preserved" && nav.SelectedIndex==index && docs.Items.Count==1,"Image drop "+index);
 		}
-		foreach(var index in new[]{0,7,9}) {
+		foreach(var index in new[]{0,1,7,9}) {
 			nav.SelectedIndex=index;
 			Until(()=>true);
 			var grid=(DataGrid)((FrameworkElement)content.Content).FindName("_Files");
@@ -158,6 +158,16 @@ partial class SaveDocumentTests {
 			Require(Drag(grid,new DataObject(DataFormats.FileDrop,new[]{A}),DragDrop.PreviewDropEvent).Effects==DragDropEffects.None,"Busy grid drop");
 			Until(()=>grid.Items.Count==2 && grid.IsEnabled);
 			Require(nav.SelectedIndex==index && docs.Items.Count==1,"Grid opened editor");
+			if(index==1) {
+				var merge=(FrameworkElement)content.Content;
+				var original=Hash(A);
+				((FilePickerBox)merge.FindName("_Target")).Text=A;
+				Execute("merge protects hidden editor",true,0,delegate {
+					((Button)merge.FindName("_Apply")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+				});
+				Require(_Error.Contains("已打开") && Hash(A)==original,"Merge target protection");
+				_Error=null;
+			}
 			if(index==0) {
 				var patch=(FrameworkElement)content.Content;
 				_Runner=Field(Window,"_Runner");

@@ -16,6 +16,7 @@ public partial class PatcherOptionsDialog : Window
 {
 	readonly string _Source;
 	readonly NumberBox[] _Margins;
+	readonly MergerOptionsPanel _Merge;
 	bool _Loading;
 	string _CopiedFont;
 	PatcherOptions Options => (PatcherOptions)DataContext;
@@ -31,7 +32,17 @@ public partial class PatcherOptionsDialog : Window
 		}
 	}
 
-	internal PatcherOptionsDialog(string source) {
+	internal static void EditMerger(Window owner) {
+		try {
+			var dialog = new PatcherOptionsDialog(null, true) { Owner = owner };
+			if (dialog.ShowDialog() == true) AppContext.Merger = (MergerOptions)dialog._Merge.DataContext;
+		}
+		catch (Exception ex) { Common.Dialogs.ShowError("无法打开合并设置", ex); }
+	}
+
+	internal PatcherOptionsDialog(string source) : this(source, false) { }
+
+	PatcherOptionsDialog(string source, bool merge) {
 		_Source = source;
 		InitializeComponent();
 		_Margins = [_Top, _Bottom, _Left, _Right];
@@ -58,6 +69,21 @@ public partial class PatcherOptionsDialog : Window
 		Choices(_Chinese, new Dictionary<int, string> { [0] = "不改变", [1] = "简体转繁体", [-1] = "繁体转简体" });
 		foreach (var col in new[] { _Numbers, _Letters, _Punctuation })
 			Choices(col, new Dictionary<int, string> { [0] = "不改变", [1] = "半角转全角", [-1] = "全角转半角" });
+		if (merge) {
+			Title = "合并 PDF 文档选项";
+			_Merge = new MergerOptionsPanel();
+			foreach (var tab in new[] { _CleanupTab, _CompressionTab, _RangesTab, _FontsTab }) _Tabs.Items.Remove(tab);
+			_Tabs.Items.Insert(0, new TabItem { Header = "文件及图片", Content = _Merge });
+			_Tabs.SelectedIndex = 0;
+			_Paper.ItemsSource = _Paper.Items.Cast<PaperSize>().Where(p => p.SpecialSize < SpecialPaperSize.AsSpecificPage).ToList();
+			_Unit.IsEnabled = false;
+			_UnitHint.Visibility = _MacroHint.Visibility = _Xmp.Visibility = Visibility.Collapsed;
+			_SpecifyMetadata.Content = "指定文档属性（优先于信息文件）";
+			_Scale.Content = "缩放源 PDF 内容适应页面";
+			foreach (var box in _Margins) box.Minimum = 0;
+			LoadMerger(MergerViewModel.Copy(AppContext.Merger));
+			return;
+		}
 		foreach (var box in _Metadata.Children.OfType<DockPanel>().SelectMany(p => p.Children.OfType<TextBox>())) {
 			box.ContextMenu = new ContextMenu();
 			foreach (var text in new[] { Constants.FileNameMacros.FileName, Constants.FileNameMacros.FolderName }) {
@@ -67,6 +93,18 @@ public partial class PatcherOptionsDialog : Window
 			}
 		}
 		LoadOptions(PatcherViewModel.Copy(AppContext.Patcher));
+	}
+
+	void LoadMerger(MergerOptions m) {
+		_Merge.Load(m);
+		// 共用编辑控件，只绑定合并选项副本中的布局、阅读方式、属性和标签。
+		var shared = new PatcherOptions {
+			UnifiedPageSettings = m.PageSettings, ViewerPreferences = m.ViewerPreferences, MetaData = m.MetaData
+		};
+		shared.PageLabels.AddRange(m.PageLabels);
+		LoadOptions(shared);
+		if (_Width.Value == 0) _Width.Value = 18;
+		if (_Height.Value == 0) _Height.Value = 26.01;
 	}
 
 	static void Choices<T>(DataGridComboBoxColumn column, Dictionary<T, string> items) {
@@ -131,9 +169,10 @@ public partial class PatcherOptionsDialog : Window
 	}
 
 	void Reset_Click(object sender, RoutedEventArgs e) {
-		if (Common.Dialogs.ConfirmYesNo("是否还原修改设置？点击“确定”后生效。")) {
+		if (Common.Dialogs.ConfirmYesNo(_Merge == null ? "是否还原修改设置？点击“确定”后生效。" : "是否还原合并设置？点击“确定”后生效。")) {
 			_Sync.IsChecked = false;
-			LoadOptions(new PatcherOptions());
+			if (_Merge == null) LoadOptions(new PatcherOptions());
+			else LoadMerger(new MergerOptions());
 		}
 	}
 
@@ -171,6 +210,7 @@ public partial class PatcherOptionsDialog : Window
 			var scale = _Unit.SelectedIndex == 1 ? 1 : Cm;
 			page.Margins = new Margins((float)_Left.Value * scale, (float)_Top.Value * scale,
 				(float)_Right.Value * scale, (float)_Bottom.Value * scale) { IsRelative = _Unit.SelectedIndex == 1 };
+			_Merge?.Apply(p);
 			DialogResult = true;
 		}
 		catch (ArgumentException ex) { Common.Dialogs.ShowError(ex.Message); }

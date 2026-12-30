@@ -38,6 +38,7 @@ namespace PDFPatcher.Views.Controls
 		string[] _SelectedFiles;
 		public bool Multiselect { get; set; }
 		internal Func<string> SuggestFileName { get; set; }
+		internal void HideMacros() => _Macros.Visibility = Visibility.Collapsed;
 		public string[] Files => _SelectedFiles ?? (String.IsNullOrEmpty(Text) ? Array.Empty<string>() : new[] { Text });
 		/// <summary>浏览确认后通知页面，便于批处理时将输出文件名改为模板。</summary>
 		public event EventHandler BrowseSelectedFiles;

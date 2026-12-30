@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
@@ -215,21 +216,34 @@ partial class SaveDocumentTests {
 		Choose(a,()=>Click(open));
 		Until(()=>exchange.IsEnabled && ((DataGrid)exchange.FindName("_Files")).Items.Count==1);
 		nav.SelectedIndex=1;
-		var auto=(FunctionControl)Page();
-		// 在剩余托管页隔离按键路由，避免实际启动导入。
-		auto.DefaultButton.Click-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),auto,
-			auto.GetType().GetMethod("_ImportButton_Click",Instance));
-		int clicks=0;
-		auto.DefaultButton.Click+=delegate { clicks++; };
-		var enter=typeof(FunctionControl).GetMethod("ProcessDialogKey",Instance);
-		Require((bool)enter.Invoke(auto,new object[]{WF.Keys.Enter}) && clicks==1,"Enter action");
-		var key=typeof(FunctionControl).GetMethod("ProcessCmdKey",Instance);
-		Choose(b,()=>key.Invoke(auto,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.D}));
-		Until(()=>!((System.ComponentModel.BackgroundWorker)Field(auto,"_AddDocumentWorker")).IsBusy);
-		Require(((WF.ListView)Field(auto,"_ItemList")).Items.Count==1,"Ctrl+D");
-		Require((bool)key.Invoke(auto,new object[]{new WF.Message(),WF.Keys.Control|WF.Keys.S}) && clicks==2,"Ctrl+S");
+		var merge=(FrameworkElement)body.Content;
+		var grid=(DataGrid)merge.FindName("_Files");
+		Require(grid.Items.Count==0 && ((Button)merge.FindName("_Apply")).IsDefault && main.AcceptButton==null,"Merge default");
+		var mergeTarget=(FilePickerBox)merge.FindName("_Target");
+		var handler=Window.GetType().GetMethod("HandlePageKey",Instance);
+		Choose(b,()=>Require((bool)handler.Invoke(Window,new object[]{Key.D,ModifierKeys.Control}),"Ctrl+D"));
+		Until(()=>merge.IsEnabled && grid.Items.Count==1);
+		Console.WriteLine("PASS Ctrl+D");
+		_Runner=Field(Window,"_Runner");
+		foreach(var key in new[]{"^s","{ENTER}"}) {
+			var path=key=="^s"?"keyboard.pdf":"enter.pdf";
+			mergeTarget.Text=path;
+			if(key=="^s") Require((bool)handler.Invoke(Window,new object[]{Key.S,ModifierKeys.Control}),"Ctrl+S");
+			else {
+				Window.Activate();
+				var check=(CheckBox)merge.FindName("_Individual");
+				Require(check.Focus(),"Enter focus");
+				Until(()=>check.IsKeyboardFocused);
+				var handle=new System.Windows.Interop.WindowInteropHelper(Window).Handle;
+				PostMessage(handle,0x100,(IntPtr)13,(IntPtr)0x1c0001);
+				PostMessage(handle,0x101,(IntPtr)13,(IntPtr)unchecked((int)0xc01c0001));
+			}
+			Until(()=>System.IO.File.Exists(path) && !(bool)Prop(_Runner,"IsBusy") && merge.IsEnabled);
+			Console.WriteLine("PASS key "+key);
+		}
 		nav.SelectedIndex=8;
-		main.GetType().GetMethod("SetPageStatus",Instance).Invoke(main,new object[]{auto,"hidden"});
+		grid.UnselectAll();
+		main.GetType().GetMethod("SetPageStatus",Instance).Invoke(main,new object[]{inspector,"hidden"});
 		Require(status.Text==a,"Hidden statistics");
 		Console.WriteLine("PASS Enter, Ctrl+D, Ctrl+S and hidden status");
 		Window.Close();

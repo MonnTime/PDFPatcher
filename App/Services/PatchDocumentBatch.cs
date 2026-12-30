@@ -39,7 +39,7 @@ internal sealed class PatchDocumentBatch(PatcherOptions options, ImporterOptions
 		if (AppContext.Abort) throw new OperationCanceledException();
 	}
 
-	static string Hash(string file) {
+	internal static string Hash(string file) {
 		if (String.IsNullOrEmpty(file) || !File.Exists(file)) return null;
 		using var sha = SHA256.Create();
 		using var stream = File.OpenRead(file);

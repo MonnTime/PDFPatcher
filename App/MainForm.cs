@@ -511,7 +511,7 @@ public partial class MainForm : Form
 	}
 
 	internal FunctionControl SelectFunctionList(Function func) {
-		if (ShellBridge != null && func != Function.MergerOptions && func != Function.Options) {
+		if (ShellBridge != null && func != Function.Options) {
 			ShellBridge.NavigateTo(func);
 			return null;
 		}

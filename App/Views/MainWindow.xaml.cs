@@ -229,6 +229,7 @@ namespace PDFPatcher.Views
 			if (!_Pages.TryGetValue(item.Function, out var page)) {
 				switch (item.Function) {
 					case Function.Patcher: page = new Pages.PatcherPage(_Runner); break;
+					case Function.Merger: page = new Pages.MergerPage(_Runner); break;
 					case Function.InfoExchanger: page = new Pages.InfoExchangePage(_Runner); break;
 					case Function.Rename: page = new Pages.RenamePage(_Runner); break;
 					case Function.Ocr: page = new Pages.OcrPage(_Runner); break;
@@ -243,9 +244,6 @@ namespace PDFPatcher.Views
 			}
 			if (page == null) {
 				var legacy = FunctionControlFactory.Create(item.Function);
-				if (legacy is MergerControl merger) {
-					merger.Runner = _Runner;
-				}
 				if (legacy != null) {
 					page = new Views.Controls.LegacyPageHost(legacy);
 				}
@@ -309,7 +307,7 @@ namespace PDFPatcher.Views
 				}
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
+			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -320,11 +318,13 @@ namespace PDFPatcher.Views
 
 		protected override void OnKeyDown(KeyEventArgs e) {
 			base.OnKeyDown(e);
-			if (!e.Handled && e.KeyboardDevice.Modifiers == ModifierKeys.Control
-				&& e.Key is Key.D or Key.S && _OpenFileButton.IsEnabled) {
-				e.Handled = true;
-				ExecutePageCommand(e.Key == Key.D ? Commands.Open : Commands.Action);
-			}
+			if (!e.Handled) e.Handled = HandlePageKey(e.Key, e.KeyboardDevice.Modifiers);
+		}
+
+		bool HandlePageKey(Key key, ModifierKeys modifiers) {
+			if (modifiers != ModifierKeys.Control || key is not (Key.D or Key.S) || !_OpenFileButton.IsEnabled) return false;
+			ExecutePageCommand(key == Key.D ? Commands.Open : Commands.Action);
+			return true;
 		}
 
 		void ExecutePageCommand(string command) {
@@ -338,6 +338,9 @@ namespace PDFPatcher.Views
 				return;
 			}
 			switch (command) {
+				case var _ when ActivePage is Pages.MergerPage merger:
+					merger.ExecuteCommand(command);
+					break;
 				case Commands.ResetOptions:
 					if (ActivePage is IResettableControl r && Common.Dialogs.ConfirmYesNo("是否将当前功能恢复为默认设置？")) {
 						r.Reset();
@@ -518,6 +521,10 @@ namespace PDFPatcher.Views
 			}
 			if (function == Function.InfoFileOptions) {
 				Dialogs.InfoOptionsDialog.Edit(this);
+				return;
+			}
+			if (function == Function.MergerOptions) {
+				Dialogs.PatcherOptionsDialog.EditMerger(this);
 				return;
 			}
 			if (function == Function.PatcherOptions) {

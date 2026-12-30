@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using iTextSharp.text;
@@ -47,6 +48,20 @@ class MergeComparison {
 			if (pdf.NumberOfPages != 3 || PdfPageLabels.GetPageLabels(pdf)[2] != "Part-9")
 				throw new Exception("Legacy range or labels");
 			Console.WriteLine("PASS legacy range 2-4, labels Part-7 to Part-9");
+		}
+		foreach (int left in new[]{12,16}) {
+			var photo = Path.GetFullPath("baseline/photo"+left+".jpeg");
+			using(var bmp=new System.Drawing.Bitmap(128,128))bmp.Save(photo,System.Drawing.Imaging.ImageFormat.Jpeg);
+			var image=(SourceItem)typeof(SourceItem).GetMethod("Create",flags,null,new[]{typeof(string)},null).Invoke(null,new object[]{photo});
+			var crop=image.GetType().GetProperty("Cropping").GetValue(image,null);
+			crop.GetType().GetProperty("Left").SetValue(crop,left,null);
+			var target=Path.ChangeExtension(photo,".pdf");
+			merge.Invoke(null,new object[]{new List<SourceItem>{image},new FilePath(target),null});
+			using(var pdf=new PdfReader(target)) {
+				var images=pdf.GetPageResources(1).GetAsDict(PdfName.XOBJECT);
+				int width=images.GetAsStream(images.Keys.First()).GetAsNumber(PdfName.WIDTH).IntValue;
+				Console.WriteLine("Legacy JPEG left={0}, width={1}",left,width);
+			}
 		}
 		var disabled = Path.GetFullPath("baseline/disabled.pdf");
 		File.Copy(output, disabled);

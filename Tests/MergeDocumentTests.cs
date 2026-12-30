@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -8,33 +7,49 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
-using PDFPatcher.Functions;
+using PDFPatcher.Views.Pages;
+using PDFPatcher.Views.Controls;
 using PDFPatcher.Model;
-using WF = System.Windows.Forms;
 
-class MergeDocumentTests : ExtractPageTests
+class MergeDocumentTests : ExtractPageTests, IDialogService
 {
-	static MergerControl _Page;
-	static object Field(string name) {
-		return typeof(MergerControl).GetField(name, Instance).GetValue(_Page);
+	static string Mode;
+	static bool Asked;
+	bool IDialogService.ConfirmYesNo(string message) { return true; }
+	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		Require(message.Contains("任务尚未结束"),message);
+		Asked=true;
+		return Mode=="wait";
+	}
+	static MergerPage _Page;
+	static DataGrid Grid { get { return (DataGrid)_Page.FindName("_Files"); } }
+	static SourceItem Root { get { return (SourceItem)_Page.DataContext.GetType().GetProperty("Root",Instance).GetValue(_Page.DataContext,null); } }
+	static void Command(string command, params string[] files) {
+		_Page.GetType().GetMethod("ExecuteCommand",Instance).Invoke(_Page,new object[]{command,files});
+	}
+	static void Wait() {
+		var deadline = DateTime.UtcNow.AddSeconds(15);
+		do {
+			Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+			Require(DateTime.UtcNow < deadline, "Add timeout");
+		} while (!_Page.IsEnabled);
 	}
 	static SourceItem Item(string file) {
 		return (SourceItem)typeof(SourceItem).GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static,
 			null, new[] { typeof(string) }, null).Invoke(null, new object[] { Path.GetFullPath(file) });
 	}
 	static void SetItems(params SourceItem[] items) {
-		var root = (SourceItem)Field("_itemsContainer");
+		var root = Root;
 		root.Items.Clear();
 		root.Items.AddRange(items);
-		var list = Field("_ItemList");
-		list.GetType().GetProperty("Objects").SetValue(list, root.Items, null);
+		_Page.GetType().GetMethod("Refresh",Instance).Invoke(_Page,new object[]{new SourceItem[0]});
 	}
 	static string Merge(string name, string target, bool individual = false, bool error = false, int reply = 0, string info = "") {
-		((WF.CheckBox)Field("_IndividualMergerModeBox")).Checked = individual;
-		((WF.Control)Field("_BookmarkControl")).Text = info;
-		((WF.Control)Field("_TargetPdfFile")).Text = target;
-		var log = Execute(name, error, reply, _Page.DefaultButton.PerformClick);
-		var expected = error ? "失败" : reply == 2 || name == "cancel writing" ? "已取消" : reply == 7 ? "全部跳过" : "成功";
+		((CheckBox)_Page.FindName("_Individual")).IsChecked = individual;
+		((ComboBox)_Page.FindName("_Info")).Text = info;
+		((FilePickerBox)_Page.FindName("_Target")).Text = target;
+		var log = Execute(name, error, reply, delegate { ((Button)_Page.FindName("_Apply")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); });
+		var expected = error ? (name=="partial" ? "部分失败" : "失败") : reply == 2 || name == "cancel writing" ? "已取消" : reply == 7 ? "全部跳过" : "成功";
 		var status = ((TextBlock)Application.Current.MainWindow.FindName("_StatusText")).Text;
 		Require(status.StartsWith(expected + "：") && log.Contains(status), name + ": " + status);
 		return log;
@@ -55,12 +70,8 @@ class MergeDocumentTests : ExtractPageTests
 	static void Test() {
 		string a = Sample("A.pdf", "B", 12), b = Sample("B.pdf", "C", 2);
 		string ha = Hash(a), hb = Hash(b);
-		_Page.ExecuteCommand("OpenFile", a, b);
-		var deadline = DateTime.UtcNow.AddSeconds(10);
-		while (((BackgroundWorker)Field("_AddDocumentWorker")).IsBusy) {
-			Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
-			Require(DateTime.UtcNow < deadline, "Add timeout");
-		}
+		Command("OpenFile", a, b);
+		Wait();
 		Merge("A+B into B", b, error: true);
 		Merge("implicit extension", "./a", error: true);
 		Require(Hash(a) == ha && Hash(b) == hb, "Collision");
@@ -76,7 +87,7 @@ class MergeDocumentTests : ExtractPageTests
 		Merge("cancel", "old.pdf", reply: 2);
 		Require(Hash("old.pdf") == hb, "Cancel");
 		using (File.Open("old.pdf", FileMode.Open, FileAccess.Read, FileShare.None)) {
-			Merge("locked", "old.pdf", error: true, reply: 6);
+			Merge("locked", "old.pdf", error: true);
 		}
 		Require(Hash("old.pdf") == hb, "Locked");
 		Merge("overwrite", "old.pdf", reply: 6);
@@ -125,7 +136,7 @@ class MergeDocumentTests : ExtractPageTests
 		Require(Hash("old.pdf") == old, "Incomplete PDF replaced target");
 		File.WriteAllText("bad.xml", "<invalid");
 		SetItems(Item(a));
-		Merge("invalid info", "old.pdf", error: true, reply: 6, info: "bad.xml");
+		Merge("invalid info", "old.pdf", error: true, info: "bad.xml");
 		Require(Hash("old.pdf") == old, "Invalid info");
 		SetItems(Item(Sample("long.pdf", "test", 500)));
 		var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(3) };
@@ -164,8 +175,170 @@ class MergeDocumentTests : ExtractPageTests
 		Require(Hash("0001.jpg") == hash, "Extraction side effect");
 		using (var pdf = new PdfReader("images.pdf")) Require(pdf.NumberOfPages == 1, "Extracted image");
 		CheckBookmarkImport();
+		CheckPage(a,b);
 		Require(Hash(a) == ha && Hash(b) == hb, "Original PDFs");
 		Console.WriteLine("PASS merge");
+	}
+
+	static void Edit(string command,Action<Window> change,bool accept) {
+		Exception error=null;
+		bool shown=false;
+		Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+			var w=Application.Current.MainWindow.OwnedWindows.Cast<Window>().SingleOrDefault(x=>x.IsVisible);
+			if(w==null)return;
+			shown=true;
+			try {
+				change(w);
+				if(accept) {
+					((Button)w.FindName("_Accept")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+					Require(!w.IsVisible,"Accept "+command);
+				}
+			}
+			catch(Exception ex){error=ex;}
+			finally{if(w.IsVisible)w.Close();}
+		}));
+		Command(command);
+		if(error!=null)throw error;
+		Require(shown,command);
+	}
+	static void LoadList(string file) {
+		_Page.GetType().GetMethod("Load",Instance).Invoke(_Page,new object[]{new[]{Path.GetFullPath(file)},Root,0,true,true,null});
+		Wait();
+	}
+	static PDFPatcher.MergerOptions Options {
+		get { return (PDFPatcher.MergerOptions)typeof(SourceItem).Assembly.GetType("PDFPatcher.AppContext").GetProperty("Merger").GetValue(null,null); }
+	}
+	static void CheckPage(string a,string b) {
+		SetItems();
+		Command("OpenFile",b,a);
+		Wait();
+		Require(Root.Items[0].FileName=="A.pdf","sorted");
+		Grid.SelectedIndex=1;
+		Command("In");
+		Require(Root.Items.Count==1 && Grid.Items.Count==2,"indent");
+		Command("_CollapseAll");
+		Require(Grid.Items.Count==1,"fold");
+		Merge("folded","folded.pdf");
+		Verify("folded.pdf",a,b);
+		Command("_ExpandAll");
+		Grid.SelectedIndex=1;
+		Command("Out");
+		Command("Up");
+		Require(Root.Items[0].FileName=="B.pdf","out and up");
+		Command("Reverse");
+		Grid.SelectedIndex=0;
+		Grid.CurrentCell=new DataGridCellInfo(Grid.Items[0],Grid.Columns[2]);
+		Require(Grid.BeginEdit(),"Edit page range");
+		((TextBox)Grid.Columns[2].GetCellContent(Grid.Items[0])).Text="3-5";
+		Require(Grid.CommitEdit(DataGridEditingUnit.Cell,true) && Grid.CommitEdit(DataGridEditingUnit.Row,true)
+			&& Root.Items[0].PageCount==3,"Grid range");
+		Grid.CurrentCell=new DataGridCellInfo(Grid.Items[0],Grid.Columns[0]);
+		Command("_BoldStyleButton");
+		Edit("_SetPdfOptions",delegate(Window w) {
+			var box=(TextBox)w.FindName("_Range");
+			box.Text="13";
+			((Button)w.FindName("_Accept")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			Require(w.IsVisible && _Error!=null,"Invalid range");
+			_Error=null;
+			box.Text="2-4";
+		},true);
+		Require(Root.Items[0].PageCount==3,"PDF options");
+		Edit("_SetPdfOptions",w=>((TextBox)w.FindName("_Range")).Text="10-12",true);
+		Require(Root.Items[0].PageCount==3,"Re-edit against full page count");
+		Grid.SelectedIndex=1;
+		Command("In");
+		var type=typeof(SourceItem).Assembly.GetType("PDFPatcher.Services.MergeSourceList");
+		var save=type.GetMethod("Save",BindingFlags.NonPublic|BindingFlags.Static);
+		Directory.CreateDirectory("saved");
+		save.Invoke(null,new object[]{Root.Items,Path.GetFullPath("saved/list.xml"),"",new string[0]});
+		SetItems();
+		LoadList("saved/list.xml");
+		Require(Root.Items.Count==1 && Root.Items[0].Bookmark.IsBold && Root.Items[0].Items.Single().FileName=="B.pdf","list restore");
+		Merge("loaded list","loaded.pdf");
+		using(var input=new PdfReader(a))
+		using(var output=new PdfReader("loaded.pdf")) {
+			Require(output.NumberOfPages==5 && input.GetPageContent(10).SequenceEqual(output.GetPageContent(1)),"loaded pages");
+		}
+		LoadList("bad.xml");
+		Require(_Error!=null && Grid.Items.Count==2,"failed list replaced tree");
+		_Error=null;
+		SetItems();
+		Command("OpenFile",Path.GetFullPath("group"));
+		Wait();
+		Require(Grid.Items.Count==3,"folder recursion");
+		Merge("folder via WPF","folder.pdf");
+		Verify("folder.pdf",b);
+		SetItems(Item(a),Item(b));
+		Grid.SelectedIndex=0;
+		Command("_InsertEmptyPage");
+		Merge("insert blank","blank.pdf");
+		using(var blank=new PdfReader("blank.pdf"))
+		using(var last=new PdfReader(b)) {
+			Require(blank.NumberOfPages==15 && blank.GetPageContent(14).SequenceEqual(last.GetPageContent(1)),"blank order");
+		}
+		File.WriteAllText("book.txt","#版本=1.0\n#标题=TextTitle\nFirst 1\nSecond 14\n",System.Text.Encoding.UTF8);
+		var importer=(PDFPatcher.ImporterOptions)typeof(SourceItem).Assembly.GetType("PDFPatcher.AppContext").GetProperty("Importer").GetValue(null,null);
+		importer.ImportBookmarks=true;
+		Merge("text info","from-text.pdf",info:"book.txt");
+		using(var txt=new PdfReader("from-text.pdf")) {
+			Require(txt.Info["Title"]=="TextTitle","text title");
+			var first=txt.Catalog.GetAsDict(PdfName.OUTLINES).GetAsDict(PdfName.FIRST);
+			CheckEntry(txt,first,"First",1);
+			CheckEntry(txt,first.GetAsDict(PdfName.NEXT),"Second",14);
+		}
+		importer.ImportBookmarks=false;
+		SetItems(Item(a),Item(b));
+		Directory.CreateDirectory("partial");
+		File.Copy(a,"partial/B.pdf.pdf");
+		using(File.Open("partial/B.pdf.pdf",FileMode.Open,FileAccess.Read,FileShare.Read))
+			Merge("partial","partial/unused.pdf",true,true,6);
+		var total=(ProgressBar)Application.Current.MainWindow.FindName("_TotalProgress");
+		Require(total.Value==1 && total.Maximum==2 && Hash("partial/B.pdf.pdf")==Hash(a),"partial count/target");
+		Verify("partial/A.pdf.pdf",a);
+		Merge("partial retry","partial/unused.pdf",true,false,6);
+		Verify("partial/B.pdf.pdf",b);
+		File.WriteAllText("empty.txt","#版本=1.0\n#缩进标记=\nChapter 1\n",System.Text.Encoding.UTF8);
+		File.WriteAllText("ocr.xml","<PDF信息><识别结果/></PDF信息>");
+		var before=Hash("loaded.pdf");
+		foreach(var file in new[]{"empty.txt","ocr.xml"})Merge("reject "+file,"loaded.pdf",error:true,info:file);
+		Require(Hash("loaded.pdf")==before,"wrong info overwritten");
+		SetItems(Item("pic.jpg"),Item("pic.jpg"));
+		Grid.SelectAll();
+		Edit("_SetCroppingOptions",delegate(Window w) {
+			var left=w.FindName("_Left");
+			left.GetType().GetProperty("Value").SetValue(left,12d,null);
+		},true);
+		var crop=Root.Items[0].GetType().GetProperty("Cropping").GetValue(Root.Items[0],null);
+		Require((int)crop.GetType().GetProperty("Left").GetValue(crop,null)==12,"crop option");
+		Merge("unaligned JPEG","loaded.pdf",error:true,reply:6);
+		Require(_Error.Contains("JPEG") && Hash("loaded.pdf")==before,"unaligned target");
+		Edit("_SetCroppingOptions",delegate(Window w) {
+			var left=w.FindName("_Left");
+			left.GetType().GetProperty("Value").SetValue(left,16d,null);
+		},true);
+		Merge("multi crop","crop.pdf");
+		using(var pdf=new PdfReader("crop.pdf"))for(int i=1;i<=2;i++) {
+			var images=pdf.GetPageResources(i).GetAsDict(PdfName.XOBJECT);
+			int width=images.GetAsStream(images.Keys.First()).GetAsNumber(PdfName.WIDTH).IntValue;
+			Require(width==112,"crop "+i);
+		}
+		Edit("_Options",delegate(Window w) {
+			var tabs=(TabControl)w.FindName("_Tabs");
+			Require(tabs.Items.Count==5,"merge tabs");
+			for(int i=0;i<5;i++){tabs.SelectedIndex=i;w.UpdateLayout();}
+			var panel=(FrameworkElement)((TabItem)tabs.Items[0]).Content;
+			var dpi=panel.FindName("_X");
+			dpi.GetType().GetProperty("Value").SetValue(dpi,144d,null);
+			((ComboBox)panel.FindName("_Folders")).SelectedIndex=2;
+			((PDFPatcher.MergerOptions)panel.DataContext).ExtraEmptyPageForOddPdf=true;
+		},true);
+		Require(Options.DpiX==144 && Options.ExtraEmptyPageForOddPdf,"merge options");
+		Edit("_Options",w=>((Button)w.FindName("_Reset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),false);
+		Require(Options.DpiX==144 && Options.ExtraEmptyPageForOddPdf,"reset cancel");
+		SetItems(Item(Sample("odd.pdf","odd",1)));
+		Merge("odd padding","even.pdf");
+		using(var pdf=new PdfReader("even.pdf"))Require(pdf.NumberOfPages==2,"odd blank");
+		Options.ExtraEmptyPageForOddPdf=false;
 	}
 
 	static void CheckBookmarkImport() {
@@ -276,6 +449,7 @@ class MergeDocumentTests : ExtractPageTests
 		var importer = (PDFPatcher.ImporterOptions)context.GetProperty("Importer").GetValue(null, null);
 		var merger = (PDFPatcher.MergerOptions)context.GetProperty("Merger").GetValue(null, null);
 		Require(!importer.ImportBookmarks && merger.KeepBookmarks, "Restart settings");
+		Require(merger.DpiX==144 && merger.SubFolder==PDFPatcher.MergerOptions.SubFolderPosition.Exclude,"Restart merger settings");
 		var item = Item("chapters.pdf");
 		item.GetType().GetProperty("PageRanges").SetValue(item, "2-4", null);
 		SetItems(item);
@@ -286,6 +460,7 @@ class MergeDocumentTests : ExtractPageTests
 
 	[STAThread]
 	static int Main(string[] args) {
+		Mode=args.FirstOrDefault();
 		Console.OutputEncoding = System.Text.Encoding.UTF8;
 		var app = new PDFPatcher.App();
 		app.InitializeComponent();
@@ -296,10 +471,15 @@ class MergeDocumentTests : ExtractPageTests
 				_Runner = window.GetType().GetField("_Runner", Instance).GetValue(window);
 				((ListBox)window.FindName("_Navigation")).SelectedIndex = 1;
 				var host = ((ContentControl)window.FindName("_ContentHost")).Content;
-				_Page = (MergerControl)host.GetType().GetProperty("Page").GetValue(host, null);
+				_Page = (MergerPage)host;
 				app.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
-				if (args.Length == 0) Test();
-				else Restart();
+				if (Mode==null) Test();
+				else if(Mode=="restart") Restart();
+				else {
+					SetItems(Item("long.pdf"));
+					((FilePickerBox)_Page.FindName("_Target")).Text=Mode+".pdf";
+					Command("_Action");
+				}
 				window.Close();
 			}
 			catch (Exception ex) {
@@ -307,6 +487,12 @@ class MergeDocumentTests : ExtractPageTests
 				app.Shutdown(1);
 			}
 		}));
-		return app.Run();
+		int code=app.Run();
+		if(code==0 && (Mode=="cancel" || Mode=="wait")) {
+			Require(Asked && File.Exists(Mode+".pdf")==(Mode=="wait") && !Directory.GetDirectories(".",".pdfpatcher-*").Any(),"close "+Mode);
+			if(Mode=="wait")Verify("wait.pdf","long.pdf");
+			Console.WriteLine("PASS merge close "+Mode);
+		}
+		return code;
 	}
 }

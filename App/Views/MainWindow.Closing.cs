@@ -16,7 +16,7 @@ public partial class MainWindow
 
 	bool HasFileTask => _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null
 		|| _Pages.Values.Any(p => p is LegacyPageHost { Page.IsAddingFiles: true }
-			or Pages.PdfListPage { IsAddingFiles: true });
+			or Pages.PdfListPage { IsAddingFiles: true } or Pages.MergerPage { IsAddingFiles: true });
 
 	bool HasWork(IDocumentEditor[] documents) => HasFileTask || documents.Any(d => d.IsBusy);
 

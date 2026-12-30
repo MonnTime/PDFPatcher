@@ -64,7 +64,7 @@
 							<Label Content="左" /><ui:NumberBox x:Name="_Left" Minimum="-99" Maximum="99" SmallChange="0.1" Width="92" />
 							<Label Content="右" /><ui:NumberBox x:Name="_Right" Minimum="-99" Maximum="99" SmallChange="0.1" Width="92" />
 						</WrapPanel>
-						<TextBlock TextWrapping="Wrap" Text="正值增加留白，负值裁减。相对比例 0.1 表示原页面宽度或高度的 10%。切换单位时保留输入数值。" />
+						<TextBlock x:Name="_UnitHint" TextWrapping="Wrap" Text="正值增加留白，负值裁减。相对比例 0.1 表示原页面宽度或高度的 10%。切换单位时保留输入数值。" />
 					</StackPanel>
 				</ScrollViewer>
 			</TabItem>
@@ -95,7 +95,7 @@
 					</StackPanel>
 				</ScrollViewer>
 			</TabItem>
-			<TabItem Header="清理">
+			<TabItem x:Name="_CleanupTab" Header="清理">
 				<ScrollViewer VerticalScrollBarVisibility="Auto">
 					<StackPanel Margin="12,0,12,12">
 						<TextBlock Style="{StaticResource Heading}" Text="文档" />
@@ -125,7 +125,7 @@
 					</StackPanel>
 				</ScrollViewer>
 			</TabItem>
-			<TabItem Header="压缩">
+			<TabItem x:Name="_CompressionTab" Header="压缩">
 				<ScrollViewer VerticalScrollBarVisibility="Auto">
 					<StackPanel Margin="12,0,12,12">
 						<TextBlock Style="{StaticResource Heading}" Text="无损压缩" />
@@ -154,8 +154,8 @@
 							<DockPanel Margin="0,8"><Label Width="80" Content="作者" /><TextBox x:Name="_Author" Text="{Binding Author}" /></DockPanel>
 							<DockPanel Margin="0,8"><Label Width="80" Content="主题" /><TextBox Text="{Binding Subject}" /></DockPanel>
 							<DockPanel Margin="0,8"><Label Width="80" Content="关键词" /><TextBox Text="{Binding Keywords}" /></DockPanel>
-							<TextBlock Text="右键可插入 &lt;源文件名&gt; 或 &lt;源目录名&gt;。" Margin="80,0,0,8" />
-							<CheckBox Content="重写扩展标记（XML）元数据属性" IsChecked="{Binding RewriteXmp}" />
+							<TextBlock x:Name="_MacroHint" Text="右键可插入 &lt;源文件名&gt; 或 &lt;源目录名&gt;。" Margin="80,0,0,8" />
+							<CheckBox x:Name="_Xmp" Content="重写扩展标记（XML）元数据属性" IsChecked="{Binding RewriteXmp}" />
 						</StackPanel>
 					</StackPanel>
 				</ScrollViewer>
@@ -175,7 +175,7 @@
 					</DataGrid>
 				</DockPanel>
 			</TabItem>
-			<TabItem Header="页面设置">
+			<TabItem x:Name="_RangesTab" Header="页面设置">
 				<DockPanel Margin="12">
 					<WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
 						<Button Content="添加设置" Click="AddRange_Click" /><Button Content="删除所选" Click="RemoveRange_Click" Margin="8,0" />
@@ -190,7 +190,7 @@
 					</DataGrid>
 				</DockPanel>
 			</TabItem>
-			<TabItem Header="替换字体">
+			<TabItem x:Name="_FontsTab" Header="替换字体">
 				<DockPanel Margin="12">
 					<WrapPanel DockPanel.Dock="Top">
 						<CheckBox Content="嵌入汉字库" IsChecked="{Binding EmbedFonts}" />

@@ -8,7 +8,6 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
-using WF=System.Windows.Forms;
 
 class TaskExclusionTests : SaveDocumentTests {
 	[STAThread]
@@ -22,19 +21,13 @@ partial class SaveDocumentTests {
 		RequestedCancel=true;
 		return false;
 	}
-	static void Drop(WF.ListView list,string file) {
-		var data=new WF.DataObject(WF.DataFormats.FileDrop,new[]{file});
-		var drag=new WF.DragEventArgs(data,0,0,0,WF.DragDropEffects.Copy,WF.DragDropEffects.Copy);
-		var sink=Prop(list,"DropSink");
-		var method=sink.GetType().GetMethod("OnDropped",Instance);
-		var type=method.GetParameters()[0].ParameterType;
-		var args=Activator.CreateInstance(type);
-		type.GetProperty("ListView").SetValue(args,list,null);
-		type.GetProperty("DragEventArgs").SetValue(args,drag,null);
-		type.GetProperty("DataObject").SetValue(args,data,null);
-		type.GetProperty("DropSink").SetValue(args,sink,null);
-		method.Invoke(sink,new[]{args});
-		Require((bool)Prop(args,"Handled") && (WF.DragDropEffects)Prop(args,"Effect")==WF.DragDropEffects.None,"Busy drop");
+	static void Drop(DataGrid list,string file) {
+		var data=new DataObject(DataFormats.FileDrop,new[]{file});
+		var args=(DragEventArgs)typeof(DragEventArgs).GetConstructors(Instance).Single()
+			.Invoke(new object[]{data,DragDropKeyStates.LeftMouseButton,DragDropEffects.Copy,list,new Point(1,1)});
+		args.RoutedEvent=DragDrop.PreviewDropEvent;
+		list.RaiseEvent(args);
+		Require(args.Handled && args.Effects==DragDropEffects.None,"Busy drop");
 	}
 	static bool Locked() {
 		return (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy");
@@ -80,16 +73,15 @@ partial class SaveDocumentTests {
 		foreach(var file in outputs) new System.Xml.XmlDocument().Load(file);
 		Console.WriteLine("PASS info export "+dir+" error and retry: "+outputs.Length+" XML");
 	}
-	static void CheckEnabled(FunctionControl p) {
+	static void CheckEnabled(FrameworkElement p) {
 		Until(()=>!Locked());
-		Require(p.Enabled && ((ListBox)Window.FindName("_Navigation")).IsEnabled
+		Require(p.IsEnabled && ((ListBox)Window.FindName("_Navigation")).IsEnabled
 			&& ((FrameworkElement)Window.FindName("_PageActions")).IsEnabled,"Not restored");
 	}
-	static void CheckOtherWorkers(FunctionControl p,WF.ListView list,string file) {
+	static void CheckOtherWorkers(FrameworkElement p,DataGrid list,string file) {
 		var main=Field(Window,"_LegacyMainForm");
 		var runner=Field(Window,"_Runner");
 		var count=list.Items.Count;
-		var load=(BackgroundWorker)Field(p,"_AddDocumentWorker");
 		foreach(var legacy in new[]{false,true}) {
 			if(legacy) {
 				main.GetType().GetMethod("ResetWorker",Instance).Invoke(main,null);
@@ -99,13 +91,13 @@ partial class SaveDocumentTests {
 			}
 			else runner.GetType().GetMethod("Run",Instance).Invoke(runner,new object[]{new Action(delegate {}),null});
 			Require(Locked(),"No worker");
-			p.ExecuteCommand("OpenFile",file);
+			p.GetType().GetMethod("AddFiles",Instance).Invoke(p,new object[]{new[]{file},null});
 			Drop(list,file);
-			Require(!load.IsBusy && list.Items.Count==count,"Global overlap");
+			Require(!(bool)Prop(p,"IsAddingFiles") && list.Items.Count==count,"Global overlap");
 			CheckEnabled(p);
 		}
 	}
-	static FunctionControl Previous;
+	static FrameworkElement Previous;
 	static void CheckForward(string other) {
 		var runner=Field(Window,"_Runner");
 		var navigation=(ListBox)Window.FindName("_Navigation");
@@ -132,8 +124,8 @@ partial class SaveDocumentTests {
 		var add=page.GetType().GetMethod("AddFiles",Instance);
 		add.Invoke(page,new object[]{files,null});
 		Require(Locked() && !navigation.IsEnabled,"List busy");
-		Previous.ExecuteCommand("OpenFile",other);
-		Require(!((BackgroundWorker)Field(Previous,"_AddDocumentWorker")).IsBusy,"Overlap rename");
+		Previous.GetType().GetMethod("AddFiles",Instance).Invoke(Previous,new object[]{new[]{other},null});
+		Require(!(bool)Prop(Previous,"IsAddingFiles"),"Overlap rename");
 		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		Until(()=>!Locked());
 		var list=(DataGrid)page.FindName("_Files");
@@ -181,53 +173,42 @@ partial class SaveDocumentTests {
 	static void CheckPage(int index,string[] files,string other) {
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=index;
 		Until(()=>true);
-		var p=(FunctionControl)Page();
-		var list=(WF.ListView)Field(p,"_ItemList");
-		var worker=(BackgroundWorker)Field(p,"_AddDocumentWorker");
-		var add=(WF.ToolStripSplitButton)Field(p,"_AddFilesButton");
-		var clear=index==1?null:(WF.CheckBox)Field(p,"_AutoClearListBox");
-		if(clear!=null) clear.Checked=false;
-		p.ExecuteCommand("OpenFile",other);
-		Until(()=>!worker.IsBusy);
+		var p=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		var list=(DataGrid)p.FindName("_Files");
+		Action<string[]> add=paths=>p.GetType().GetMethod("AddFiles",Instance).Invoke(p,new object[]{paths,null});
+		add(new[]{other});
+		CheckEnabled(p);
 		Require(list.Items.Count==1,"Seed");
-		add.ShowDropDown();
-		var recent=add.DropDownItems.Cast<WF.ToolStripItem>().First(x=>x.ToolTipText==other);
-		p.ExecuteCommand("OpenFile",files);
-		if(clear!=null) clear.Checked=true;
-		Require(worker.IsBusy,"First load");
+		var button=(Button)p.FindName("_Recent");
+		button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		var recent=button.ContextMenu.Items.Cast<MenuItem>().First(x=>(string)x.ToolTip==other);
+		button.ContextMenu.IsOpen=false;
+		add(files);
+		Require((bool)Prop(p,"IsAddingFiles"),"First load");
 		Require(Locked() && !((ListBox)Window.FindName("_Navigation")).IsEnabled,"Navigation");
-		recent.PerformClick();
-		add.PerformButtonClick();
-		p.ExecuteCommand("_Open");
-		p.ExecuteCommand("OpenFile",other);
-		p.GetType().GetMethod("_ImportButton_Click",Instance).Invoke(p,new object[]{null,EventArgs.Empty});
+		recent.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+		button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		p.GetType().GetMethod("ExecuteCommand",Instance).Invoke(p,new object[]{"_Open",new string[0]});
+		add(new[]{other});
+		p.GetType().GetMethod("RunDefaultAction",Instance).Invoke(p,null);
 		Drop(list,other);
-		if(Previous!=null) {
-			Previous.ExecuteCommand("OpenFile",other);
-			Require(!((BackgroundWorker)Field(Previous,"_AddDocumentWorker")).IsBusy,"Hidden page started");
-		}
-		Require(list.Items.Count==1 && worker.IsBusy,"Cleared during load");
+		Require(list.Items.Count==1 && (bool)Prop(p,"IsAddingFiles"),"Cleared during load");
 		CheckEnabled(p);
 		Require(list.Items.Count==13 && _Error==null,"First batch "+list.Items.Count);
-		var model=list.GetType().GetMethod("GetModelObject",Instance);
-		var actual=Enumerable.Range(0,13).Select(i=>Prop(model.Invoke(list,new object[]{i}),"FilePath").ToString()).OrderBy(x=>x);
+		var actual=list.Items.Cast<object>().Select(i=>Prop(Prop(i,"Item"),"FilePath").ToString()).OrderBy(x=>x);
 		Require(actual.SequenceEqual(files.Concat(new[]{other}).OrderBy(x=>x)),"Batch contents");
 		CheckOtherWorkers(p,list,other);
-		if(clear!=null) clear.Checked=false;
-		p.ExecuteCommand("OpenFile",files);
+		add(files);
 		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		CheckEnabled(p);
 		Require(list.Items.Count==13,"Cancellation");
 		Result("已取消",0,files.Length);
-		DoWorkEventHandler fail=delegate { throw new IOException("Injected load error"); };
-		worker.DoWork+=fail;
-		p.ExecuteCommand("OpenFile",other);
+		add(new[]{"missing-merge.pdf"});
 		CheckEnabled(p);
-		worker.DoWork-=fail;
-		Require(_Error!=null && _Error.Contains("Injected load error") && list.Items.Count==13,"Error recovery");
+		Require(_Error!=null && list.Items.Count==13,"Error recovery");
 		Result("失败",0,1);
 		_Error=null;
-		p.ExecuteCommand("OpenFile",other);
+		add(new[]{other});
 		CheckEnabled(p);
 		Require(list.Items.Count==14 && _Error==null,"Retry");
 		Result("成功",1,1);

@@ -40,7 +40,7 @@ try {
             Copy-Item "$PSScriptRoot\..\baseline\*" $old -Recurse -Exclude AppConfig.json,OCR
             Copy-Item "$old\PDFPatcher.exe.config" "$old\$comparison.exe.config"
             & "$fx\csc.exe" /codepage:65001 /nologo /platform:x86 "/out:$old\$comparison.exe" `
-                "/r:$old\PDFPatcher.exe" "/r:$old\itextsharp.dll" "$PSScriptRoot\$comparison.cs"
+                /r:System.Drawing.dll "/r:$old\PDFPatcher.exe" "/r:$old\itextsharp.dll" "$PSScriptRoot\$comparison.cs"
             if ($LASTEXITCODE) { throw "$comparison compilation failed" }
             & "$old\$comparison.exe"
             if ($LASTEXITCODE) { throw "$comparison failed" }
@@ -65,7 +65,7 @@ try {
             }
             else { Write-Warning 'No baseline (05a05fa); patch comparison NOT RUN' }
         }
-        if ($Suite -in 'PatcherPageTests','AutoBookmarkPageTests','InfoExchangeTests') {
+        if ($Suite -in 'PatcherPageTests','AutoBookmarkPageTests','InfoExchangeTests','MergeDocumentTests') {
             $saved = [IO.File]::ReadAllBytes("$work\AppConfig.json")
             foreach ($mode in 'cancel','wait') {
                 [IO.File]::WriteAllBytes("$work\AppConfig.json",$saved)

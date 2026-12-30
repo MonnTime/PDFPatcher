@@ -1,0 +1,40 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.MergeSourceDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019"
+	ui:WindowHelper.UseModernWindowStyle="True" WindowStartupLocation="CenterOwner"
+	Width="560" SizeToContent="Height" ResizeMode="NoResize">
+	<StackPanel Margin="20">
+		<TextBox x:Name="_Name" IsReadOnly="True" Margin="0,0,0,12" />
+		<StackPanel x:Name="_Pdf">
+			<DockPanel><Label Content="导入页码范围：" /><TextBox x:Name="_Range" /></DockPanel>
+			<CheckBox x:Name="_ImagesOnly" Content="仅导入源 PDF 文件的图片" Margin="0,12"/>
+			<StackPanel IsEnabled="{Binding IsChecked, ElementName=_ImagesOnly}">
+				<CheckBox x:Name="_Merge" Content="尝试合并同页图片"/>
+				<CheckBox x:Name="_Invert" Content="反转黑白图片的颜色"/>
+				<CheckBox x:Name="_Flip" Content="垂直翻转图片"/>
+			</StackPanel>
+		</StackPanel>
+		<StackPanel x:Name="_Crop">
+			<TextBlock Text="裁剪图片（像素）" Margin="0,4,0,8"/>
+			<TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Text="JPEG 无损裁剪受图像块边界限制。尺寸不符时将停止合并，可尝试将左、上边界改为 16 的倍数。"/>
+			<UniformGrid Columns="4">
+				<Label Content="左"/><ui:NumberBox x:Name="_Left" Minimum="0" Maximum="100000"/>
+				<Label Content="右"/><ui:NumberBox x:Name="_Right" Minimum="0" Maximum="100000"/>
+				<Label Content="上"/><ui:NumberBox x:Name="_Top" Minimum="0" Maximum="100000"/>
+				<Label Content="下"/><ui:NumberBox x:Name="_Bottom" Minimum="0" Maximum="100000"/>
+			</UniformGrid>
+		</StackPanel>
+		<StackPanel x:Name="_Limits">
+			<TextBlock x:Name="_Condition" Margin="0,12,0,8"/>
+			<UniformGrid Columns="4">
+				<Label Content="宽度不小于"/><ui:NumberBox x:Name="_Width" Minimum="0" Maximum="100000"/>
+				<Label Content="高度不小于"/><ui:NumberBox x:Name="_Height" Minimum="0" Maximum="100000"/>
+			</UniformGrid>
+		</StackPanel>
+		<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+			<Button x:Name="_Accept" Content="确定(_Q)" IsDefault="True" Style="{StaticResource AccentButtonStyle}" Click="Accept_Click"/>
+			<Button Content="取消(_X)" IsCancel="True" Margin="8,0,0,0"/>
+		</StackPanel>
+	</StackPanel>
+</Window>

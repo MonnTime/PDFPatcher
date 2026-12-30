@@ -82,7 +82,7 @@ namespace PDFPatcher.Model
 			if (copy is Image image) {
 				image.Cropping = image.Cropping.Clone();
 			}
-			if (copy is Pdf pdf && pdf.ImportImagesOnly) {
+			if (copy is Pdf pdf) {
 				pdf.CopyImageOptions();
 			}
 			return copy;
@@ -288,6 +288,7 @@ namespace PDFPatcher.Model
 				}
 			}
 			public bool ImportImagesOnly { get; set; }
+			internal int FilePageCount => _FilePageCount;
 			public ImageExtracterOptions ExtractImageOptions { get; private set; }
 			internal void CopyImageOptions() {
 				ExtractImageOptions = ExtractImageOptions.CopyForWorker();

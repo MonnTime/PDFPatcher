@@ -1,0 +1,50 @@
+<UserControl x:Class="PDFPatcher.Views.Dialogs.MergerOptionsPanel"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ui="http://schemas.modernwpf.com/2019">
+	<ScrollViewer VerticalScrollBarVisibility="Auto">
+		<StackPanel Margin="12">
+			<TextBlock FontWeight="SemiBold" Text="向文件列表添加项目时的行为" />
+			<WrapPanel>
+				<CheckBox x:Name="_Auto" Content="自动生成书签文本" IsChecked="{Binding AutoBookmarkTitle}" />
+				<CheckBox Content="删除书签文本的前导数字" IsEnabled="{Binding IsChecked, ElementName=_Auto}" IsChecked="{Binding IgnoreLeadingNumbers}" />
+			</WrapPanel>
+			<WrapPanel>
+				<CheckBox Content="文件名按数值和文本排序" IsChecked="{Binding NumericAwareSort}" />
+				<CheckBox Content="使用超星命名规则排序" IsChecked="{Binding CajSort}" />
+			</WrapPanel>
+			<WrapPanel>
+				<Label Content="子文件夹：" />
+				<ComboBox x:Name="_Folders" MinWidth="200">
+					<ComboBoxItem Content="排在文件前面"/><ComboBoxItem Content="和文件一起排序"/><ComboBoxItem Content="不要导入"/>
+				</ComboBox>
+			</WrapPanel>
+			<TextBlock FontWeight="SemiBold" Margin="0,14,0,4" Text="合并文件行为" />
+			<WrapPanel>
+				<CheckBox x:Name="_Keep" Content="保留源 PDF 文档的书签" IsChecked="{Binding KeepBookmarks}" />
+				<CheckBox Content="删除连接到无效页面的书签" IsChecked="{Binding RemoveOrphanBookmarks}" IsEnabled="{Binding IsChecked, ElementName=_Keep}" />
+			</WrapPanel>
+			<WrapPanel>
+				<CheckBox Content="尝试合并重复数据以缩小文件" IsChecked="{Binding Deduplicate}" />
+				<CheckBox Content="压缩索引表和书签" IsChecked="{Binding FullCompression}" />
+			</WrapPanel>
+			<CheckBox Content="在单数页的 PDF 文档后附加一空白页" IsChecked="{Binding ExtraEmptyPageForOddPdf}" />
+			<WrapPanel>
+				<CheckBox x:Name="_Unify" Content="统一页面方向" IsChecked="{Binding UnifyPageOrientation}" />
+				<CheckBox Content="旋转纵向页（默认横向）" IsEnabled="{Binding IsChecked, ElementName=_Unify}" IsChecked="{Binding RotateVerticalPages}" />
+				<CheckBox Content="逆时针旋转（默认顺时针）" IsEnabled="{Binding IsChecked, ElementName=_Unify}" IsChecked="{Binding RotateAntiClockwise}" />
+			</WrapPanel>
+			<TextBlock FontWeight="SemiBold" Margin="0,14,0,4" Text="图片" />
+			<WrapPanel>
+				<CheckBox Content="无损缩小" IsChecked="{Binding AutoScaleDown}" />
+				<CheckBox Content="无损放大" IsChecked="{Binding AutoScaleUp}" />
+				<CheckBox Content="黑白图片设为透明" IsChecked="{Binding AutoMaskBWImages}" />
+				<CheckBox Content="优化压缩黑白图片" IsChecked="{Binding RecompressWithJbig2}" />
+			</WrapPanel>
+			<WrapPanel>
+				<Label Content="分辨率（DPI，0 保持原图）　水平" /><ui:NumberBox x:Name="_X" Width="110" Minimum="0" Maximum="10000"/>
+				<Label Content="垂直" /><ui:NumberBox x:Name="_Y" Width="110" Minimum="0" Maximum="10000"/>
+			</WrapPanel>
+		</StackPanel>
+	</ScrollViewer>
+</UserControl>

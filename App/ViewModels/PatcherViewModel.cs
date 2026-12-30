@@ -35,7 +35,6 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 
 	// 配置序列化忽略部分临时选项。对话框和后台批次都需保留这些值及独立的子列表。
 	internal static PatcherOptions Copy(PatcherOptions p) {
-		var v = p.ViewerPreferences;
 		var result = new PatcherOptions {
 			DefaultOverwriteDocument = p.DefaultOverwriteDocument, EmbedFonts = p.EmbedFonts,
 			TrimTrailingWhiteSpace = p.TrimTrailingWhiteSpace, EnableFontSubstitutions = p.EnableFontSubstitutions,
@@ -50,12 +49,7 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 			BinaryImageThreshold = p.BinaryImageThreshold, DitherAlgorithm = p.DitherAlgorithm, FullCompression = p.FullCompression,
 			UnifyPageOrientation = p.UnifyPageOrientation, RotateVerticalPages = p.RotateVerticalPages,
 			RotateAntiClockwise = p.RotateAntiClockwise, MetaData = Copy(p.MetaData), UnifiedPageSettings = Copy(p.UnifiedPageSettings),
-			ViewerPreferences = new ViewerOptions {
-				InitialView = v.InitialView, Direction = v.Direction, InitialMode = v.InitialMode, RemoveZoomRate = v.RemoveZoomRate,
-				ForceInternalLink = v.ForceInternalLink, CollapseBookmark = v.CollapseBookmark,
-				SpecifyViewerPreferences = v.SpecifyViewerPreferences, HideMenu = v.HideMenu, HideToolbar = v.HideToolbar,
-				HideUI = v.HideUI, FitWindow = v.FitWindow, CenterWindow = v.CenterWindow, DisplayDocTitle = v.DisplayDocTitle
-			}
+			ViewerPreferences = Copy(p.ViewerPreferences)
 		};
 		result.PageLabels.AddRange(p.PageLabels.Select(l => new PageLabel {
 			PageNumber = l.PageNumber, Prefix = l.Prefix, StartPage = l.StartPage, Style = l.Style
@@ -76,7 +70,14 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 		CreationDate = m.CreationDate, ModDate = m.ModDate
 	};
 
-	static PageBoxSettings Copy(PageBoxSettings p) => new() {
+	internal static ViewerOptions Copy(ViewerOptions v) => new() {
+		InitialView = v.InitialView, Direction = v.Direction, InitialMode = v.InitialMode, RemoveZoomRate = v.RemoveZoomRate,
+		ForceInternalLink = v.ForceInternalLink, CollapseBookmark = v.CollapseBookmark,
+		SpecifyViewerPreferences = v.SpecifyViewerPreferences, HideMenu = v.HideMenu, HideToolbar = v.HideToolbar,
+		HideUI = v.HideUI, FitWindow = v.FitWindow, CenterWindow = v.CenterWindow, DisplayDocTitle = v.DisplayDocTitle
+	};
+
+	internal static PageBoxSettings Copy(PageBoxSettings p) => new() {
 		PageRanges = p.PageRanges, Filter = p.Filter, AutoRotation = p.AutoRotation, Rotation = p.Rotation,
 		ScaleContent = p.ScaleContent, HorizontalAlign = p.HorizontalAlign, VerticalAlign = p.VerticalAlign, BasePage = p.BasePage,
 		PaperSize = p.PaperSize.Clone(),
