@@ -6,7 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ModernWpf;
+using FontIcon=ModernWpf.Controls.FontIcon;
 using System.Web.Script.Serialization;
 using PDFPatcher.Common;
 using Map = System.Collections.Generic.Dictionary<string, object>;
@@ -376,6 +378,8 @@ partial class SaveDocumentTests {
 		});
 		var navigation=(ListBox)Window.FindName("_Navigation");
 		Require(bar.Children.Count==12,"all buttons");
+		navigation.SelectedIndex=0;
+		CheckIcons(navigation,bar);
 		foreach(Button button in bar.Children) {
 			Action click=()=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 			if(button.Tag.ToString()=="Options") ConfigDialog(click,w=>Require(w.GetType().Name=="AppOptionsDialog","options dispatch"));
@@ -385,6 +389,64 @@ partial class SaveDocumentTests {
 			}
 		}
 		Console.WriteLine("PASS all 12 toolbar buttons");
+	}
+	static System.Collections.Generic.IEnumerable<FontIcon> Icons(DependencyObject parent) {
+		for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++) {
+			var child=VisualTreeHelper.GetChild(parent,i);
+			var icon=child as FontIcon;
+			if(icon!=null) yield return icon;
+			else foreach(var nested in Icons(child)) yield return nested;
+		}
+	}
+	static void CheckIcons(ListBox navigation,StackPanel bar) {
+		var manager=ThemeManager.Current;
+		var original=manager.ApplicationTheme;
+		var folder=Environment.GetEnvironmentVariable("PDFPATCHER_ICON_PROOFS");
+		try {
+			foreach(var theme in new[]{ApplicationTheme.Light,ApplicationTheme.Dark}) {
+				manager.ApplicationTheme=theme;
+				Window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate {}));
+				var nav=Icons(navigation).ToArray();
+				var tools=Icons(bar).ToArray();
+				var page=Icons((FrameworkElement)Page()).ToArray();
+				Require(nav.Length==12 && tools.Length==12 && page.Length==2,"icon count "+nav.Length+"/"+tools.Length+"/"+page.Length);
+				var icons=nav.Concat(tools).Concat(page).ToArray();
+				Require(icons.Select(i=>i.Glyph).Distinct().Count()==15,"distinct symbols");
+				var proof=new DrawingVisual();
+				using(var dc=proof.RenderOpen()) {
+					dc.DrawRectangle(Window.Background,null,new Rect(0,0,768,192));
+					for(int n=0;n<icons.Length;n++) {
+						var icon=icons[n];
+						GlyphTypeface face;
+						ushort glyph;
+						Require(new Typeface(icon.FontFamily,icon.FontStyle,icon.FontWeight,FontStretches.Normal).TryGetGlyphTypeface(out face),"icon font");
+						Require(icon.IsVisible && icon.Glyph.Length==1 && face.CharacterToGlyphMap.TryGetValue(icon.Glyph[0],out glyph) && glyph!=0,"missing "+icon.FontFamily+" "+icon.Glyph);
+						if(n==0) Console.WriteLine("Icon font "+face.FontUri);
+						Require(icon.ActualWidth<=icon.ActualHeight*1.5,"stretched icon "+icon.Glyph);
+						Contrast(icon.Foreground,Window.Background,"icon "+icon.Glyph);
+						var bitmap=new RenderTargetBitmap((int)Math.Ceiling(icon.ActualWidth*2),(int)Math.Ceiling(icon.ActualHeight*2),192,192,PixelFormats.Pbgra32);
+						// 将控件在父容器中的绘制区域平移到取样原点。
+						var bounds=VisualTreeHelper.GetDescendantBounds(icon);
+						var visual=new DrawingVisual();
+						using(var draw=visual.RenderOpen()) draw.DrawRectangle(new VisualBrush(icon),null,bounds);
+						bitmap.Render(visual);
+						var pixels=new uint[bitmap.PixelWidth*bitmap.PixelHeight];
+						bitmap.CopyPixels(pixels,bitmap.PixelWidth*4,0);
+						Require(pixels.Count(p=>p>=0x80000000)>8,"empty icon "+n+" "+((int)icon.Glyph[0]).ToString("X")+" "+bounds+" "+icon.RenderSize+" "+pixels.Max().ToString("X"));
+						dc.DrawImage(bitmap,new Rect(n%12*64+8,n/12*64+8,48,48));
+					}
+				}
+				if(!String.IsNullOrEmpty(folder)) {
+					var sheet=new RenderTargetBitmap(768,192,96,96,PixelFormats.Pbgra32);
+					sheet.Render(proof);
+					var png=new PngBitmapEncoder();
+					png.Frames.Add(BitmapFrame.Create(sheet));
+					using(var file=File.Open(Path.Combine(folder,theme+".png"),FileMode.CreateNew)) png.Save(file);
+				}
+				Console.WriteLine("PASS icons "+theme+" "+nav[0].FontFamily+" 12+12+2");
+			}
+		}
+		finally { manager.ApplicationTheme=original; }
 	}
 	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point point);
 	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr handle,int mode);

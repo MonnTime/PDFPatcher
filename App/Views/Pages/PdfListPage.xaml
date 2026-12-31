@@ -74,7 +74,7 @@
 						</Style.Triggers>
 					</Style>
 				</StackPanel.Style>
-				<ui:FontIcon Glyph="&#xE8E5;" FontSize="32" Margin="0,0,0,12" />
+				<ui:FontIcon Glyph="&#xE7C3;" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,12" />
 				<TextBlock Text="请使用“添加文件”按钮添加需要处理的 PDF 文件，或从资源管理器拖放文件到本列表框"
 				           TextWrapping="Wrap" TextAlignment="Center" />
 			</StackPanel>

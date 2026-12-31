@@ -59,8 +59,8 @@ namespace PDFPatcher.Views
 
 		void SetupNavigation() {
 			var items = new List<NavigationItem> {
-				new NavigationItem("文档处理", "修改 PDF 文档", Function.Patcher, "\uE8A5"),
-				new NavigationItem("文档处理", "合并文件", Function.Merger, "\uE8B6"),
+				new NavigationItem("文档处理", "修改 PDF 文档", Function.Patcher, "\uE70F"),
+				new NavigationItem("文档处理", "合并文件", Function.Merger, "\uE81E"),
 				new NavigationItem("文档处理", "识别图片文本", Function.Ocr, "\uE8FE"),
 				new NavigationItem("文档处理", "自动生成书签", Function.BookmarkGenerator, "\uE728"),
 				new NavigationItem("提取与转换", "提取页面", Function.ExtractPages, "\uE8C8"),
@@ -68,7 +68,7 @@ namespace PDFPatcher.Views
 				new NavigationItem("提取与转换", "转换页面为图片", Function.RenderPages, "\uEB9F"),
 				new NavigationItem("提取与转换", "批量重命名", Function.Rename, "\uE8AC"),
 				new NavigationItem("高级工具", "书签编辑器", Function.Editor, "\uE8A4"),
-				new NavigationItem("高级工具", "导出/导入信息文件", Function.InfoExchanger, "\uE8B5"),
+				new NavigationItem("高级工具", "导出/导入信息文件", Function.InfoExchanger, "\uE8AB"),
 				new NavigationItem("高级工具", "文档结构探查器", Function.Inspector, "\uE721"),
 				new NavigationItem("其他", "关于", Function.About, "\uE946"),
 			};
