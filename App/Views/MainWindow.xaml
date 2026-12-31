@@ -15,7 +15,7 @@
 	</Window.Resources>
 	<Grid Background="Transparent">
 		<Grid.ColumnDefinitions>
-			<ColumnDefinition Width="200" />
+			<ColumnDefinition x:Name="_NavigationColumn" Width="200" />
 			<ColumnDefinition Width="*" />
 		</Grid.ColumnDefinitions>
 		<Grid.RowDefinitions>
@@ -48,7 +48,7 @@
 		</ListBox>
 
 		<!-- 顶部：当前页面名称与通用操作 -->
-		<DockPanel Grid.Column="1" Grid.Row="0" Margin="16,16,16,12">
+		<DockPanel x:Name="_PageHeader" Grid.Column="1" Grid.Row="0" Margin="16,16,16,12">
 			<StackPanel x:Name="_PageActions" DockPanel.Dock="Right" Orientation="Horizontal">
 				<Button x:Name="_Settings" Content="设置 ▾" Padding="12,4" Margin="0,0,8,0" Click="Settings_Click">
 					<Button.ContextMenu>
@@ -71,6 +71,8 @@
 			           Style="{StaticResource SubtitleTextBlockStyle}" />
 		</DockPanel>
 
+		<Button x:Name="_ExitFullScreen" Grid.Column="1" Grid.Row="0" Visibility="Collapsed"
+			Content="退出全屏 (F11)" HorizontalAlignment="Right" Margin="16,4" Click="ExitFullScreen_Click"/>
 		<!-- 当前功能页 -->
 		<DockPanel Grid.Column="1" Grid.Row="1" Margin="16,0,16,16">
 			<ScrollViewer x:Name="_ToolbarHost" DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto"
@@ -96,7 +98,7 @@
 		</Border>
 
 		<!-- 底部状态栏 -->
-		<StatusBar Grid.Column="1" Grid.Row="3">
+		<StatusBar x:Name="_StatusBar" Grid.Column="1" Grid.Row="3">
 			<StatusBar.ItemsPanel>
 				<ItemsPanelTemplate><DockPanel/></ItemsPanelTemplate>
 			</StatusBar.ItemsPanel>

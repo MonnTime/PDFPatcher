@@ -88,6 +88,12 @@ partial class SaveDocumentTests {
 						}
 					}
 					ForwardAndCheck(p,root,window,normal,A,"missing.pdf","..","invalid|path","bad.png");
+					Require(PostMessage(p.MainWindowHandle,0x100,(IntPtr)0x7a,IntPtr.Zero)
+						&& PostMessage(p.MainWindowHandle,0x101,(IntPtr)0x7a,IntPtr.Zero),"F11");
+					WaitRelease(p,()=>ById(root,"_ExitFullScreen").Any(x=>!x.Current.IsOffscreen),"fullscreen");
+					ForwardAndCheck(p,root,window,max,B,B);
+					Require(ById(root,"_ExitFullScreen").Any(x=>!x.Current.IsOffscreen),"forward left fullscreen");
+					Console.WriteLine("PASS fullscreen forward");
 				}
 				Require(p.CloseMainWindow() && p.WaitForExit(10000) && p.ExitCode==0,"Close");
 			}

@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Input;
 using ModernWpf;
 using FontIcon=ModernWpf.Controls.FontIcon;
 using System.Web.Script.Serialization;
@@ -113,6 +114,7 @@ partial class SaveDocumentTests {
 			File.WriteAllText(Config,Json.Serialize(settings));
 			StartConfig("geometry"+state);
 			CheckBounds(Settings(),state==2);
+			StartConfig(state==2?"restartMax":"restartNormal");
 		}
 		foreach(int left in new[]{3000,-50000,2147483647}) {
 			var bounds=(Map)settings["窗口设置"];
@@ -147,6 +149,47 @@ partial class SaveDocumentTests {
 		var b=(Map)data["窗口设置"];
 		Require((string)b["状态"]==(max?"Maximized":"Normal") && (int)b["左"]==64 && (int)b["上"]==48
 			&& (int)b["宽"]==1100 && (int)b["高"]==720,Json.Serialize(b));
+	}
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out FullBounds r);
+	struct FullBounds { public int Left,Top,Right,Bottom; }
+	static FullBounds Bounds() {
+		FullBounds result;
+		Require(GetWindowRect(new System.Windows.Interop.WindowInteropHelper(Window).Handle,out result),"bounds");
+		return result;
+	}
+	static void FullScreenChecks() {
+		var initial=Window.WindowState;
+		var before=Bounds();
+		var topmost=Window.Topmost;
+		var exit=(Button)Window.FindName("_ExitFullScreen");
+		var nav=(ListBox)Window.FindName("_Navigation");
+		var toolbar=(ScrollViewer)Window.FindName("_ToolbarHost");
+		var visible=toolbar.IsVisible;
+		var status=(FrameworkElement)Window.FindName("_StatusBar");
+		var log=(FrameworkElement)Window.FindName("_LogPanel");
+		if(!log.IsVisible) ConfigClick(Window,"_LogToggleButton");
+		var keyTarget=(Button)Window.FindName("_CloseDocument");
+		Window.Activate();
+		Require(keyTarget.Focus(),"initial focus");
+		Action<Key> key=k=>{
+			var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(Window),0,k){RoutedEvent=Keyboard.KeyDownEvent};
+			((UIElement)Keyboard.FocusedElement).RaiseEvent(e);
+			Require(e.Handled,"key "+k);
+			Until(()=>true);
+		};
+		foreach(int pass in new[]{0,1,2}) {
+			key(Key.F11);
+			var r=Bounds();
+			var screen=System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(Window).Handle).Bounds;
+			Console.WriteLine("Fullscreen {0} {1},{2},{3},{4} screen={5}",initial,r.Left,r.Top,r.Right,r.Bottom,screen);
+			Require(r.Left==screen.Left && r.Top==screen.Top && r.Right==screen.Right && r.Bottom==screen.Bottom,"screen boundary");
+			Require(exit.IsVisible && !status.IsVisible && !nav.IsVisible && !toolbar.IsVisible && !log.IsVisible && Window.Topmost && keyTarget.IsKeyboardFocused,"fullscreen UI");
+			if(pass<2) key(pass==0?Key.Escape:Key.F11);
+			else { exit.Focus(); ConfigClick(Window,"_ExitFullScreen"); Until(()=>true); }
+			Require(!exit.IsVisible && status.IsVisible && nav.IsVisible && log.IsVisible && toolbar.IsVisible==visible && Window.Topmost==topmost
+				&& Window.WindowState==initial && before.Equals(Bounds()) && keyTarget.IsKeyboardFocused,"restore "+initial+" "+pass);
+		}
+		Console.WriteLine("PASS fullscreen geometry, focus and three exits "+initial);
 	}
 	static void ExportRetry() {
 		Require(Window.Title=="PDF 补丁丁 ["+ProductVersion+"]","product title");
@@ -566,10 +609,16 @@ partial class SaveDocumentTests {
 						Require(MonitorFromWindow(new System.Windows.Interop.WindowInteropHelper(Window).Handle,0)!=IntPtr.Zero,"no monitor");
 						Require(area.Contains(new Rect(Window.Left,Window.Top,Window.Width,Window.Height)),"Off screen "+Window.RestoreBounds);
 						break;
+					case "restartMax": case "restartNormal":
+						Require(Window.WindowState==(mode=="restartMax"?WindowState.Maximized:WindowState.Normal)
+							&& ((ListBox)Window.FindName("_Navigation")).IsVisible && ((FrameworkElement)Window.FindName("_StatusBar")).IsVisible
+							&& !Window.Topmost && Window.RestoreBounds==new Rect(64,48,1100,720),"restart "+mode+" "+Window.RestoreBounds);
+						break;
 					case "geometry0": case "geometry1": case "geometry2":
 						bool max=mode=="geometry2";
 						Require(Window.WindowState==(max?WindowState.Maximized:WindowState.Normal),"startup "+mode);
 						if(mode=="geometry0") ExportRetry();
+						FullScreenChecks();
 						foreach(string phase in new[]{"start","full"}) {
 							if(phase=="full") Window.GetType().GetMethod("ToggleFullScreen",Instance).Invoke(Window,null);
 							var file=Path.GetFullPath(mode+phase+".json");

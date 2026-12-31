@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using PDFPatcher.Functions;
 using PDFPatcher.Services;
@@ -15,6 +16,12 @@ public partial class MainWindow
 {
 	WindowState? _beforeFullScreen;
 	WindowStatus _fullScreenRestore;
+	WeakReference<IInputElement> _fullScreenFocus;
+	GridLength _navigationWidth;
+	Visibility _logVisibility;
+	ResizeMode _previousResizeMode;
+	WindowStyle _previousStyle;
+	bool _previousTopmost;
 
 	WindowStatus CaptureWindow() {
 		if (_fullScreenRestore != null) return _fullScreenRestore;
@@ -26,22 +33,49 @@ public partial class MainWindow
 		};
 	}
 
+	void ExitFullScreen_Click(object sender, RoutedEventArgs e) {
+		if (_beforeFullScreen != null) ToggleFullScreen();
+	}
+
 	void ToggleFullScreen() {
+		var entering = _beforeFullScreen == null;
+		var focus = Keyboard.FocusedElement;
 		if (_beforeFullScreen is WindowState previous) {
 			_beforeFullScreen = null;
 			_fullScreenRestore = null;
 			WindowState = WindowState.Normal;
-			WindowStyle = WindowStyle.SingleBorderWindow;
+			Topmost = _previousTopmost;
+			WindowStyle = _previousStyle;
+			ResizeMode = _previousResizeMode;
 			WindowState = previous;
+			if (focus == _ExitFullScreen || !IsKeyboardFocusWithin) _fullScreenFocus.TryGetTarget(out focus);
+			_fullScreenFocus = null;
 		}
 		else {
 			_fullScreenRestore = CaptureWindow();
 			_beforeFullScreen = WindowState;
+			_fullScreenFocus = new WeakReference<IInputElement>(focus);
+			_navigationWidth = _NavigationColumn.Width;
+			_logVisibility = _LogPanel.Visibility;
+			_previousStyle = WindowStyle;
+			_previousResizeMode = ResizeMode;
+			_previousTopmost = Topmost;
 			WindowState = WindowState.Normal;
 			WindowStyle = WindowStyle.None;
+			ResizeMode = ResizeMode.NoResize;
 			WindowState = WindowState.Maximized;
+			Topmost = true;
 		}
-		RefreshToolbar();
+		_NavigationColumn.Width = entering ? new GridLength(0) : _navigationWidth;
+		_LogPanel.Visibility = entering ? Visibility.Collapsed : _logVisibility;
+		_Navigation.Visibility = _PageHeader.Visibility = _StatusBar.Visibility = entering ? Visibility.Collapsed : Visibility.Visible;
+		_ToolbarHost.Visibility = !entering && AppContext.Toolbar.ShowGeneralToolbar ? Visibility.Visible : Visibility.Collapsed;
+		_ExitFullScreen.Visibility = entering ? Visibility.Visible : Visibility.Collapsed;
+		if (_ReadyToExit) return;
+		UpdateLayout();
+		if (focus is UIElement { IsVisible: true, IsEnabled: true } element && Window.GetWindow(element) == this && element.Focus()) return;
+		if (entering) _ExitFullScreen.Focus();
+		else _Navigation.Focus();
 	}
 
 	void RefreshToolbar() {

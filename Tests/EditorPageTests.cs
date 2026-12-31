@@ -322,6 +322,8 @@ partial class SaveDocumentTests {
 			if(name=="_FullScreen") {
 				full=!full;
 				Require(Window.WindowState==(full?WindowState.Maximized:state) && (Window.WindowStyle==WindowStyle.None)==full,"visible fullscreen");
+				Require(((FrameworkElement)Window.FindName("_ExitFullScreen")).IsVisible==full && ((FrameworkElement)Window.FindName("_StatusBar")).IsVisible!=full
+					&& ((FrameworkElement)Window.FindName("_Navigation")).IsVisible!=full,"editor fullscreen chrome");
 			}
 		}
 		Set(viewer,"LiteralZoom","100%");

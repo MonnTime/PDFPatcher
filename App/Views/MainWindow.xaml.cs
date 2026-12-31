@@ -321,7 +321,7 @@ namespace PDFPatcher.Views
 				return true;
 			}
 			if (modifiers == ModifierKeys.None && (key == Key.F11 || key == Key.Escape && _beforeFullScreen != null)) {
-				ToggleFullScreen();
+				if (!_Closing && (_beforeFullScreen != null || !IsTaskBusy)) ToggleFullScreen();
 				return true;
 			}
 			if (modifiers != ModifierKeys.Control) return false;
@@ -456,6 +456,8 @@ namespace PDFPatcher.Views
 		Action _CancelFileLoad;
 
 		void IShellBridge.BeginFileLoad(Action cancel, int total) {
+			// 回到常规布局，让任务进度、取消和日志入口始终可见。
+			if (_beforeFullScreen != null) ToggleFullScreen();
 			_CancelFileLoad = cancel;
 			ResetProgress();
 			SetActionsEnabled(false);
@@ -720,6 +722,7 @@ namespace PDFPatcher.Views
 		void HandleShellEvent(ShellEventArgs e) {
 			switch (e.Kind) {
 				case ShellEventKind.Started:
+					if (_beforeFullScreen != null) ToggleFullScreen();
 					// 两类任务共用 Tracker，执行时避免其他页面启动第二个任务。
 					SetActionsEnabled(false);
 					_Log.Clear();

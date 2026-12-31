@@ -156,8 +156,11 @@ partial class SaveDocumentTests {
 		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
 		EmptyList(page,other,false);
 		var add=page.GetType().GetMethod("AddFiles",Instance);
+		var bar=(FrameworkElement)Window.FindName("_StatusBar");
+		Window.GetType().GetMethod("ToggleFullScreen",Instance).Invoke(Window,null);
+		Require(!bar.IsVisible,"hide status in fullscreen");
 		add.Invoke(page,new object[]{files,null});
-		Require(Locked() && !navigation.IsEnabled,"List busy");
+		Require(Locked() && !navigation.IsEnabled && bar.IsVisible,"List busy");
 		Require(!(bool)Window.GetType().GetMethod("HandlePageKey",Instance).Invoke(Window,new object[]{Key.O,ModifierKeys.Control}),"busy Ctrl+O");
 		Previous.GetType().GetMethod("AddFiles",Instance).Invoke(Previous,new object[]{new[]{other},null});
 		Require(!(bool)Prop(Previous,"IsAddingFiles"),"Overlap rename");
