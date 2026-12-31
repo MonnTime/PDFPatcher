@@ -4,7 +4,7 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**本次交接：T3.4 已切换 WPF，开发验收通过。T3.5 前置实测完成，结构 XML 和 ToUnicode 映射两项旧版均未写出文件，实施范围待用户确认，见 11.4 节末。T2.6 开发验收通过（存在延期项），稳定版发布仍暂缓。** 三级验收与延期清单见第 0.4、11.5 节；研发授权见第 2.1 节，8 项 P0 综合复验见第 11.3 节。
+**本次交接：T3.4 开发验收通过。T3.5 方案 B 已批准，按用户要求暂不实施。** 本轮只核验、优化文档；待用户明确恢复后再做[结构探查器](#inspector-scope)。T2.6 的 V01～V06 未关闭，稳定版发布暂缓。
 
 | 接手时先看 | 用途 |
 |---|---|
@@ -26,7 +26,7 @@
 
 可直接交给下一位执行者的指令：
 
-> 请先读本文件第 0～2、11 节，核对分支及当前实际进度，按顺序执行首个未完成任务。先确认复现条件和验收方法，再修改、构建、验证、单独提交并更新进度。不得用真实原件测试，不得跳过 F16 直接迁移 T2.4。结束时交代提交号、已测和未测项目、阻塞原因及下一项。
+> 请先读文首交接及第 0～2、11 节，核对分支、进度和暂停指令。范围批准与开始实施分开记录；暂停期间不得自行开工或跳至后续任务。获准继续后，按顺序执行首个未完成任务，先确认复现条件和验收方法，再修改、构建、验证、独立提交并更新进度。不得用真实原件测试。结束时交代提交号、已测和未测项目、阻塞原因及下一项。
 
 ### 0.2 构建、基线和测试环境
 
@@ -1287,21 +1287,45 @@ WPF 没有内置的"树形表格"控件。按以下方案实现，**不要引入
 
 **验收：** 在实际主窗口复跑 S08、S09、S11～S14、F06～F08、F12，核对跨页联动、另存后重开、切换文档时的撤销隔离及关闭期间的回调。逐项记录命令表验证结果。
 
+<a id="inspector-scope"></a>
+
 ### T3.5 迁移文档结构探查器
 
-**旧文件：** `App/Functions/DocumentInspector/` 中的 `DocumentInspectorControl.cs`、`AddPdfObjectForm.cs`、`TextViewerForm.cs`、`ImageViewerForm.cs`，以及 `App/Functions/PdfContentBox.cs`。
+**方案 B（已批准）：** 迁移旧版有效功能，新增按树选择导出结构 XML。依据及开工状态见[第 11.4 节决定](#inspector-decision)。本节是后续实施和验收要求，未产生新页面或实测结果。
 
-**新建：** `App/Views/Inspector/InspectorPage.xaml(.cs)` 及配套对话框
+**范围边界：** 不保留无输出的 ToUnicode 映射表菜单；ToUnicode 流仍可按普通流查看、导出。语义解析和映射表导出留待独立评估，不增加本轮任务。无结构 XML 导入或回写、字体修复、新增对象撤销系统、第三方依赖或持久化设置。只调用已有处理接口；若需改 `Model/`、`Options/` 或触及 R05，先停下并按第 1.2、2.1 节单独评审。本次 B 与 RapidOCR 的 B 授权相互独立。
 
-**实现要点：**
+#### 页面、命令与文档生命周期
 
-- 左侧结构树：`TreeView` + `HierarchicalDataTemplate`，数据来源与旧代码相同（`App/Model/DocumentObject.cs`）。保留展开、折叠、多选、反选和引用对象刷新。
-- 右侧属性表：`DataGrid` 保留旧树表的“名称、值、说明”。按对象类型限制可编辑值，参照 `UpdateDocumentObject`、`AddPdfObjectForm` 和 `RemoveChildByName` 实现编辑、插入和删除；核对直接对象和间接引用。
-- 内容流查看器：旧 `PdfContentBox` 继承 `RichTextBox`，使用 `PdfContentTextBuilder` 和分段着色。保留格式化、着色、大内容按可见区域处理、文本及图片查看和缩放。保留原始与解码后的二进制、十六进制导出。
-- 从 `FunctionControlFactory.Create` 移除 `Inspector` 分支，接入 `Dialogs`、保存保护和修改状态通知。旧 `SaveDocument`、`IsDirty` 的风险见 F07、F08 补测。禁止把拒绝覆盖后的路径当成可写目标。
-- **范围待确认：** `d8bb3d4` 的 `DocumentInspectorControl.cs:619–646,676–699,741–775` 中结构 XML 导出与 ToUnicode 映射写入代码被注释。原计划要求 XML 导出，实施前须核实旧版实际行为并单列是否恢复、格式及验收要求。T2.9 的信息文件导出是另一条路径。
+旧入口：[DocumentInspectorControl](App/Functions/DocumentInspector/DocumentInspectorControl.cs) 及同目录 Designer、`AddPdfObjectForm`、`TextViewerForm`、`ImageViewerForm`，另见 [PdfContentBox](App/Functions/PdfContentBox.cs)。目标：`App/Views/Inspector/InspectorPage.xaml(.cs)` 和配套 WPF 对话框。旧文件留至 T4.6。
 
-**验收：** 复跑 S10，增删对象、编辑属性后另存重开，检查原件及已保存对象；验证取消、未保存退出、失败恢复、流与图片查看、导出字节和大内容响应。记录上述待确认项的决定及依据。
+| 部分 | 行为与约束 |
+|---|---|
+| 打开和浏览 | 保留打开、最近文件、拖入、复制、保存及相应快捷键。用 `TreeView` + `HierarchicalDataTemplate` 按需展开 [PdfPathDocument](App/Model/PdfPathDocument.cs) 的 Trailer、页面组和隐藏对象根。保留展开、收拢、多选、全选、取消、反选、焦点、对象路径、类型和说明。区分选中集合与焦点项。 |
+| 属性编辑 | 右侧 `DataGrid` 显示名称、值、说明。按 [DocumentObject](App/Model/DocumentObject.cs) 的 `UpdateDocumentObject` 限制字符串、名称、数值、布尔值编辑；按原入口插入列表、字典、布尔、字符串、数值、名称，区分直接对象与间接引用。按 `PdfStructInfo` 和原类型限制删除，保护必需项。核对 `RemoveChildByName` 后数组索引和共享引用刷新。仅实际写入成功才标记修改；同值、取消、非法输入不得留下虚假值。 |
+| 流与图像 | 复用 `PdfContentTextBuilder` 格式化、分段着色，大内容按可见区域处理。保留文本只读查看、936 / 1252 / UTF-8 / 十六进制、适用内容流的重新排版，以及图片原图比例、适合窗口、缩放与保存。保留原始、解码各自的二进制与十六进制导出；图像分支按旧 `DecodeStreamBytes` 的压缩缓冲区核对，不把显示位图当作流字节。 |
+| 外壳接入 | 导航 10 改用新页，移除 `FunctionControlFactory.Create` 的 `Inspector` 分支。同步检查 `MainWindow.xaml.cs` 的 `ActivatePage`、打开按钮、命令路由、选中与离开通知、`DocumentChanged`、`OtherDocumentPaths`，以及 `MainWindow.Closing.cs` 的互斥、等待、逐份确认和释放。隐藏探查器也须参与，不能再只枚举 `LegacyPageHost`。 |
+| 保存与关闭 | 接入 `IDocumentEditor`、`Dialogs`、`DocumentChanges`、`DocumentSave`。先完成或取消单元格编辑，换文档、关窗前按 F07、F08 处理。只有 PDF 保存允许单独确认原位替换。源句柄释放后提交失败，保留已校验副本及重试能力，核对 `TakeTemporary()` 和恢复路径；不可重载时告知恢复文件位置。 |
+
+#### 结构 XML 输出约定
+
+1. **确定选择。** 仅处理明确选中的 Trailer、Page、Pages。只选 Trailer 时不附加页面；只选页面时不自动附加 Trailer。单页节点 `ExpandPageNodes` 存 `p - 1`，传给 iTextSharp 前转为从 1 开始的页码；页面组范围本来就从 1 开始，不再加一。未分组的总 Pages 节点代表全部页。重叠去重，按文档页序输出。空选、无效范围及含不支持节点的混合选择应明确提示，禁止回退到全书。
+2. **确认来源。** 探查器持有 MuPDF 文档，导出器使用 `PdfReader`。先提交当前编辑；有修改时提示先由用户保存 PDF，不自动覆盖原件。保存取消、失败、重载未完成或无法确认文档版本与选择一致时不导出。另存后以实际成功重载的路径、总页数和重新核对的选择为准，禁止沿用失效节点。导出本身不改变 PDF、修改标记或保存点。
+3. **生成单个 UTF-8 XML。** 沿用 `Constants.PdfInfo`（`PDF信息`）、`xmlns:pdf="pdf:ContentXml"` 及 `DocInfoExporter.WriteDocumentInfoAttributes` 的文档属性，根的“页数”为全书页数。按选择调用 [PdfContentExport](App/Processor/PdfContentExport.cs) 的 `ExportTrailer`（含文档编录）及 `ExportPage`（页面、页码、资源编号、页面字典和命令）。使用独立选项与写入设置；`GetWriterSettings()` 默认取全局编码且关闭字符检查，不可直接照搬。不得改变 T2.9 配置、生成附属图片或数据流文件。提示 XML 可能包含路径、隐藏内容和关联资源，仅供结构分析。
+4. **保护输出。** XML、图片、二进制和十六进制文件均走最终路径预检，保护源、恢复副本及所有打开和待加载文档。已有普通目标单独确认，拒绝即停止。同卷独占暂存，关闭写入后按格式复读，提交前复核目标和授权，新建用 `File.Move`、覆盖用 `File.Replace`。取消或失败保留原件和已有目标，仅清理本次临时文件；提交成功后才报告成功。
+
+#### 专项验收（待实施后执行）
+
+| 场景 | 样本与判据 |
+|---|---|
+| S10、导航与隔离 | A 的 3 个根节点、状态栏路径和打开过滤器正确。空探查器只接收实际存在的单份 PDF；已有输入不被替换，拖入只处理一次。切走、重入、打开失败、加载中关闭与转发均不串档。 |
+| 对象与保存 | 对可丢弃样本增删改，覆盖字典、数组、页面直属属性和两个位置引用同一对象；检查必需项、同值及非法输入。另存重开，独立复读对象值、引用关系、数组顺序和页数，原件摘要不变。行内显示变化不能替代底层对象验证。 |
+| 文档与导出保护 | 拒绝覆盖、已有目标锁定、原位同意与拒绝、替换失败后另存重试、隐藏文档和待加载路径冲突；换文件与关窗分别测保存、放弃、取消，等待清理后退出。逐项核对摘要、状态、恢复副本、临时文件和成功日志。 |
+| 流与图片 | 用原始与解码字节不同的流、图片及 Form 验证；四种流导出逐字节比对，十六进制须还原后比较。保存图片复读尺寸及内容。参照旧阈值 512×1024 字符、10000 行，分别测阈值内外滚动、着色、切换和关闭，记录响应、内存及句柄变化。 |
+| XML 选择与内容 | A 单选首、末页，非连续多选，单选 Trailer，Trailer 与页面混选；用 301、302 页样本核对分组边界和末组，选组及组内同页只出现一次。用含中文、特殊字符、已知字典项和绘制指令的样本，复读根、命名空间、总页数、实际页序、对象和命令，核对未选页面未被作为页面节点输出。 |
+| XML 一致性与失败 | 修改后取消保存、保存失败均不写 XML；另存重载后导出须含新值。T2.9 设非 UTF-8 和附属文件选项，确认探查器仍只输出 UTF-8 XML，原选项不变。无效选择、复读失败、取消、路径冲突均不得产生虚假成功。 |
+
+按第 0.3 节独立构建并复跑 S01、S02、S10 和上述专项。适配 `NavigationTests`、`SaveDocumentTests`、`CloseTests` 对旧宿主和控件的依赖，保留原断言语义；相关回归包括 F01、F06～F08、F10～F12、F14、T2.9 与编辑器保存、关闭。核对 `RunPageTests.ps1` 的共享测试源码，新增探查器专项入口后再登记实际命令和结果。验收通过并登记后方可进入 T4.1。
 
 ---
 
@@ -1451,7 +1475,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** T3.4 `5f64e9e` 已接入逐文档 WPF 编辑器，[命令清单](T3.1-编辑器命令清单.md)末尾有逐项结果。T3.5 先确认 11.4 节末的两项范围，尚未开始产品实现。T2.6 [开发验收记录第 21 节](OCR验证/产品验收/本机验收记录.md)通过，V01～V06 未关闭。性能优化研究按第 18 节后置，稳定版发布暂缓。
+**当前交接：** T3.4 `5f64e9e` 已接入逐文档 WPF 编辑器，[命令清单](T3.1-编辑器命令清单.md)末尾有逐项结果。T3.5 [方案 B 已批准，暂不实施](#inspector-decision)。T2.6 [开发验收记录第 21 节](OCR验证/产品验收/本机验收记录.md)通过，V01～V06 未关闭。性能优化研究按第 18 节后置，稳定版发布暂缓。
 
 每完成一项，按 0.3 节更新文首交接提示、本段和对应行，写明下一项。状态用“待做 / 进行中 / 待验证 / 受阻 / 开发验收通过（存在延期项） / 完整验收通过”。历史“通过”按当时任务范围理解。部分通过要列出差距；受阻时写明原因、已完成部分和恢复条件。代码任务填代码提交号，纯验证任务填被测提交号。详细证据可在表后按编号追加，至少保留可重建的输入、步骤、预期和实测结果，不能只留本机日志路径。
 
@@ -1676,7 +1700,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.2 | WPF 阅读器 | 完整验收通过 | 2026-12-31 / `a467112` | 独立窗口三向坐标、150% 位图、旋转与 20 轮释放，主程序 S08 见表后 |
 | T3.3 | WPF 书签树 | 完整验收通过 | 2026-12-31 / `fac2d26` | 撤销保存点 `0596ec3`，独立窗口 608 节点、六轮虚拟化及主程序 S08、S09 见表后 |
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
-| T3.5 | 结构探查器 | 前置实测完成，范围待确认 | 2026-12-31 / `05a05fa`、`5f64e9e` | 结构 XML、ToUnicode 均无输出，待决定是否新增 |
+| T3.5 | 结构探查器 | 方案 B 已批准，暂不实施 | 2026-12-31 / 前置记录 `6fec6fa` | 旧版有效功能及结构 XML；ToUnicode 映射表后置。未开始产品实现，待用户恢复 |
 | T4.1 | 密码框与对话框服务 | 待做 | — | 样本 E |
 | T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
 | T4.3 | 浮动面板 | 待做 | — | — |
@@ -1842,12 +1866,16 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - Debug、Release x86 均 0 错误、8 个既有警告。Release SHA-256 `32976B28C19F12BFC0E27DE78040CEF7E1D5B0C66B947FEEF51092152ACDB979`。S01、S02、S08、S09、S11～S14、F06～F08、F12、独立导航 12/12、路径预检 29 例通过。A/B 12/2 页、3/0 书签，第 4 页 125%，另存重开 `SavedTitle`，500 页加载中切换关闭；隐藏文档取消、标签撤销、原位锁定重试、关闭等待 180 份与取消 8 份可读、资源管理器实拖、最小化恢复及第二实例转发通过。
 - 17 套：`EditorPageTests`、`StartupTests`、`NavigationTests`、`EditorDocumentTests`、`SaveDocumentTests`、`UndoBranchTests`、`CloseTests`、`ConfigurationTests`、`TaskExclusionTests`、`ReaderTests`、`BookmarkTreeTests`、`RecentExitTests`、`PatcherPageTests`、`InfoExchangeTests`、`AutoBookmarkPageTests`、真实组件 `OcrPageTests`、`ExplorerDropTests`。自动书签回归初轮仍取旧宿主，改用实际编辑器打开两个文件后复验，两项均阻止覆盖。未穷举复杂动作、跨屏 DPI 和特殊 PDF，正式发行条件不变。
 
-**T3.5 实施前范围核对（2026-12-31，纯验证，待决定）**
+<a id="inspector-decision"></a>
+
+**T3.5 实施前范围核对与决定（2026-12-31，前置记录 `6fec6fa`）**
+
+- 用户原话：“批准方案b，先不执行，先整体梳理核验并优化执行方案的内容”。**批准范围，暂停实施。** 仅更新文档。恢复后按[第 6 节 T3.5](#inspector-scope)执行，无需重复选择 A/B/C。尚无 T3.5 产品提交或开发验收，不进入 T4.1。
 
 - 查阅 `05a05fa`、`d8bb3d4`、`5f64e9e` 的 `App/Functions/DocumentInspector/DocumentInspectorControl.cs` 及 Designer。三个版本均保留菜单和事件绑定。`_ExportXml` 仅收集 Trailer、Page、Pages 选择；实际调用及 `ExportXmlInfo` 整段注释。`_ExportToUnicode` 对名为 ToUnicode 的流显示，保存框确认后的解析和写入均注释。当前版本见 624～655、694～717、759～793、938～949 行。
 - 临时 x86 STA 验证程序分别加载 `baseline/PDFPatcher.exe`（SHA-256 `26CF56FDE45AAEB990121B9B0F1DF8F21879701947034A3DC00C99DFCE4D73C5`）和本轮 Release（摘要同 T3.4），运行目录各自隔离，排除配置与 OCR 包。用 iTextSharp 生成单页临时 PDF，Catalog 下增加名为 ToUnicode 的间接流，含 `<01> <0041>` 测试映射。使用实际 `PdfPathDocument` 的 Trailer 以及 Root 下目标流，分别置于真实 `DocumentInspectorControl` 的列表并聚焦；触发菜单状态更新，传入实际菜单项调用 `ToolbarItemClicked`。两版的结构 XML 均 `enabled=True dialogConfirmed=False output=False`；映射表均 `enabled=True dialogConfirmed=True output=False`。确认使用全新临时路径。此方法验证命令实现，未测试字体映射解析质量。
 - 注释中的 `PdfContentExport.ExportTrailer`、`ExportPage` 需要 iTextSharp `PdfReader`，探查器持有 MuPDF 文档。直接重新读取磁盘会忽略未保存编辑。当前库有 `CMapToUnicode.CreateDirectMapping`，但旧注释按单个 Unicode 码点输出，不能证明多码点或不同字节长度映射能无损表示。T2.9 信息文件导出保持独立。
-- **待用户选择，未变更原方案。** A：仅迁移旧版有效能力，不保留两个无输出入口，保留原始及解码后的二进制、十六进制导出并逐字节核对。B：A 加结构 XML，按旧注释的 PDF 信息根、选中 Trailer、页面字典和内容操作符输出 UTF-8 XML；要求先保存修改，复读页码、范围、对象、操作符和特殊字符。C：B 加 ToUnicode，UTF-8 XML 根 `toUnicode`、逐条 `map`，保留源编码字节宽度及完整 Unicode 序列，验单字节、多字节、代理对和多码点，无法可靠表示时拒绝输出。所有新增导出均要求覆盖确认、临时生成、复读、失败保护及无虚假成功。若需处理层算法改动，仍须另审 R05。
+- **取舍依据：** A 只迁移旧版有效功能，缺少原计划的树选择导出。B 保留 A，复用现有页面字典和命令导出能力，补齐按选择导出结构 XML；T2.9 继续独立工作。C 增加 ToUnicode 语义解析，尚需验证源编码宽度、代理对、多码点及范围映射，留作后续独立评估。该决定不扩大 R05 授权。
 
 ### 11.5 尚待验证与发行决定
 
