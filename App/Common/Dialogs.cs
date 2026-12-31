@@ -8,6 +8,8 @@ namespace PDFPatcher.Common
 	/// </summary>
 	public interface IDialogService
 	{
+		/// <summary>询问打开 PDF 所需的密码。取消时返回 false，密码为 null。</summary>
+		bool TryGetPassword(string filePath, out string password);
 		/// <summary>显示错误提示框。</summary>
 		/// <param name="message">提示内容。</param>
 		void ShowError(string message);
@@ -40,6 +42,18 @@ namespace PDFPatcher.Common
 		/// <summary>获取或设置当前使用的对话框服务。</summary>
 		public static IDialogService Current { get; set; } = new WinFormsDialogService();
 
+		public static bool TryGetPassword(string filePath, out string password) => Current.TryGetPassword(filePath, out password);
+		internal static string ErrorDetails(string title, Exception exception) {
+			var s = new StringBuilder(title);
+			if (exception == null) return s.ToString();
+			s.AppendLine().AppendLine().AppendLine(exception.Message);
+#if DEBUG
+			s.AppendLine(exception.StackTrace);
+#endif
+			while ((exception = exception.InnerException) != null) s.AppendLine().Append(exception.Message);
+			return s.ToString();
+		}
+
 		public static void ShowError(string message) => Current.ShowError(message);
 		public static void ShowError(string title, Exception exception) => Current.ShowError(title, exception);
 		public static void ShowInfo(string message) => Current.ShowInfo(message);
@@ -53,24 +67,19 @@ namespace PDFPatcher.Common
 	/// </summary>
 	sealed class WinFormsDialogService : IDialogService
 	{
+		public bool TryGetPassword(string filePath, out string password) {
+			using var dialog = new PasswordEntryForm(filePath);
+			password = dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.Password : null;
+			return password != null;
+		}
+
 		public void ShowError(string message) {
 			System.Windows.Forms.MessageBox.Show(message, Constants.AppName,
 				System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
 		}
 
 		public void ShowError(string title, Exception exception) {
-			var s = new StringBuilder(title);
-			s.AppendLine().AppendLine();
-			s.AppendLine(exception.Message);
-#if DEBUG
-			s.AppendLine(exception.StackTrace);
-#endif
-			while ((exception = exception.InnerException) != null) {
-				s.AppendLine();
-				s.Append(exception.Message);
-			}
-			System.Windows.Forms.MessageBox.Show(s.ToString(), Constants.AppName,
-				System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+			ShowError(Dialogs.ErrorDetails(title, exception));
 		}
 
 		public void ShowInfo(string message) {

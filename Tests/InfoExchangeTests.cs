@@ -30,6 +30,7 @@ class InfoExchangeTests : ExtractPageTests, IDialogService {
 		return true;
 	}
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		if(message.StartsWith("是否覆盖目标文件？"))return base.ConfirmYesNoCancel(message);
 		if(message.Contains("原始 PDF"))return InPlace;
 		Require(message.Contains("任务尚未结束"),message);
 		Asked=true;

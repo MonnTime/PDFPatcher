@@ -50,8 +50,23 @@ try {
             & "$old\$comparison.exe"
             if ($LASTEXITCODE) { throw "$comparison failed" }
         }
-        & "$work\$Suite.exe"
-        if ($LASTEXITCODE) { throw "$Suite failed" }
+        if ($Suite -eq 'PasswordTests') {
+            $locked = @()
+            foreach ($mode in 'editor','extract','render','inspect') {
+                $sample = New-Item -ItemType Directory -Path "$work\$mode"
+                Push-Location $sample
+                try {
+                    & "$work\$Suite.exe" $mode
+                    if ($LASTEXITCODE -eq 4) { $locked += $mode }
+                    elseif ($LASTEXITCODE) { throw "$Suite $mode failed" }
+                } finally { Pop-Location }
+            }
+            if ($locked.Count) { throw "PDF locked after password cancellation: $locked" }
+        }
+        else {
+            & "$work\$Suite.exe"
+            if ($LASTEXITCODE) { throw "$Suite failed" }
+        }
         if ($Suite -eq 'MergeDocumentTests') {
             & "$work\$Suite.exe" restart
             if ($LASTEXITCODE) { throw 'Merge restart failed' }

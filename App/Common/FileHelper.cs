@@ -119,16 +119,19 @@ static class FileHelper
 
 		switch (__OverwriteMode) {
 			case OverwriteType.Prompt:
-				var r = Common.FormHelper.YesNoCancelBox(String.Join("\n", [
+				// 在显示确认框的线程读取 Shift，后台线程的按键状态可能已经过期。
+				var dispatcher = System.Windows.Application.Current?.Dispatcher;
+				if (dispatcher != null && !dispatcher.CheckAccess()) return dispatcher.Invoke(() => CheckOverwrite(targetFile));
+				var r = Dialogs.ConfirmYesNoCancel(String.Join("\n", [
 					"是否覆盖目标文件？", targetFile, "\n按住 Shift 键重复此对话框的选择，本次操作不再弹出覆盖文件提示。"
 				]));
-				if (r == System.Windows.Forms.DialogResult.No) {
+				if (r == false) {
 					if (FormHelper.IsShiftKeyDown) {
 						__OverwriteMode = OverwriteType.Skip;
 					}
 					goto case OverwriteType.Skip;
 				}
-				else if (r == System.Windows.Forms.DialogResult.Cancel) {
+				else if (r == null) {
 					// OCR 会在内部吞掉取消异常；保留取消请求供外层停止批次。
 					AppContext.Abort = true;
 					throw new OperationCanceledException();

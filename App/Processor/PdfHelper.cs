@@ -64,11 +64,10 @@ namespace PDFPatcher.Processor
 					return r;
 				}
 				catch (iTextSharp.text.exceptions.BadPasswordException) {
-					var f = new PasswordEntryForm(sourceFile);
-					if (f.ShowDialog() == System.Windows.Forms.DialogResult.Cancel) {
+					if (!Dialogs.TryGetPassword(sourceFile, out var enteredPassword)) {
 						throw new iTextSharp.text.exceptions.BadPasswordException("密码错误，没有权限打开 PDF 文件。");
 					}
-					password = Encoding.Default.GetBytes(f.Password);
+					password = Encoding.Default.GetBytes(enteredPassword);
 				}
 				catch (iTextSharp.text.exceptions.InvalidPdfException ex) {
 					Dialogs.ShowError($"PDF 文档已经损坏，或使用了不支持的加密方式：{ex.Message}");

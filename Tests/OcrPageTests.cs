@@ -14,6 +14,7 @@ class OcrPageTests : ExtractPageTests, IDialogService {
 	static bool Asked;
 	static string CloseMode;
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		if(message.StartsWith("是否覆盖目标文件？"))return base.ConfirmYesNoCancel(message);
 		Require(message.Contains("任务"),message);
 		Asked=true;
 		if(CloseMode!=null)return CloseMode=="wait";

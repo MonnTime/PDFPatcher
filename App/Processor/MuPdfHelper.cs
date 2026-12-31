@@ -45,12 +45,10 @@ internal static class MuPdfHelper
 				authenticated = d.CheckPassword(password != null ? Encoding.Default.GetString(password) : String.Empty);
 			}
 			while (!authenticated) {
-				using (var f = new PasswordEntryForm(sourceFile)) {
-					if (f.ShowDialog() == System.Windows.Forms.DialogResult.Cancel) {
-						throw new MuException("密码错误，没有权限打开 PDF 文件。");
-					}
-					PdfHelper.PasswordCache[sourceFile] = password = Encoding.Default.GetBytes(f.Password);
+				if (!Dialogs.TryGetPassword(sourceFile, out var enteredPassword)) {
+					throw new MuException("密码错误，没有权限打开 PDF 文件。");
 				}
+				PdfHelper.PasswordCache[sourceFile] = password = Encoding.Default.GetBytes(enteredPassword);
 				authenticated = d.CheckPassword(password != null ? Encoding.Default.GetString(password) : String.Empty);
 			}
 		}

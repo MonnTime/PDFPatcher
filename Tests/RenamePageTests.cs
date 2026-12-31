@@ -27,6 +27,7 @@ class RenamePageTests : IDialogService
 	public void ShowInfo(string message) { throw new Exception(message); }
 	public bool ConfirmYesNo(string message) { throw new Exception(message); }
 	public bool ConfirmOkCancel(string message) { throw new Exception(message); }
+	public bool TryGetPassword(string filePath,out string password) { throw new Exception("Unexpected password prompt"); }
 	public bool? ConfirmYesNoCancel(string message) { _Prompts++; return _Answer; }
 
 	static object Get(object obj, string name) {

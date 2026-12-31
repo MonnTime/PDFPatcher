@@ -35,12 +35,17 @@ class ExtractPageTests : IDialogService
 	}
 	static int _Reply, _Prompts;
 
+	public bool TryGetPassword(string filePath,out string password) { throw new Exception("Unexpected password prompt"); }
 	public void ShowError(string message) { _Error = message; }
 	public void ShowError(string message, Exception ex) { _Error = message + ex; }
 	public void ShowInfo(string message) { throw new Exception(message); }
 	public bool ConfirmYesNo(string message) { throw new Exception(message); }
 	public bool ConfirmOkCancel(string message) { throw new Exception(message); }
-	public bool? ConfirmYesNoCancel(string message) { throw new Exception(message); }
+	public bool? ConfirmYesNoCancel(string message) {
+		Require(message.StartsWith("是否覆盖目标文件？") && _Reply!=0,"Unexpected confirmation: "+message);
+		var service=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.Services.WpfDialogService");
+		return ((IDialogService)Activator.CreateInstance(service,Application.Current)).ConfirmYesNoCancel(message);
+	}
 
 	protected static void Require(bool ok, string message) {
 		if (!ok) throw new Exception(message + " " + _Error);
@@ -83,7 +88,7 @@ class ExtractPageTests : IDialogService
 		}
 	}
 
-	// FileHelper.CheckOverwrite 直接打开 Win32 对话框，只回应本测试进程中的三选一提示。
+	// 普通覆盖转交实际 WPF 服务，只回应本测试进程中的三选一提示。
 	delegate bool WindowCallback(IntPtr h, IntPtr data);
 	[DllImport("user32.dll")] static extern bool EnumThreadWindows(int thread, WindowCallback callback, IntPtr data);
 	[DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
@@ -145,6 +150,7 @@ class ExtractPageTests : IDialogService
 			Require(DateTime.UtcNow < deadline, "Timeout " + scenario);
 		} while ((bool)_Runner.GetType().GetProperty("IsBusy").GetValue(_Runner, null));
 		timer.Stop();
+		_Reply=0;
 		var log = (ListBox)((FrameworkElement)Application.Current.MainWindow.FindName("_Log")).FindName("_List");
 		var messages = String.Join("\n", log.Items.OfType<TextBlock>().Select(t => t.Text));
 		Require((_Error != null) == error && (reply == 0 ? _Prompts == 0 : _Prompts > 0), scenario + ": " + messages);

@@ -38,6 +38,7 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 	}
 	bool IDialogService.ConfirmYesNo(string message) { return true; }
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		if(message.StartsWith("是否覆盖目标文件？"))return base.ConfirmYesNoCancel(message);
 		Require(message.Contains("任务尚未结束"),message);
 		Asked=true;
 		return Wait;

@@ -15,6 +15,7 @@ class OcrWritebackTests : IDialogService {
 	public void ShowInfo(string message) {}
 	public bool ConfirmYesNo(string message) { if (Confirm != null) Confirm(); return true; }
 	public bool ConfirmOkCancel(string message) { throw new Exception(message); }
+	public bool TryGetPassword(string filePath,out string password) { throw new Exception("Unexpected password prompt"); }
 	public bool? ConfirmYesNoCancel(string message) { throw new Exception(message); }
 	const BindingFlags Static = BindingFlags.NonPublic | BindingFlags.Static;
 	static Assembly App = typeof(PDFPatcher.OcrOptions).Assembly;

@@ -21,6 +21,8 @@ namespace PDFPatcher
 		static extern bool AllowSetForegroundWindow(int processId);
 
 		protected override void OnStartup(StartupEventArgs e) {
+			// 保留宿主在启动前注入的服务，以便接收配置加载阶段的错误。
+			if (Dialogs.Current is WinFormsDialogService) Dialogs.Current = new Services.WpfDialogService(this);
 			base.OnStartup(e);
 			// 转发前按启动进程的工作目录解析相对路径，避免另一实例打开同名文件。
 			var files = e.Args.Where(File.Exists).Select(Path.GetFullPath).ToArray();
