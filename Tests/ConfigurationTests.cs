@@ -21,6 +21,8 @@ class ConfigurationTests : SaveDocumentTests {
 
 partial class SaveDocumentTests {
 	const string Config = "AppConfig.json";
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
 	static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 	static Map Settings() { return Json.Deserialize<Map>(File.ReadAllText(Config)); }
 	static void StartConfig(string mode) {
@@ -125,6 +127,42 @@ partial class SaveDocumentTests {
 		var b=(Map)data["窗口设置"];
 		Require((string)b["状态"]==(max?"Maximized":"Normal") && (int)b["左"]==64 && (int)b["上"]==48
 			&& (int)b["宽"]==1100 && (int)b["高"]==720,Json.Serialize(b));
+	}
+	static void ExportRetry() {
+		var file=Path.GetFullPath("retry.json");
+		File.WriteAllText(file,"original");
+		Action export=()=>SettingsCommand("_SaveOptions");
+		var before=Hash(Config);
+		Choose(null,export);
+		Reply=false;
+		Prompt=_Error=null;
+		Choose(file,export);
+		Require(Prompt!=null && _Error==null && File.ReadAllText(file)=="original","reject overwrite");
+		FileStream locked=null;
+		try {
+			Confirm=delegate {
+				locked=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None);
+				return true;
+			};
+			Choose(file,export);
+			Require(locked!=null && _Error!=null,"locked overwrite");
+		}
+		finally { if(locked!=null) locked.Dispose(); Confirm=null; }
+		Require(File.ReadAllText(file)=="original" && Hash(Config)==before,"preserve failed output");
+		Reply=true;
+		Prompt=_Error=null;
+		Choose(file,export);
+		Require(_Error==null && Prompt!=null && Hash(Config)==before,"retry overwrite");
+		CheckBounds(Json.Deserialize<Map>(File.ReadAllText(file)),false);
+		Window.Left=124;
+		Choose(file,()=>SettingsCommand("_RestoreOptions"));
+		Require(_Error==null && Window.Left==124,"import moved window");
+		Window.Left=64;
+		Window.WindowState=WindowState.Minimized;
+		var snapshot=(PDFPatcher.WindowStatus)Window.GetType().GetMethod("CaptureWindow",Instance).Invoke(Window,null);
+		Require(snapshot.State.ToString()=="Normal" && snapshot.Left==64 && snapshot.Top==48
+			&& snapshot.Width==1100 && snapshot.Height==720,"minimized snapshot");
+		Window.WindowState=WindowState.Normal;
 	}
 	static void SettingsCommand(string command) {
 		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{command});
@@ -298,11 +336,13 @@ partial class SaveDocumentTests {
 				switch(mode) {
 					case "visible":
 						var area=SystemParameters.WorkArea;
+						Require(MonitorFromWindow(new System.Windows.Interop.WindowInteropHelper(Window).Handle,0)!=IntPtr.Zero,"no monitor");
 						Require(area.Contains(new Rect(Window.Left,Window.Top,Window.Width,Window.Height)),"Off screen "+Window.RestoreBounds);
 						break;
 					case "geometry0": case "geometry1": case "geometry2":
 						bool max=mode=="geometry2";
 						Require(Window.WindowState==(max?WindowState.Maximized:WindowState.Normal),"startup "+mode);
+						if(mode=="geometry0") ExportRetry();
 						foreach(string phase in new[]{"start","full"}) {
 							if(phase=="full") Window.GetType().GetMethod("ToggleFullScreen",Instance).Invoke(Window,null);
 							var file=Path.GetFullPath(mode+phase+".json");

@@ -409,8 +409,7 @@ partial class SaveDocumentTests {
 		var nav=(ListBox)Window.FindName("_Navigation");
 		var path=page.DocumentPath;
 		var hash=Hash(path);
-		var author=Child(Child(Prop(Field(page,"_pdf"),"Trailer"),"Info"),"Author");
-		page.GetType().GetMethod("UpdateValue",Instance).Invoke(page,new object[]{author,"pending"});
+		EditInspector(page);
 		Action close=delegate {
 			Require((bool)Window.GetType().GetMethod("HandlePageKey",Instance).Invoke(Window,new object[]{
 				System.Windows.Input.Key.F4,System.Windows.Input.ModifierKeys.Control}),"Ctrl+F4");
@@ -418,6 +417,15 @@ partial class SaveDocumentTests {
 		};
 		close();
 		Require(Page()==page && page.IsDirty,"cancel close");
+		CloseAnswer=true;
+		Choose(null,close);
+		Require(Page()==page && page.IsDirty,"cancel save on close");
+		var other=Path.GetFullPath("forward.pdf");
+		var otherHash=Hash(other);
+		_Error=null;
+		Choose(other,close);
+		Require(_Error!=null && Page()==page && page.IsDirty && Hash(other)==otherHash,"protect hidden editor on close");
+		_Error=null;
 		CloseAnswer=false;
 		close();
 		Require(Page()!=page && Hash(path)==hash,"discard close");
@@ -435,6 +443,16 @@ partial class SaveDocumentTests {
 		nav.SelectedIndex=10;
 		var reopened=(InspectorPage)Page();
 		Require(reopened!=page,"recreate inspector");
+		Until(()=>!reopened.IsBusy);
+		reopened.ExecuteCommand("OpenFile",path);
+		Require(reopened.IsBusy,"close during load");
+		Waiting=false;
+		close();
+		Require(Waiting && Page()!=reopened,"wait for inspector load before close");
+		using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)) {}
+		Waiting=false;
+		nav.SelectedIndex=10;
+		reopened=(InspectorPage)Page();
 		Until(()=>!reopened.IsBusy);
 		return reopened;
 	}
