@@ -4,13 +4,13 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T4.3 开发验收通过。** [四个编辑器浮窗](#editor-tools)已迁移，单屏 150% 和本机回归通过。跨屏 DPI 改为可选检查。下一项 T4.4：其余窗口与控件。
+**T4.4 开发验收通过。** [其余窗口、工具栏及配置往返](#remaining-dialogs)已完成本机验证。下一项 T4.5：清理前依赖与兼容性评审，暂不删除旧文件。
 
-| 进度快照（截至产品 `9ca4d36`） | 结论与证据 |
+| 进度快照（截至产品 `fdbf411`） | 结论与证据 |
 |---|---|
-| 42/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 已完成 3 项。剩 T4 三项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
-| 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
-| 上一项 T4.3 开发验收通过 | `9ca4d36`，见[四个浮窗的实测记录](#editor-tools)。跨屏 DPI 未实测。 |
+| 43/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 已完成 4 项。剩 T4 两项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
+| 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。系统选择框、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
+| 上一项 T4.4 开发验收通过 | `fdbf411`，见[窗口与旧命令复核](#remaining-dialogs)。更新窗口仅离线验证，T5.7 接入。 |
 | 稳定版发布暂缓 | T2.6 仅开发验收通过，[V01～V06](#release-gaps) 全部开放。RapidOCR 公开分发 D 另审。最终包、签名与合并、双系统、DPI、许可和回退见[发行验收](#release-checks)。 |
 
 **阅读顺序：** [接手与验证](#start) → [阶段复核](#gates) → [范围](#scope)与[红线](#limits) → [探查器回归](#inspector-scope) → [T4 对话框与清理](#dialogs) → [T5 与发行](#finish)。查问题时按 [S01～S14](#smoke)、[F01～F16](#fix-results) 和第 10 节定位。第 3、4 节折叠的原始示例仅供追溯，不得据此重建分支或覆盖现有实现。
@@ -553,7 +553,7 @@ namespace PDFPatcher.Common
 
 <a id="shell-state"></a>
 
-### 4.1 当前调用关系（`e670810`，下列路径相对 `App/`）
+### 4.1 当前调用关系（`fdbf411`，下列路径相对 `App/`）
 
 | 入口 | 现有实现与后续检查 |
 |---|---|
@@ -561,7 +561,8 @@ namespace PDFPatcher.Common
 | 页面与文档 | `Navigation_SelectionChanged` 通过 `_Pages` 缓存普通页和 `InspectorPage`，编辑器按文档创建，`_Documents` 的条目持有 `EditorPage`。旧工厂已无创建分支，相关旧文件留至 T4.6。`ActivatePage` 仅向空源框或空探查器传递有效单份 PDF，不向批量列表追加，不覆盖已有输入。 |
 | 命令与路径 | `ExecutePageCommand`、`SelectFunction` 和 `Services/ShellBridge.cs` 连接页面、设置、任务与可见外壳。`OtherDocumentPaths` 同时收集其他编辑器的 `DocumentPath`、`PdfPath` 和探查器的 `DocumentPath`、`PendingPath`；恢复副本 `RecoveryPath` 对探查器自身也保护。隐藏文档与当前文档同等保护。 |
 | 忙碌与退出 | `Services/ShellServices.cs` 的 `OperationRunner` 与隐藏 `MainForm` 的 `WorkerCreated` 共用 `Tracker` 和取消状态。`Views/MainWindow.Closing.cs` 还核对文件添加、文档加载、编辑器识别和保存；关窗等回调结束再处理修改、停止渲染、释放。单看后台线程的 `IsBusy` 不足以判断可退出。 |
-| 仍需迁出 | `MainWindow_Closing` 把几何信息同步给隐藏窗体，`AppContext.Save` 仍依赖 `new WindowStatus(MainForm)`。`Views/Editor/EditorPage.Dialogs.cs` 仍接旧弹窗、剪贴板、工作线程和全屏命令。T3.5 移除最后一个托管业务页后仍须完成 T4.5、T4.6。 |
+| 设置与工具栏 | `Views/MainWindow.Settings.cs` 构建 WPF 工具栏、打开配置及自定义窗口、导入导出配置并切换可见主窗全屏。`Function.Options` 复用程序配置窗口，保留 12 项导航。 |
+| 仍需迁出 | `MainWindow_Closing` 把几何信息同步给隐藏窗体，`AppContext.Save` 仍依赖 `new WindowStatus(MainForm)`。`Views/Editor/EditorPage.Dialogs.cs` 仍有 WinForms 文件框、剪贴板、工作线程和主窗命令桥接。具体清单交 T4.5。 |
 
 <details>
 <summary>展开原过渡设计及 T1.1～T1.4 示例（历史参考，实际实现与示例有差异）</summary>
@@ -1587,7 +1588,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.3 验收记录](#editor-tools)和[发行缺口](#release-gaps)为准。下一项 T4.4，核对其余窗口与控件、工具栏配置及旧命令。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.4 验收记录](#remaining-dialogs)和[发行缺口](#release-gaps)为准。下一项 T4.5 在 `fdbf411` 上独立评审依赖及必要授权。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1830,7 +1831,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T4.1 | 密码框与对话框服务 | 开发验收通过 | 2026-12-31 / `244623c`、`37006cd`、`f3c2fe3` | WPF 密码框、通用提示、缓存/重试/取消及 MuPDF 资源释放通过；四入口专项与相关回归通过 |
 | T4.2 | 输入、搜索与条件窗口 | 开发验收通过 | 2026-12-31 / `d5481fb` | [八个入口](#bookmark-input)、输入边界、搜索撤销、A/B 隔离、规则与字体替换复验 |
 | T4.3 | 浮动面板 | 开发验收通过 | 2026-12-31 / `9ca4d36` | [四窗迁移、实拖及回归](#editor-tools)通过；跨屏 DPI 可选，未实测 |
-| T4.4 | 其余窗口与控件 | 待做 | — | 核对自定义工具栏及全部旧命令 |
+| T4.4 | 其余窗口与控件 | 开发验收通过 | 2026-12-31 / `fdbf411` | [窗口、命令、配置与保存](#remaining-dialogs)，更新检查接入交 T5.7 |
 | T4.5 | 清理前依赖与兼容性评审 | 待做 | — | 附清单及红线例外确认记录 |
 | T4.6 | 清理 WinForms | 待做 | — | 须先通过 T4.5 |
 | T5.1 | 设置页与主题 | 待做 | — | — |
@@ -2126,6 +2127,33 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - **构建与回归：** Debug、Release x86 均 0 错误、8 个既有警告；Release SHA-256 `3647370F2BB72BA0C9841A8D1DCBE5E5DF3B7EE7F3FFB5543F68C23EDA491245`。S01、S02、独立导航 12/12 退出码 0、路径预检 29/29 通过。`Tests/RunPageTests.ps1` 共 16 套通过：`EditorPageTests`（无组件和本地锁定归档离线 RapidOCR 各一轮）、`UndoBranchTests`、`CloseTests`、`StartupTests`、`NavigationTests`、`ReaderTests`、`InspectorTests`、`BookmarkTreeTests`、`EditorDocumentTests`、`SaveDocumentTests`、`ConfigurationTests`、`PasswordTests`、`TaskExclusionTests`、`RecentExitTests`、`MergeDocumentTests`、`AutoBookmarkPageTests`。等待 180 份、取消 15 份可读；密码取消四入口即时独占重开。
 - **失败及复验：** 首轮按键等待超时，测试退出时 MuPDF 终结器访问异常再次出现。测试改为清理所有已打开的编辑器；后续焦点断言和桌面 `DirectUIHWND` 遮挡导致的失败均正常报错退出，未再出现终结器异常。修正主动关闭时焦点返回；保留命中窗口检查，实拖轮完整重跑通过。未逐项实测所有插入模式、样式行拖排和颜色确认。`AutoBookmarkWindow` 的 `ColorDialog`、`IWin32Window`，`EditorToolWindow` 的 `Screen` 和编辑器光标位置仍交 T4.5 复核。
 - **验收口径调整（2026-12-31）：** `bdeb3f9` 记录了本机缺第二屏的阻塞。用户随后明确跨屏 DPI 不作为强制验收项，见[第 0.4 节](#gates)。依据上述已有实测，T4.3 开发验收通过。真实跨屏后的窗口大小、锚点、焦点及命中仍未实测。本次仅更新文档，未重跑程序。
+
+<a id="remaining-dialogs"></a>
+
+**T4.4 其余窗口与控件（2026-12-31，`fdbf411`，开发验收通过）**
+
+以下入口均在隔离 Release 副本上验证。除特别注明外，窗口由所在 WPF 主窗拥有，按次新建；编辑类窗口只在确定后提交，取消或关闭丢弃草稿。沿用原配置字段、处理算法、依赖及第三方 DLL，保留旧文件。
+
+| 旧入口 → 新入口 | 输入、结果与验证边界 |
+|---|---|
+| `AppOptionForm` → 设置菜单、`Function.Options`、字体窗口内的 `AppOptionsDialog` | 按需加载、四项编码、保存开关、默认覆盖、打开方式和快捷方式。实测按需加载和字体编码确认，重置后关窗仍保留，复开重置并确定。重置范围沿用旧窗口。快捷方式改为勾选后确定时创建；未实际写注册表或桌面。 |
+| `ReaderOptionForm` → 阅读器菜单 `_Option` → `ReaderOptionsDialog` | 确定后逐编辑器同步阅读器和书签栏。实测 19 磅再改 15 磅，两份文档均为 20 DIP，整页翻页同时启用；重置后关窗未改变已应用值。字号和缩放有输入检查。 |
+| `DocumentInfoForm` → 文件菜单 `_Properties` → `DocumentInfoDialog` | PDF 原值与 XML 属性叠加，打开和取消不创建信息节点。标题、作者修改、复开与撤销通过。禁用导入文档属性且存在属性时拒绝保存，原件摘要不变；启用后 3 页样本作者 `original` → `changed`，原位保存、撤销、再保存复读为 `original`。`Functions/Editor/EditModel` 和 `Commands/SaveDocumentCommand` 仅记录原位提交修订号，防止撤销时回落到已修改的 PDF。 |
+| `ActionEditorForm.Edit` → `BookmarkEditorView.ShowBookmarkProperties` → `ActionEditorDialog` | 书签标题、默认打开、原始属性、动作及目标。同一书签依次测试区域、命名位置、外部 PDF、网址、启动程序、脚本和无动作，仅改 XML，不执行动作。小数页码留窗且未写入；左 20、上 100、宽 30、高 40 得右 50、下 60。逐项撤销，属性名值、其他节点及清洁状态恢复。XML 属性删除再撤销可能改变排列顺序，初测字符串比较失败，改为比较全部属性及其他 XML。 |
+| `SavePdfForm` → `_SavePDF`、默认动作、关窗保存 → `SavePdfDialog` | 使用 `FilePickerBox`、书签副本和 `DocumentSave`。保存框拥有 `PatcherOptionsDialog`，隐藏文档属性页，独立编辑 `Editor` 副本。实测嵌套确认后重开保留，外层取消不写回。F07、F08 复跑手输、浏览、`<作者>` 展开、覆盖拒绝、锁定、取消、重试、跨文档冲突、原位替换与隐藏文档关窗；历史和保存点仍由提交成功回调更新。 |
+| `CustomizeToolbarForm` → 设置菜单 → `ToolbarDialog` | 显示开关、拖排或上下移动、逐项可见、显示文字、自定义名称和恢复默认。`Toolkit.Toolkits` 的 12 个 ID 对应 11 个业务入口及 `Options`。保留旧 `Buttons`、`BookmarkEditor` → `Editor`。实测仅两项的旧配置，重置后取消保留两项；再开补齐缺项，移 `Patcher` 至首、改名、只显图标、隐藏编辑器及整栏，JSON 导出不含历史，导回并重启后显示开关、按钮、名称及跳转正确。顺序实测使用上移按钮，未实拖工具栏行。 |
+| `UpdateForm` → `UpdateDialog` | 测试宿主指定主窗所有者，离线提供结果，拒绝本地文件地址，网页地址可用；7、14、30 天及禁用确定、再开取消通过。未联网或打开网页。版本请求、比较、自动检查、主页和关于入口留 T5.7。 |
+| `RenamePreviewForm` → `RenamePage` → `RenamePreviewDialog` | 只读预览，关闭不执行。重复预览冲突行与无冲突行，后续复制、移动、取消、占用和重试由页面验证。 |
+| `PatcherOptionForm`、`DocumentFontListForm` → `PatcherOptionsDialog`、`DocumentFontsDialog` | 修改页及信息交换页打开修改设置；父窗拥有字体及字符替换框。范围 1–3 扫描并添加字体，字体框内打开程序配置、关闭返回继续扫描；重置、取消、确认及字体字符替换回归通过。编码改变时清空旧扫描结果。 |
+| `InfoFileOptionControl` → 信息交换页 → `InfoOptionsDialog` | 导入导出设置副本，确认应用，关闭不提交。复测编码、单位、重置、导入导出和基线内容比对。 |
+| `MergerOptionForm` → 合并页 → `PatcherOptionsDialog` 内 `MergerOptionsPanel` | 共用页面、阅读、文档属性和标签设置。144 DPI、奇数页补空及子目录选项确认，复开重置后取消保留，文件输出和配置重启通过。 |
+| `SourcePdfOptionForm`、`SourceImageOptionForm` → 合并页 `EditSource` → `MergeSourceDialog` | PDF 页码范围和提图设置、图片多选裁剪，确认写入所选行。取消、再开、范围 `10-12` 和图片裁剪回归通过。 |
+| `AddPdfObjectForm`、`TextViewerForm`、`ImageViewerForm` → 探查器 `AddObjectDialog`、`StreamViewer`、图片窗口 | 六类新增、标量修改及间接容器保存复读；文本查看只读，四种编码及长流虚拟化；图片缩放及保存，保存框改由图片窗口拥有，复读 1×1 RGB 11/80/200。关闭查看窗不改源文件。 |
+
+- **控件与命令：** 对照旧设计器和调用点，`SourceFileControl`、`TargetFileControl` 使用 `FilePickerBox`；`BookmarkControl` 由自动书签、识别、信息交换和合并页的路径框承接。`ViewerPreferenceEditor`、`PatcherOptionsControl`、文档选项及自动书签条件复用现有 WPF 选项页、规则和字体窗口。`ReportControl` 由 `LogView`、主窗进度、取消和日志按钮承接；恢复本地目录及常用文档、图片输出链接，保留日志文本。设置菜单接入程序配置、导入导出及工具栏。打开、最近文件、导入、保存、属性、选择和编辑命令仍按当前页分派；关闭当前文档与退出沿用关闭保护。全屏命令已作用于可见主窗，实测切换并还原。补齐 Ctrl+G（三页打开设置并取消）、Ctrl+Q（信息交换、识别）、Ctrl+F4（编辑器）和 F11；未逐键实按所有快捷键。
+- **验证：** Debug、Release x86 各 0 错误、8 个既有警告；Release SHA-256 `ADD756497EADC1C6386F957E311D542910568EDF45D545113A3FB9A7C38A066B`。`Tests/RunPageTests.ps1` 24 套通过：`EditorPageTests`（无组件实拖及锁定归档离线 RapidOCR 两轮）、`CloseTests`、`NavigationTests`、`SaveDocumentTests`、`EditorDocumentTests`、`ConfigurationTests`、`PatcherPageTests`、`MergeDocumentTests`、`InfoExchangeTests`、`RenamePageTests`、`InspectorTests`、`BookmarkTreeTests`、`UndoBranchTests`、`StartupTests`、`PasswordTests`、`TaskExclusionTests`、`ReaderTests`、`RecentExitTests`、`AutoBookmarkPageTests`、`ExtractPageTests`、`ExtractImageTests`、`RenderImageTests`、`OcrPageTests`、`ExplorerDropTests`。S01、S02 两轮切换通知、独立导航 12/12 退出码 0、路径预检 29/29、密码取消四入口即时独占重开。独立关闭等待 180 份，宿主等待 180 份、取消 5 份均可读。两页系统目录框确认及取消、自动书签颜色取消及确认 RGB 25/75/125 通过。
+- **失败及边界：** 配置测试首次把 `ArrayList` 当作数组，修正后往返通过。独立关闭首轮导航超时，启动期间重新取主窗口句柄后通过。真实鼠标轮遇 `DirectUIHWND` 或 `RuneWindow` 遮挡，保留命中检查，无遮挡后全套重跑通过。单屏 144 DPI，跨屏可选未测。未逐个实测所有字段组合、系统选择框、日志链接外部启动或每个工具栏按钮；导航和页面回归另验。测试未改用户配置、关联或快捷方式。
+- **交 T4.5：** 对照第 7.3 节重查隐藏 `MainForm`、`ShellBridge`、`WindowStatus`、`Toolkit` 与 `ToolbarOptions` 中旧按钮工厂、配置导出时的窗口几何、版本及产品名、`ShellHelper`、单实例消息、任务与退出；保留 `Functions/Editor` 的撤销及原位修订逻辑。系统文件、目录及颜色框仍涉及 `NativeDialogOwner`、编辑器和自动书签的 `IWin32Window`；另有剪贴板、屏幕、鼠标、默认字体等依赖。单独列出测试宿主及 `ReleaseClose.cs` 的自动化依赖。T5.1 承接程序配置与主题，T5.7 承接更新、关于和主页。本项未批准删除文件或改动 R05 处理层。
 
 <a id="release-gaps"></a>
 
