@@ -138,8 +138,10 @@ partial class SaveDocumentTests {
 		var broken=Path.GetFullPath("invalid.pdf");
 		File.WriteAllText(broken,"not PDF");
 		page.ExecuteCommand("OpenFile",broken);
+		var message=(TextBlock)page.FindName("_Message");
+		Require(message.Text.Contains("正在打开"),"opening hint");
 		Until(()=>!page.IsBusy);
-		Require(_Error!=null && page.DocumentPath==previous,"open failure");
+		Require(_Error!=null && page.DocumentPath==previous && message.Text.Contains("打开失败") && message.Text.Contains("重新拖入"),"open failure");
 		_Error=null;
 		page.ExecuteCommand("OpenFile",a);
 		Require(page.IsBusy && (bool)Prop(Window,"IsTaskBusy"),"pending task");

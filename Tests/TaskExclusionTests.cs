@@ -117,10 +117,32 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS deferred forward");
 	}
+	static void EmptyList(FrameworkElement page,string file,bool merge) {
+		var hint=(FrameworkElement)page.FindName("_EmptyHint");
+		var list=(DataGrid)page.FindName("_Files");
+		Action<string> add=path=>page.GetType().GetMethod("AddFiles",Instance).Invoke(page,new object[]{new[]{path},null});
+		Until(()=>hint.IsVisible);
+		Require(!hint.IsHitTestVisible && !list.HasItems,"initial empty list");
+		add("missing.pdf");
+		Until(()=>!Locked());
+		Require(hint.IsVisible && _Error!=null && !list.HasItems,"failed empty load "+page.GetType().Name);
+		_Error=null;
+		add(file);
+		Require(!hint.IsVisible,"loading hint");
+		Until(()=>!Locked());
+		Require(!hint.IsVisible && list.Items.Count==1,"loaded hint");
+		list.SelectAll();
+		if(merge) page.GetType().GetMethod("ExecuteCommand",Instance).Invoke(page,new object[]{"_Delete",new string[0]});
+		else page.GetType().BaseType.GetMethod("Delete_Click",Instance).Invoke(page,new object[]{null,null});
+		Until(()=>hint.IsVisible);
+		Require(!list.HasItems && !hint.IsHitTestVisible,"clear hint");
+		Console.WriteLine("PASS empty, failed, loaded and cleared "+page.GetType().Name);
+	}
 	static void CheckList(int index,string[] files,string other) {
 		var navigation=(ListBox)Window.FindName("_Navigation");
 		navigation.SelectedIndex=index;
 		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		EmptyList(page,other,false);
 		var add=page.GetType().GetMethod("AddFiles",Instance);
 		add.Invoke(page,new object[]{files,null});
 		Require(Locked() && !navigation.IsEnabled,"List busy");
@@ -174,6 +196,7 @@ partial class SaveDocumentTests {
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=index;
 		Until(()=>true);
 		var p=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		EmptyList(p,other,true);
 		var list=(DataGrid)p.FindName("_Files");
 		Action<string[]> add=paths=>p.GetType().GetMethod("AddFiles",Instance).Invoke(p,new object[]{paths,null});
 		add(new[]{other});

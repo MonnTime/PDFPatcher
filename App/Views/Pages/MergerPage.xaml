@@ -73,6 +73,7 @@
 				<Button Content="颜色…" Tag="_BookmarkColorButton" Click="Command_Click"/>
 			</WrapPanel>
 		</DockPanel>
+		<Grid>
 		<DataGrid x:Name="_Files" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
 			HeadersVisibility="Column" SelectionMode="Extended" GridLinesVisibility="Horizontal" MinRowHeight="34"
 			AllowDrop="True" PreviewDragOver="Drag_Over" PreviewDrop="Files_Drop" PreviewMouseLeftButtonDown="Mouse_Down" PreviewMouseMove="Mouse_Move"
@@ -124,5 +125,8 @@
 				<DataGridTextColumn Header="修改时间" Binding="{Binding Item.FileTime,StringFormat=yyyy-MM-dd HH:mm}" Width="150" IsReadOnly="True"/>
 			</DataGrid.Columns>
 		</DataGrid>
+			<TextBlock x:Name="_EmptyHint" DataContext="{Binding ElementName=_Files}" Style="{DynamicResource EmptyFileListHint}"
+				TextWrapping="Wrap" TextAlignment="Center" Text="将 PDF 或图片拖到这里，或点击“添加文件”“添加文件夹”。"/>
+		</Grid>
 	</DockPanel>
 </UserControl>

@@ -137,7 +137,7 @@ public partial class InspectorPage : UserControl, IDocumentEditor, IDisposable
 			Attach(PendingPath, loaded);
 		}
 		catch (Exception ex) {
-			_Message.Text = "打开失败：" + PendingPath;
+			_Message.Text = "打开失败：" + PendingPath + "。请点击“打开”或重新拖入 PDF 文件。";
 			Dialogs.ShowError("打开 PDF 文件时遇到错误", ex);
 		}
 		finally {

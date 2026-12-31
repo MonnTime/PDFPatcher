@@ -64,18 +64,9 @@
 					</ContextMenu>
 				</DataGrid.ContextMenu>
 			</DataGrid>
-			<StackPanel VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0.7">
-				<StackPanel.Style>
-					<Style TargetType="StackPanel">
-						<Style.Triggers>
-							<DataTrigger Binding="{Binding ElementName=_Files, Path=HasItems}" Value="True">
-								<Setter Property="Visibility" Value="Collapsed" />
-							</DataTrigger>
-						</Style.Triggers>
-					</Style>
-				</StackPanel.Style>
-				<ui:FontIcon Glyph="&#xE7C3;" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,12" />
-				<TextBlock Text="请使用“添加文件”按钮添加需要处理的 PDF 文件，或从资源管理器拖放文件到本列表框"
+			<StackPanel x:Name="_EmptyHint" DataContext="{Binding ElementName=_Files}" Style="{DynamicResource EmptyFileListHint}">
+				<ui:FontIcon Glyph="&#xE7C3;" FontSize="24" HorizontalAlignment="Center" Margin="0,0,0,8" />
+				<TextBlock Text="将 PDF 文件拖到这里，或点击“添加文件”。"
 				           TextWrapping="Wrap" TextAlignment="Center" />
 			</StackPanel>
 		</Grid>

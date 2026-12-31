@@ -53,7 +53,27 @@
 					<Button x:Name="CancelRecognition" DockPanel.Dock="Right" Content="取消识别" Visibility="Collapsed" Click="CancelRecognitionClick"/>
 					<TextBlock x:Name="Position" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,4,2,0"/>
 				</DockPanel>
-				<local:ViewerControl x:Name="_ViewerBox" IsEnabled="False"/>
+				<Grid>
+					<local:ViewerControl x:Name="_ViewerBox" IsEnabled="False"/>
+					<Border x:Name="_EmptyHint" IsHitTestVisible="False" Background="{DynamicResource ApplicationPageBackgroundThemeBrush}">
+						<Border.Style>
+							<Style TargetType="Border">
+								<Setter Property="Visibility" Value="Collapsed"/>
+								<Style.Triggers>
+									<MultiDataTrigger>
+										<MultiDataTrigger.Conditions>
+											<Condition Binding="{Binding IsEnabled, ElementName=SaveButton}" Value="False"/>
+											<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
+										</MultiDataTrigger.Conditions>
+										<Setter Property="Visibility" Value="Visible"/>
+									</MultiDataTrigger>
+								</Style.Triggers>
+							</Style>
+						</Border.Style>
+						<TextBlock Text="将 PDF 文件拖到这里，或点击“打开文件”开始编辑书签。" TextWrapping="Wrap"
+							TextAlignment="Center" VerticalAlignment="Center" Margin="16"/>
+					</Border>
+				</Grid>
 			</DockPanel>
 		</Grid>
 	</DockPanel>

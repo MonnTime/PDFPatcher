@@ -14,6 +14,25 @@
 		<ComboBox x:Name="_PathBox" IsEditable="True" IsTextSearchEnabled="False"
 		          Text="{Binding Text, ElementName=Picker, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
 		          DropDownOpened="PathBox_DropDownOpened" AutomationProperties.Name="文件路径" />
+		<TextBlock x:Name="_EmptyHint" IsHitTestVisible="False" Margin="12,0,36,0" VerticalAlignment="Center"
+			Text="拖入 PDF 文件，或点击“浏览”" TextTrimming="CharacterEllipsis" Opacity="0.8">
+			<TextBlock.Style>
+				<Style TargetType="TextBlock">
+					<Setter Property="Visibility" Value="Collapsed"/>
+					<Style.Triggers>
+						<MultiDataTrigger>
+							<MultiDataTrigger.Conditions>
+								<Condition Binding="{Binding IsTarget, ElementName=Picker}" Value="False"/>
+								<Condition Binding="{Binding IsEnabled, ElementName=_PathBox}" Value="True"/>
+								<Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=_PathBox}" Value="False"/>
+								<Condition Binding="{Binding Text, ElementName=_PathBox}" Value=""/>
+							</MultiDataTrigger.Conditions>
+							<Setter Property="Visibility" Value="Visible"/>
+						</MultiDataTrigger>
+					</Style.Triggers>
+				</Style>
+			</TextBlock.Style>
+		</TextBlock>
 		<Button Grid.Column="1" Margin="8,0,0,0" Content="浏览…" Click="Browse_Click" />
 		<Button x:Name="_Macros" Grid.Column="2" Margin="8,0,0,0" Content="替代符 ▾" Click="Macro_Click"
 		        Visibility="{Binding IsTarget, ElementName=Picker, Converter={StaticResource BooleanVisibility}}">

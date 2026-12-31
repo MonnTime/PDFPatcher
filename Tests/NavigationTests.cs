@@ -133,6 +133,25 @@ partial class SaveDocumentTests {
 			}
 			Console.WriteLine("PASS layout 12/12 "+Window.WindowState+" "+Window.RenderSize+" DPI="+System.Windows.Media.VisualTreeHelper.GetDpi(Window).PixelsPerInchX);
 		}
+		for(int i=2;i<=6;i++) {
+			nav.SelectedIndex=i;
+			var picker=(FilePickerBox)((FrameworkElement)body.Content).FindName("_Source");
+			var hint=(TextBlock)picker.FindName("_EmptyHint");
+			var box=(ComboBox)picker.FindName("_PathBox");
+			nav.Focus();
+			picker.Text="";
+			layout();
+			Require(hint.IsVisible && !hint.IsHitTestVisible,"empty picker "+i);
+			box.Focus();
+			layout();
+			Require(box.IsKeyboardFocusWithin && !hint.IsVisible,"focused picker "+i);
+			nav.Focus();
+			picker.Text=path;
+			layout();
+			Require(!hint.IsVisible,"filled picker "+i);
+			picker.Text="";
+		}
+		Console.WriteLine("PASS source hints 5/5");
 	}
 	protected static void TestNavigation(Window window) {
 		Window=window;
@@ -147,8 +166,11 @@ partial class SaveDocumentTests {
 		var dialog=(Microsoft.Win32.OpenFileDialog)typeof(EditorControl).GetMethod("DocumentDialog",
 			System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).Invoke(null,new object[]{false});
 		var editor=(EditorControl)Page();
+		var hint=(FrameworkElement)editor.FindName("_EmptyHint");
+		Require(hint.IsVisible && !hint.IsHitTestVisible,"initial editor hint");
 		Choose(a,()=>Click(open));
 		Until(()=>!editor.IsBusy);
+		Require(!hint.IsVisible,"opened editor hint");
 		Require(status.Text==a,"Editor status");
 		var list=(TreeView)Field(Field(editor,"_BookmarkBox"),"Tree");
 		var size=list.FontSize;
