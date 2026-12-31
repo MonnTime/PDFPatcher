@@ -22,6 +22,14 @@ class ExtractPageTests : IDialogService
 	static ExtractPagesPage _Page;
 	protected static object _Runner;
 	protected static string _Error;
+	protected static readonly string ProductVersion=FileVersionInfo.GetVersionInfo(typeof(PDFPatcher.App).Assembly.Location).ProductVersion;
+	protected static void CheckProduct(System.Xml.XmlDocument xml) {
+		Require(xml.DocumentElement.GetAttribute("程序名称")=="PDFPatcher"
+			&& xml.DocumentElement.GetAttribute("程序版本")=="0.3.3","XML product or format");
+	}
+	protected static void CheckProducer(PdfReader pdf) {
+		Require(pdf.Info["Producer"]=="iTextSharp™ 5.5.14-SNAPSHOT ©2000-2019 iText Group NV","PDF Producer "+pdf.Info["Producer"]);
+	}
 	protected static void EditLines(TextBox box) {
 		box.Text="第一行替换第二行";
 		box.Select(3,2);
@@ -110,6 +118,7 @@ class ExtractPageTests : IDialogService
 		using (var input = new PdfReader(source))
 		using (var pdf = new PdfReader(target)) {
 			Require(pdf.NumberOfPages == pages.Length && pdf.Info["Author"] == input.Info["Author"], target);
+			CheckProducer(pdf);
 			for (int i = 0; i < pages.Length; i++) {
 				Require(input.GetPageContent(pages[i]).SequenceEqual(pdf.GetPageContent(i + 1)), target + " page " + i);
 			}
@@ -231,6 +240,14 @@ class ExtractPageTests : IDialogService
 		Require(!File.Exists("B[1].pdf") && Hash(numbered) == hn, "Derived collision");
 		Run("S03", new[] { a }, "out/first.pdf", "1-3");
 		Verify(a, "out/first.pdf", 1, 2, 3);
+		var options=(PDFPatcher.ExtractPageOptions)_Page.DataContext.GetType().GetProperty("Options").GetValue(_Page.DataContext,null);
+		options.KeepDocumentProperties=false;
+		Run("remove properties",new[]{a},"out/clean.pdf","1-3");
+		using(var clean=new PdfReader("out/clean.pdf")) {
+			Require(clean.NumberOfPages==3 && !clean.Info.ContainsKey("Author"),"remove author");
+			Require(String.IsNullOrEmpty(clean.Info["Producer"]),"removed Producer");
+		}
+		options.KeepDocumentProperties=true;
 		Run("ranges", new[] { a }, "out/r.pdf", "1-3;4；5-6", exclude: "2");
 		Verify(a, "out/r.pdf", 1, 3);
 		Verify(a, "out/r[2].pdf", 4);

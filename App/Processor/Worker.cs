@@ -416,7 +416,7 @@ namespace PDFPatcher.Processor
 
 				using (Stream s = new FileStream(targetFile, FileMode.Create)) {
 					var st = new PdfStamper(pdf, s);
-					pdf.Catalog.Put(new PdfName(System.Windows.Forms.Application.ProductName), System.Windows.Forms.Application.ProductVersion);
+					pdf.Catalog.Put(new PdfName(ProductInfo.Name), ProductInfo.Version);
 					if (!String.IsNullOrWhiteSpace(info.CreationDate)) {
 						st.Writer.Info.Put(PdfName.CREATIONDATE, new PdfString(info.CreationDate));
 					}
@@ -613,7 +613,7 @@ namespace PDFPatcher.Processor
 					// 使用中文的书签
 					var v = root.GetAttribute(Constants.Info.ProductVersion);
 					if (v != Constants.InfoDocVersion
-						&& Dialogs.ConfirmYesNo($"信息文件不是用这个版本的程序生成的，可能会导入不成功，是否继续？\n当前程序的版本是：{System.Windows.Forms.Application.ProductVersion}\n信息文件的导出程序版本是：{v}") == false) {
+						&& Dialogs.ConfirmYesNo($"信息文件不是用这个版本的程序生成的，可能会导入不成功，是否继续？\n当前程序的版本是：{ProductInfo.Version}\n信息文件的导出程序版本是：{v}") == false) {
 						return false;
 					}
 					break;
@@ -702,13 +702,13 @@ namespace PDFPatcher.Processor
 						ps.Margins.Left, ps.Margins.Right, ps.Margins.Top, ps.Margins.Bottom
 						);
 					PdfCopy w = option.Deduplicate ? new PdfSmartCopy(doc, s) : new PdfCopy(doc, s);
-					w.Info.Put(PdfName.PRODUCER, new PdfString($"{System.Windows.Forms.Application.ProductName} {System.Windows.Forms.Application.ProductVersion}"));
+					w.Info.Put(PdfName.PRODUCER, new PdfString($"{ProductInfo.Name} {ProductInfo.Version}"));
 					if (option.FullCompression) {
 						w.SetFullCompression();
 					}
 					//w.CompressionLevel = ContextData.CreateDocumentOptions.CompressionLevel;
 					doc.Open();
-					doc.AddCreator(System.Windows.Forms.Application.ProductName + " " + System.Windows.Forms.Application.ProductVersion);
+					doc.AddCreator(ProductInfo.Name + " " + ProductInfo.Version);
 					if (labels != null) {
 						w.PageLabels = labels;
 					}
@@ -783,7 +783,7 @@ namespace PDFPatcher.Processor
 				using (XmlWriter w = XmlWriter.Create(bookmarkFile, DocInfoExporter.GetWriterSettings())) {
 					w.WriteStartDocument();
 					w.WriteStartElement(Constants.PdfInfo);
-					w.WriteAttributeString(Constants.Info.ProductName, System.Windows.Forms.Application.ProductName);
+					w.WriteAttributeString(Constants.Info.ProductName, ProductInfo.Name);
 					w.WriteAttributeString(Constants.Info.ProductVersion, Constants.InfoDocVersion);
 					w.WriteAttributeString(Constants.Info.ExportDate, DateTime.Now.ToString("yyyy年MM月dd日 HH:mm:ss"));
 					//w.WriteAttributeString (Constants.Info.DocumentName, Path.GetFileNameWithoutExtension (sourceFile));

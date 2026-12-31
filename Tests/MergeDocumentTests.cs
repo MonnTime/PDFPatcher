@@ -97,6 +97,10 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 		Require(Hash(a) == ha && Hash(b) == hb, "Collision");
 		var log = Merge("S04", "out/merged");
 		Verify("out/merged.pdf", a, b);
+		using(var merged=new PdfReader("out/merged.pdf")) {
+			Require(merged.Info["Creator"]=="PDFPatcher "+ProductVersion,"merge Creator");
+			CheckProducer(merged);
+		}
 		Require(log.Contains("成功合并 14 页到：<<" + Path.GetFullPath("out/merged.pdf")), log);
 		Merge("individual", "out/ignored.pdf", true);
 		Verify("out/A.pdf.pdf", a);

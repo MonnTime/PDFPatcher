@@ -129,6 +129,18 @@ partial class SaveDocumentTests {
 			&& (int)b["宽"]==1100 && (int)b["高"]==720,Json.Serialize(b));
 	}
 	static void ExportRetry() {
+		Require(Window.Title=="PDF 补丁丁 ["+ProductVersion+"]","product title");
+		CheckProduct(new PDFPatcher.Model.PdfInfoXmlDocument());
+		var old=new System.Xml.XmlDocument();
+		old.LoadXml("<PDF信息 程序版本='0.2.1'/>");
+		var verify=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.Processor.Worker").GetMethod("VerifyInfoDocument",
+			System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+		foreach(var answer in new[]{false,true}) {
+			Reply=answer;
+			Prompt=null;
+			Require((bool)verify.Invoke(null,new object[]{old})==answer && Prompt.Contains(ProductVersion)
+				&& Prompt.Contains("0.2.1"),"old format confirmation");
+		}
 		var file=Path.GetFullPath("retry.json");
 		File.WriteAllText(file,"original");
 		Action export=()=>SettingsCommand("_SaveOptions");

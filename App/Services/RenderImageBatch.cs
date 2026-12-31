@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Forms;
 using iTextSharp.text.pdf;
 using ImageRendererOptions = MuPDF.ImageRendererOptions;
 using PDFPatcher.Common;
@@ -122,7 +121,7 @@ internal sealed class RenderImageBatch
 				using var writer = PdfWriter.GetInstance(doc, stream);
 				writer.CloseStream = false;
 				doc.Open();
-				doc.AddCreator(Application.ProductName + " " + Application.ProductVersion);
+				doc.AddCreator(ProductInfo.Name + " " + ProductInfo.Version);
 				doc.SetMargins(0, 0, 0, 0);
 				foreach (var file in files) {
 					CheckCancellation();

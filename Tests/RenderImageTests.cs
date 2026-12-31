@@ -36,6 +36,8 @@ class RenderImageTests : ExtractPageTests
 	static void VerifyPdf(string file, int count) {
 		using (var pdf = new PdfReader(file)) {
 			Require(!pdf.IsRebuilt() && pdf.NumberOfPages == count, file);
+			Require(pdf.Info["Creator"]=="PDFPatcher "+ProductVersion,"image PDF Creator");
+			CheckProducer(pdf);
 			for (int i = 1; i <= count; i++) {
 				Require(pdf.GetPageResources(i).GetAsDict(PdfName.XOBJECT).Size > 0, file);
 			}

@@ -11,7 +11,7 @@ namespace PDFPatcher.Model
 		/// <summary>返回已经初始化的 <see cref="PdfInfoXmlDocument"/> 实例。</summary>
 		public PdfInfoXmlDocument() {
 			var root = AppendChild(CreateElement(Constants.PdfInfo)) as XmlElement;
-			root.SetAttribute(Constants.Info.ProductName, System.Windows.Forms.Application.ProductName);
+			root.SetAttribute(Constants.Info.ProductName, ProductInfo.Name);
 			root.SetAttribute(Constants.Info.ProductVersion, Constants.InfoDocVersion);
 			root.SetAttribute(Constants.Info.ExportDate, DateTime.Now.ToString("yyyy年MM月dd日 HH:mm:ss"));
 		}

@@ -83,7 +83,11 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		Require(shown, "Source");
 		Until(() => !(bool)Prop(Field(Window,"_LegacyMainForm"),"IsWorkerBusy"));
 		Require(!e.IsDirty && (string)Prop(Model(e),"LastSavedPdfPath") == dest, "Save " + name);
-		using (var pdf = new PdfReader(dest)) Require(pdf.NumberOfPages == pages && !pdf.IsRebuilt(), name);
+		using (var pdf = new PdfReader(dest)) {
+			Require(pdf.NumberOfPages == pages && !pdf.IsRebuilt(), name);
+			Require(pdf.Catalog.Get(new PdfName("PDFPatcher")).ToString()==ProductVersion,"PDF version");
+			CheckProducer(pdf);
+		}
 		Console.WriteLine("Saved " + name);
 	}
 	static void Test() {

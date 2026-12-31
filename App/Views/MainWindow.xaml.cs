@@ -59,7 +59,7 @@ namespace PDFPatcher.Views
 		}
 
 		/// <summary>获取程序版本号，用于窗口标题。</summary>
-		static string Version => System.Windows.Forms.Application.ProductVersion;
+		static string Version => ProductInfo.Version;
 
 		void SetupNavigation() {
 			var items = new List<NavigationItem> {

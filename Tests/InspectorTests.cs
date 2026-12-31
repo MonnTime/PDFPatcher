@@ -125,6 +125,7 @@ partial class SaveDocumentTests {
 			Verify(pdf,12,"Changed & Checked");
 			var result=new XmlDocument();
 			result.Load(xml);
+			CheckProduct(result);
 			Require(result.SelectSingleNode("/PDF信息/Trailer/Info/Author").OuterXml.Contains("Changed &amp; Checked")
 				&& result.SelectNodes("/PDF信息/页面").Count==0,"reloaded trailer");
 		} finally { Confirm=null; }

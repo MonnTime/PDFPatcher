@@ -72,6 +72,7 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 	static void Compare(string file) {
 		var before=Read("baseline/"+file);
 		var after=Read(file);
+		if(file.EndsWith(".xml"))CheckProduct(after);
 		Require(before.DocumentElement.InnerXml==after.DocumentElement.InnerXml,"baseline "+file+" "+after.OuterXml);
 	}
 	static void FirstLine(bool enabled) {

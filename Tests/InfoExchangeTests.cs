@@ -236,6 +236,7 @@ class InfoExchangeTests : ExtractPageTests, IDialogService {
 		foreach(string encoding in new[]{"UTF-8","GB18030","UTF-16"}) {
 			Exporter.Encoding=encoding;
 			Run("xml "+encoding,encoding+".xml");
+			CheckProduct(Read(encoding+".xml"));
 			Require(Read(encoding+".xml").DocumentElement.InnerXml==Read("baseline/"+encoding+".xml").DocumentElement.InnerXml,"xml baseline");
 			Run("txt "+encoding,encoding+".txt");
 			Require(Hash(encoding+".txt")==Hash("baseline/"+encoding+".txt"),"txt baseline");

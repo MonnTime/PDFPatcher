@@ -113,7 +113,7 @@ namespace PDFPatcher.Processor
 		}
 
 		internal static void WriteDocumentInfoAttributes(XmlWriter w, string sourcePath, int numberOfPages) {
-			w.WriteAttributeString(Constants.Info.ProductName, System.Windows.Forms.Application.ProductName);
+			w.WriteAttributeString(Constants.Info.ProductName, ProductInfo.Name);
 			w.WriteAttributeString(Constants.Info.ProductVersion, Constants.InfoDocVersion);
 			w.WriteAttributeString(Constants.Info.ExportDate, DateTime.Now.ToString("yyyy年MM月dd日 HH:mm:ss"));
 			//w.WriteAttributeString (Constants.Info.DocumentName, Path.GetFileNameWithoutExtension (sourceFile));

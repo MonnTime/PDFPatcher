@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Windows.Forms;
 using System.Xml;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
@@ -208,7 +207,7 @@ namespace PDFPatcher.Processor
 					pdf.Catalog.Put(PdfName.OUTLINES, OutlineManager.WriteOutline(w.Writer, bm, ranges.TotalPages));
 					w.ViewerPreferences = PdfWriter.PageModeUseOutlines;
 				}
-				w.Writer.Info.Put(PdfName.PRODUCER, new PdfString($"{Application.ProductName} {Application.ProductVersion}"));
+				w.Writer.Info.Put(PdfName.PRODUCER, new PdfString($"{ProductInfo.Name} {ProductInfo.Version}"));
 				Tracker.TraceMessage("保存文件：" + targetFile);
 				w.Close();
 			}
