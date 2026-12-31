@@ -224,10 +224,13 @@ public sealed partial class EditorPage
 			System.Windows.IDataObject data = null;
 			RetryClipboard(() => data = Clipboard.GetDataObject());
 			if (data == null) return;
-			bool external = !data.GetDataPresent(nameof(PDFPatcher), false);
+			// OLE 延迟读取格式和内容时仍可能遇到占用。重试同一个数据对象，避免重新选择粘贴来源。
+			bool external = false;
+			RetryClipboard(() => external = !data.GetDataPresent(nameof(PDFPatcher), false));
 			var items = _copies;
 			if (external) {
-				var text = data.GetData(DataFormats.UnicodeText) as string;
+				string text = null;
+				RetryClipboard(() => text = data.GetData(DataFormats.UnicodeText) as string);
 				if (string.IsNullOrWhiteSpace(text)) return;
 				using (var check = new System.IO.StringReader(text)) PatchDocumentBatch.CheckBookmarkText(check, "剪贴板", false);
 				var doc = new PdfInfoXmlDocument();

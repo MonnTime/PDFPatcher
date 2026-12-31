@@ -763,7 +763,21 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_Undo");
 		WF.Clipboard.SetText("Alpha 1\n\tBeta 2");
 		Pump();
-		editor.ExecuteCommand("_Paste");
+		using(var ready=new ManualResetEventSlim()) {
+			var holder=Task.Run(delegate {
+				for(int i=0;!OpenClipboard(IntPtr.Zero);i++) {
+					Require(i<30,"hold external clipboard");
+					Thread.Sleep(20);
+				}
+				try { ready.Set(); Thread.Sleep(250); }
+				finally { CloseClipboard(); }
+			});
+			try {
+				Require(ready.Wait(3000),"external paste contention");
+				editor.ExecuteCommand("_Paste");
+			}
+			finally { holder.Wait(); }
+		}
 		Require(document.Bookmarks.Count==1 && document.Bookmarks[0].ChildNodes.Count==1,"external paste "+_Error);
 		editor.ExecuteCommand("_Undo");
 		Require(!editor.IsDirty && first.IsDirty,"separate undo");
