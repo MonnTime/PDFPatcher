@@ -215,7 +215,7 @@ sealed class Controller
 			default:
 				return;
 		}
-		RecentFileMenuHelper.AddRecentHistoryFile(path);
+		Services.RecentDocuments.Add(path);
 	}
 
 	static void _LoadBookmarkWorker_DoWork(object sender, DoWorkEventArgs e) {

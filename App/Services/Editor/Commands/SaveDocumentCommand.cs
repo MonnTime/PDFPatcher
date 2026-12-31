@@ -84,7 +84,7 @@ namespace PDFPatcher.Functions.Editor
 				if (mupdf != null) infoDoc.PdfDocumentPath = snapshot.PdfDocumentPath;
 				controller.View.DocumentPath = t;
 
-				RecentFileMenuHelper.AddRecentHistoryFile(t);
+				Services.RecentDocuments.Add(t);
 			}
 			controller.Model.Undo.MarkClean();
 		}

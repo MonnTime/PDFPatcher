@@ -6,18 +6,6 @@ namespace PDFPatcher.Functions
 {
 	static class RecentFileMenuHelper
 	{
-		public static void AddRecentHistoryFile(string path) {
-			switch (Path.GetExtension(path).ToLowerInvariant()) {
-				case Constants.FileExtensions.Pdf:
-					AppContext.RecentItems.AddHistoryItem(AppContext.Recent.SourcePdfFiles, path);
-					break;
-				case Constants.FileExtensions.Xml:
-					AppContext.RecentItems.AddHistoryItem(AppContext.Recent.InfoDocuments, path);
-					break;
-			}
-		}
-
-
 		public static void AddSourcePdfFiles(this ToolStripItemCollection list) {
 			foreach (var item in AppContext.Recent.SourcePdfFiles) {
 				var i = list.Add(FileHelper.GetEllipticPath(item, 50));
