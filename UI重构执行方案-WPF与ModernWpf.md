@@ -4,9 +4,9 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T4.1 进行中。** [加密 PDF 书签读取入口限定修复](#encrypted-bookmark)已复验通过，按第 7.2 节迁移密码框和通用提示。
+**T4.1 受阻。** [加密 PDF 书签读取](#encrypted-bookmark)已修复，WPF 密码框和通用提示已接入。取消后 MuPDF 仍占用文件，按第 7.2 节等待[资源释放限定评审](#password-release)，不进入 T4.2。
 
-| 进度快照（截至产品 `244623c`） | 结论与证据 |
+| 进度快照（截至产品 `37006cd`） | 结论与证据 |
 |---|---|
 | 39/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项。剩 T4 六项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
 | 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
@@ -1583,7 +1583,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.1 限定复验](#encrypted-bookmark)和[发行缺口](#release-gaps)为准。继续 T4.1 密码框及对话框服务，未进入 T4.2。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.1 密码取消失败记录](#password-release)和[发行缺口](#release-gaps)为准。书签标题已复验；MuPDF 未返回文档的释放待评审，未进入 T4.2。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1823,7 +1823,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.3 | WPF 书签树 | 完整验收通过 | 2026-12-31 / `fac2d26` | 撤销保存点 `0596ec3`，独立窗口 608 节点、六轮虚拟化及主程序 S08、S09 见表后 |
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
 | T3.5 | 结构探查器 | 开发验收通过 | 2026-12-31 / `e670810` | 方案 B，XML 服务 `55aff46`、模型层 `6e6e053`、文字命令 `bc2995b`，ToUnicode 映射表后置 |
-| T4.1 | 密码框与对话框服务 | 进行中 | 2026-12-31 / 限定修复 `244623c` | 样本 E 的书签读取已复验，继续密码框与对话框迁移 |
+| T4.1 | 密码框与对话框服务 | 受阻 | 2026-12-31 / `244623c`、`37006cd` | 书签读取已复验。密码框已接入，取消后 MuPDF 占用文件，`PasswordTests` 失败 |
 | T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
 | T4.3 | 浮动面板 | 待做 | — | — |
 | T4.4 | 其余窗口与控件 | 待做 | — | 核对自定义工具栏及全部旧命令 |
@@ -2073,6 +2073,17 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 
 - 产品仅改 `Controller._LoadBookmarkWorker_DoWork` 一处打开调用。`powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 PasswordTests` 以旧密码框实测：普通对照、冷启动导入先错后对（两次）、撤销、重复导入和同路径阅读器（各零次）、取消导入（一次，原文档路径、标题和清洁状态不变）、另一路径阅读器（一次）。复读 `KnownTitle` 正确，E 摘要不变，未在配置中找到测试输入。恢复 `9ab0052` 撤回的 T3.4 对应结论。初轮自动化等待旧后台窗超时，强制结束宿主时出现 MuPDF 终结器访问异常；改用 Dispatcher 定时识别可见窗并在所属线程输入后正常退出。
 - Debug、Release x86 各 0 错误、8 个既有警告，Release SHA-256 `0A9CE965892E1D69E8B49256268A9EB632E58BC20B1D75ED117B16272E8CB08E`。S01、S02、独立导航 12/12、路径预检 29 例、`StartupTests`、`NavigationTests`、`EditorDocumentTests`、`SaveDocumentTests`、`UndoBranchTests`、`CloseTests`、`InspectorTests`、`TaskExclusionTests`、`ConfigurationTests`、`EditorPageTests` 通过。关窗等待 180 份、取消 20 份可读。待用 WPF 密码框复跑。
+
+<a id="password-release"></a>
+
+**T4.1 WPF 密码框与通用提示（2026-12-31，`37006cd`，专项失败，暂停）**
+
+- `App/Views/Dialogs/PasswordEntryDialog` 使用 `PasswordBox`。`App/Services/WpfDialogService` 在界面线程选择可见所有者并显示窗口。`App.OnStartup` 替换默认 WinForms 服务，保留配置测试在启动前注入的服务。`FileHelper.CheckOverwrite` 在确认框线程读取 Shift，普通覆盖与原位确认分离。处理层只替换第 7.2 节两处密码框，保留原编码、循环和缓存。旧窗体文件保留。
+- `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 PasswordTests` 在 editor、extract、render、inspect 四个新进程分别运行。用随机已知密码生成两页 E（单页无法独立拆分），本轮以所有者密码验证。实际 WPF 密码框核对线程、所有者、文件名和初始空值；编辑器书签标题、撤销、冷启动导入、错误后重试、取消后文档保留、缓存通过。提取页和转图片页取消各提示一次、旧目标与输入不变；重试先错后对各两次、同一进程缓存零次、新路径一次，输出各 1 页可复读。探查器请求关窗后取消关闭，再关闭密码框，保留主窗；重试和缓存通过。日志及配置未发现测试密码。普通覆盖以测试界面线程 `SetKeyboardState` 模拟 Shift，连续两份跳过及覆盖各提示 1 次，下一批重置后提示 2 次，已恢复按键状态；未用物理键盘。早期宿主误判单按钮错误提示的按钮编号，强制退出时出现 MuPDF 终结器异常，改正自动化后各进程正常完成场景。
+- **阻塞：** 用户取消密码后，任务结束、错误框关闭，立即以 `FileAccess.Read`、`FileShare.None` 重开输入。iTextSharp 提取通过，MuPDF 书签导入、转换页面为图片、探查器均报 `0x80070020`。普通只读重试仍可成功。脚本汇总三处失败并返回非零，未将重试成功计作文件释放通过。撤回上述三种场景中对取消后即时释放的任何通过推断，保留已测标题、文档状态及内容不变结论。
+- **旧版对照：** 用 `git archive` 独立导出 `244623c`，仅用本机已缓存包还原，Release x86 摘要 `A7012E376E8D780BAB7597446145A3D643B641E3BB2DE2B57228F7F18FD7EFFA`。在临时副本的旧 `PasswordTests` 取消导入后、再次打开之前加入相同的独占读取，首次同报 `0x80070020`，仅在对照宿主中执行 `GC.Collect()` 和 `GC.WaitForPendingFinalizers()` 后成功。临时源码和样本已清理，产品及正式回归均不强制回收。
+- **原因及待批准 R05 限定修复：** `App/Processor/MuPdfHelper.cs` 的 `OpenMuDocument` 先 `Document.Open`，密码取消时抛出异常，调用者尚未取得文档，无法通过 `using` 释放。仅提议在本方法内保护从打开成功到返回之间的所有权：未成功返回时释放本次创建的 `Document` 并保留原异常；成功返回仍由调用者释放。不改密码判断、编码、缓存、异常语义、其他入口或依赖。批准后复跑四个进程及即时独占读取、取消重试和相关回归。
+- Debug、Release x86 各 0 错误、8 个既有警告。Release SHA-256 `6BD2DA51AB30D71226388C56A2D98A86C79B68CCC3D47C22D5194F32FFC95414`。S01、S02、独立导航 12/12、路径预检 29 例通过。配置测试初轮服务被启动逻辑替换，自动书签测试初轮未把普通覆盖交给真实对话框；分别修正并复验。21 套通过：`ConfigurationTests`、`RenamePageTests`、`OcrWritebackTests`、`AutoBookmarkPageTests`、`TaskExclusionTests`、`ExtractPageTests`、`RenderImageTests`、`ExtractImageTests`、`InfoExchangeTests`、`PatcherPageTests`、`MergeDocumentTests`、`OcrPageTests`、`StartupTests`、`NavigationTests`、`SaveDocumentTests`、`CloseTests`、`UndoBranchTests`、`InspectorTests`、`EditorDocumentTests`、`EditorPageTests`、`RecentExitTests`。关窗等待 180 份、取消 10 份可读。未新增环境延期。
 
 <a id="release-gaps"></a>
 
