@@ -6,7 +6,7 @@
 
 **T3.5 进行中。** [模型层限定修复](#inspector-model)和[双引号文字命令限定修复](#inspector-xml-operator)已复验通过，继续[方案 B](#inspector-decision)的 WPF 探查器迁移。
 
-| 进度快照（截至产品 `bc2995b`） | 结论与证据 |
+| 进度快照（截至产品 `55aff46`） | 结论与证据 |
 |---|---|
 | 38/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 4 项。剩 T3.5、T4 六项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
 | 10/11 个业务主页面已切换 WPF | 9 个普通页面和逐文档编辑器已接入，探查器仍由 WinForms 托管。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
@@ -167,6 +167,7 @@ $dotnet = if (Test-Path "$HOME\.dotnet\dotnet.exe") { "$HOME\.dotnet\dotnet.exe"
 | S01、S02、S13、S14，F09～F12 | `StartupTests`、`NavigationTests`、`RecentExitTests`、`ExplorerDropTests`、`ReleaseNavigation.ps1` | 首次参数与再次转发、最小化恢复、真实鼠标、离开通知和正常退出事件 |
 | S03～S07，F01～F05、F13 | `ExtractPageTests`、`MergeDocumentTests`、`PatcherPageTests`、`ExtractImageTests`、`RenderImageTests`、`BatchPathPreflight.ps1` | 独立临时样本、页序、表单、图片、元数据、派生路径、锁定、拒绝覆盖和重试 |
 | S08～S10，F06～F08、F12 | `ReaderTests`、`BookmarkTreeTests`、`EditorDocumentTests`、`EditorPageTests`、`UndoBranchTests`、`SaveDocumentTests`、`CloseTests`、`NavigationTests` | 主窗口与独立控件分开；同时有隐藏编辑器和探查器，核对跨文档保护、撤销保存点、重开、未保存退出 |
+| T3.5 结构 XML | `InspectorTests`、`InfoExchangeTests` | 树选择、边界页码、重叠去重、命令顺序与字节、隔离设置和覆盖保护 |
 | S11、S12，F08、F10、F14、F15 | `CloseTests`、`TaskExclusionTests`、`ConfigurationTests` 和涉及的业务套件 | 任务中关窗、部分失败、真实提交数量、配置重启两轮、损坏和禁用保存 |
 | 14 项之外的业务分支 | `RenamePageTests`、`AutoBookmarkPageTests`、`InfoExchangeTests`、`OcrWorkspaceTests`、`OcrWritebackTests`、`OcrProtocolTests`、`OcrPageTests` | 对照 `05a05fa` 和已批准的行为差异；OCR 另见[接入方案](RapidOCR%20正式接入实施方案.md)第 9 节 |
 
@@ -1818,7 +1819,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.2 | WPF 阅读器 | 完整验收通过 | 2026-12-31 / `a467112` | 独立窗口三向坐标、150% 位图、旋转与 20 轮释放，主程序 S08 见表后 |
 | T3.3 | WPF 书签树 | 完整验收通过 | 2026-12-31 / `fac2d26` | 撤销保存点 `0596ec3`，独立窗口 608 节点、六轮虚拟化及主程序 S08、S09 见表后 |
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
-| T3.5 | 结构探查器 | 进行中 | 2026-12-31 / 限定修复 `6e6e053`、`bc2995b` | 方案 B 已批准，ToUnicode 映射表后置。模型层、结构 XML 均已复验，待 WPF 页面验收 |
+| T3.5 | 结构探查器 | 进行中 | 2026-12-31 / 限定修复 `6e6e053`、`bc2995b`，XML 服务 `55aff46` | 方案 B 已批准，ToUnicode 映射表后置。模型层、结构 XML 均已复验，待 WPF 页面验收 |
 | T4.1 | 密码框与对话框服务 | 待做 | — | 样本 E |
 | T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
 | T4.3 | 浮动面板 | 待做 | — | — |
@@ -2039,6 +2040,12 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 
 - 产品仅改 `PdfContentExport.cs` 一行。`Tests/InfoExchangeTests.cs` 的 `CheckTextOperators` 重建上方样本，分别通过 `ExportPage` 和实际 T2.9 页面导出。旧 Release 的 `selected.xml`、`operators.xml` 同缺 CCC。修复后两份 XML 均依次读回 `Tj:AAA`、`':BBB`、`":CCC`、`TJ:DDD`、`Tj:EEE`，双引号命令参数依次为 `1`、`2`、原始字节 `43 43 43`，源摘要不变。恢复 `c4004a7` 撤回的 T2.9 对应结论。共享解析器的异常策略未改；此结果仅限已测命令，尚未通过探查器新页面操作。
 - Debug、Release x86 各 0 错误、8 个既有警告，Release SHA-256 `EDDFABB03E5718E10673E03B54F2CE8203A93A2BFC8C420ECF4F50EE1693D14D`。S01、S02、独立导航 12/12、路径预检 29 例、`InfoExchangeTests`、`StartupTests`、`NavigationTests`、`SaveDocumentTests`、`CloseTests`、`RecentExitTests`、`TaskExclusionTests`、`ConfigurationTests`、`UndoBranchTests`、`EditorDocumentTests` 通过。关窗等待 180 份、取消 22 份可读。
+
+**T3.5 结构 XML 服务（2026-12-31，`55aff46`，独立验证通过）**
+
+- `InspectorXmlExport` 使用逻辑页码、根位置和源摘要核对选择、重载及版本，按文档顺序去重，独立 UTF-8 写入后流式复读。复用 `DocumentSave.SaveVerified`，仅调整该方法的程序集内可见性。旧探查器尚未切换。
+- `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 InspectorTests` 通过。以实际探查器加载的模型调用服务，12 页分别验首末页、倒序选 12/5/1、单独 Trailer、混选；301 页全选、302 页末组与末页选中只输出 301/302。复读根、命名空间、中文及特殊字符路径、页数、资源、页面字典和文字命令；拒绝空选、混入隐藏根、覆盖源、源版本不符、提交前选择变化。拒绝覆盖和锁定时旧目标保留，重试覆盖成功。全局 GB18030 和两种附属输出设置不变，未创建附属目录。尚需在 WPF 页面验证编辑、保存与实际重载。
+- Debug、Release x86 各 0 错误、8 个既有警告。Release SHA-256 `D62CC9C3119CDD40B537D96F577FBD360BA8137853821BDC1D4D2C94A7210D6A`。S01、S02、`StartupTests`、`NavigationTests`、`SaveDocumentTests`、`CloseTests`、`InfoExchangeTests`、独立导航 12/12、路径预检 29 例通过。
 
 <a id="release-gaps"></a>
 
