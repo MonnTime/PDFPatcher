@@ -21,11 +21,11 @@ public sealed partial class EditorPage
 {
 	IntPtr IWin32Window.Handle => new WindowInteropHelper(System.Windows.Application.Current.MainWindow).Handle;
 	BookmarkSearchDialog _searchForm;
-	InsertBookmarkForm _insertForm;
-	float _insertX;
-	InsertPageLabelForm _labelForm;
-	PagePropertyForm _pageForm;
-	AutoBookmarkForm _autoBookmarkForm;
+	InsertBookmarkWindow _insertForm;
+	PageLabelWindow _labelForm;
+	PagePropertyWindow _pageForm;
+	AutoBookmarkWindow _autoBookmarkForm;
+	(bool Merge, bool Keep)? _autoOptions;
 	string _imageExtension = Constants.FileExtensions.Png;
 
 	bool IEditView.HasShell => AppContext.MainForm.ShellBridge != null;
@@ -98,13 +98,23 @@ public sealed partial class EditorPage
 		var origin = _ViewerBox.Viewport.PointToScreen(default);
 		return new Point((int)origin.X + point.X, (int)origin.Y + point.Y);
 	}
+	T Own<T>(T tool, Action clear) where T : EditorToolWindow {
+		var document = _controller.Model.Document;
+		var pdf = _controller.Model.PdfDocument;
+		tool.Owner = System.Windows.Window.GetWindow(this);
+		tool.ReturnFocus = _ViewerBox;
+		tool.Current = () => IsVisible && IsEnabled && !IsDisposed && !IsBusy && document == _controller.Model.Document
+			&& pdf == _controller.Model.PdfDocument && pdf is { IsDisposed: false } && FinishEditing();
+		tool.Closed += (_, _) => {
+			tool.Current = null;
+			clear();
+		};
+		return tool;
+	}
 	void IEditView.ShowPageProperties(int page, Point location) {
-		using var current = _controller.Model.PdfDocument.LoadPage(page - 1);
-		if (_pageForm?.IsDisposed != false) _pageForm = new PagePropertyForm();
-		_pageForm.Location = ScreenPoint(location);
-		if (!_pageForm.Visible) _pageForm.Show(this);
-		_pageForm.LoadPage(_controller.Model.PdfDocument, current);
-		_pageForm.Activate();
+		_pageForm?.Close();
+		_pageForm = Own(new PagePropertyWindow(_controller, page), () => _pageForm = null);
+		_pageForm.ShowAt(ScreenPoint(location));
 	}
 	void IEditView.ShowSearch() {
 		if (_searchForm == null) {
@@ -117,70 +127,49 @@ public sealed partial class EditorPage
 		else _searchForm.Activate();
 	}
 	void IEditView.ShowAutoBookmark() {
-		if (_autoBookmarkForm?.IsDisposed != false) _autoBookmarkForm = new AutoBookmarkForm(_controller);
-		if (!_autoBookmarkForm.Visible) {
-			_autoBookmarkForm.Location = System.Windows.Forms.Cursor.Position.Transpose(-16, -16);
-			_autoBookmarkForm.Show(this);
+		if (_autoBookmarkForm == null) {
+			_autoBookmarkForm = Own(new AutoBookmarkWindow(_controller), () => _autoBookmarkForm = null);
+			if (_autoOptions is { } options) {
+				_autoBookmarkForm.MergeTitles = options.Merge;
+				_autoBookmarkForm.KeepBookmarks = options.Keep;
+				_autoOptions = null;
+			}
 		}
-		_autoBookmarkForm.SetValues(_controller.Model.TitleStyles);
+		_autoBookmarkForm.RefreshRows();
+		if (!_autoBookmarkForm.IsVisible) _autoBookmarkForm.ShowAt(System.Windows.Forms.Cursor.Position.Transpose(-16, -16));
 	}
 	void IEditView.CloseAutoBookmark() {
-		_autoBookmarkForm?.Dispose();
-		_autoBookmarkForm = null;
+		_autoOptions = null;
+		_autoBookmarkForm?.Close();
 	}
 	void IEditView.ShowPageLabel(int page) {
-		_labelForm?.Dispose();
+		_labelForm?.Close();
 		var model = _controller.Model;
-		var form = _labelForm = new InsertPageLabelForm {
-			Location = System.Windows.Forms.Cursor.Position.Transpose(-16, -16),
-			PageNumber = page, Model = model, Viewer = _ViewerBox
-		};
-		form.FormClosing += (_, _) => {
-			if (!IsBusy && !IsDisposed && form.DialogResult is DialogResult.OK or DialogResult.Abort)
-				EditorPageLabels.Change(model, _ViewerBox, form.PageLabel, form.DialogResult == DialogResult.Abort);
-		};
-		form.Show(this);
-		var label = model.PageLabels.Find(page);
-		if (!label.IsEmpty) form.SetValues(label);
+		if (model.PdfDocument == null || page < 1 || page > model.PdfDocument.PageCount) return;
+		_labelForm = Own(new PageLabelWindow(page, model.PageLabels.Find(page),
+			(label, remove) => EditorPageLabels.Change(model, _ViewerBox, label, remove)), () => _labelForm = null);
+		_labelForm.ShowAt(System.Windows.Forms.Cursor.Position.Transpose(-16, -16));
 	}
 	bool IEditView.InsertWithoutText => Control.ModifierKeys == Keys.Control;
 	void IEditView.ShowInsertBookmark(Point point, EditModel.Region region) {
 		if (region.Position.Page <= 0) return;
-		if (_insertForm?.IsDisposed != false) {
-			_insertForm = new InsertBookmarkForm();
-			_insertForm.VisibleChanged += (_, _) => _ViewerBox.ShowPinPoint = _insertForm.Visible;
-			_insertForm.OkClicked += (_, e) => {
-				var f = _insertForm;
-				if (IsBusy || IsDisposed || string.IsNullOrEmpty(f.Title) && f.InsertMode != 0) {
-					f.Comment = "请确认文档空闲，书签标题不能为空。";
-					f.FocusTitleBox();
-					e.Cancel = true;
-					return;
-				}
+		if (_insertForm == null) {
+			_insertForm = Own(new InsertBookmarkWindow((title, page, y, mode, x) => {
 				_controller.Model.LockDownViewer = true;
 				try {
 					((IEditView)this).BookmarksVisible = true;
-					_controller.InsertBookmark(f.Title, f.TargetPageNumber, f.TargetPosition, f.InsertMode, _insertX);
+					_controller.InsertBookmark(title, page, y, mode, x);
 				}
 				finally { _controller.Model.LockDownViewer = false; }
-			};
+			}), () => _insertForm = null);
+			_insertForm.IsVisibleChanged += (_, e) => _ViewerBox.ShowPinPoint = (bool)e.NewValue;
 		}
-		var form = _insertForm;
 		var selection = _ViewerBox.SelectionRegion;
 		if (!selection.IsEmpty) point = _ViewerBox.TransposeVirtualImageToClient(
 			_ViewerBox.IsReversalLayout ? selection.Right : selection.Left, selection.Top);
-		var anchor = ScreenPoint(point);
-		var area = Screen.FromPoint(anchor).WorkingArea;
-		form.Location = new Point(Math.Max(area.Left, Math.Min(area.Right - form.Width, anchor.X + 20)),
-			Math.Max(area.Top, Math.Min(area.Bottom - form.Height, anchor.Y - form.Height)));
-		form.TargetPosition = region.Position.PageY;
-		_insertX = region.Position.PageX;
-		form.Title = Regex.Replace(region.Text ?? "", @"\s{2,}", " ").Trim();
-		if (Regex.IsMatch(form.Title, @"^ *[（\(\<【〖]?(?:第一[篇章节部節]|一[、\.，\)） 】〗]|1[\)）、])"))
-			form.SetInsertMode(InsertBookmarkPositionType.AsChild);
-		form.Comment = region.LiteralTextSource;
-		if (!form.Visible) form.Show(this);
-		form.TargetPageNumber = region.Position.Page;
+		var title = Regex.Replace(region.Text ?? "", @"\s{2,}", " ").Trim();
+		_insertForm.Open(ScreenPoint(point), region.Position.Page, region.Position.PageX, region.Position.PageY, title,
+			Regex.IsMatch(title, @"^ *[（\(\<【〖]?(?:第一[篇章节部節]|一[、\.，\)） 】〗]|1[\)）、])"), region.LiteralTextSource);
 	}
 
 	static List<BookmarkElement> _copies;

@@ -38,11 +38,15 @@ partial class SaveDocumentTests {
 	static PdfInfoXmlDocument document;
 	static bool? wait;
 	protected static void ReleaseEditor() {
-		if(editor==null || editor.IsDisposed)return;
-		bool stopped=false;
-		Call(editor,"CloseWhenIdle",new Action(()=>stopped=true));
-		Until(()=>stopped);
-		editor.Dispose();
+		if(Window==null)return;
+		foreach(ComboBoxItem entry in ((ComboBox)Window.FindName("_Documents")).Items) {
+			var page=(EditorPage)entry.Tag;
+			if(page.IsDisposed)continue;
+			bool stopped=false;
+			Call(page,"CloseWhenIdle",new Action(()=>stopped=true));
+			Until(()=>stopped);
+			page.Dispose();
+		}
 	}
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
 		Require(message.Contains("任务尚未结束"),"unexpected dirty editor");
@@ -150,9 +154,30 @@ partial class SaveDocumentTests {
 		Dismiss("_Properties","DocumentInfoForm");
 		Pin(1,60,60);
 		editor.ExecuteCommand("_PageProperties");
-		var properties=(WF.Form)Field(editor,"_pageForm");
-		Require(properties.Visible && (int)Prop(properties,"PageNumber")==1,"page properties");
-		properties.Close();
+		var properties=(Window)Field(editor,"_pageForm");
+		Require(properties.IsVisible && properties.Owner==Window && (int)Prop(properties,"PageNumber")==1,"page properties");
+		DragTool(properties);
+		Require(((TextBox)properties.FindName("_Dimensions")).Text.Contains("595"),"page width");
+		var tabs=(TabControl)properties.FindName("_MainTab");
+		tabs.SelectedIndex=1;
+		Require(((DataGrid)properties.FindName("_TextStyleBox")).Items.Count>0,"text styles");
+		tabs.SelectedIndex=2;
+		Require(((string)Field(properties,"_commands")).Contains("PAGE"),"page operators");
+		tabs.SelectedIndex=3;
+		Require(((DataGrid)properties.FindName("_ImagesBox")).ItemsSource!=null,"image list");
+		Window.Activate();
+		Pump();
+		Require(!properties.IsVisible && Field(editor,"_pageForm")==null,"page deactivate");
+		editor.GetType().GetInterface("IEditView").GetMethod("ShowPageLabel").Invoke(editor,new object[]{1});
+		var label=(Window)Field(editor,"_labelForm");
+		DragTool(label);
+		Set(label.FindName("_StartAtBox"),"Value",1.5);
+		Press(label,"_OkButton");
+		Require(label.IsVisible && !editor.IsDirty && ((TextBlock)label.FindName("_Error")).Text.Length>0,"fractional label");
+		Window.Activate();
+		Pump();
+		Press(label,"_OkButton");
+		Require(!label.IsVisible && Field(editor,"_labelForm")==null && !editor.IsDirty,"label deactivate and stale OK");
 		var png=Path.GetFullPath("page.png");
 		Choose(png,()=>editor.ExecuteCommand("_SavePageImage"));
 		using(var image=D.Image.FromFile(png)) Require(image.Size==((D.Bitmap)Call(viewer,"GetPageImage",1)).Size,"page PNG");
@@ -223,22 +248,24 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_MoveMode");
 		Pin(1,85,100);
 		editor.ExecuteCommand("_AutoBookmark");
-		var auto=(WF.Form)Field(editor,"_autoBookmarkForm");
-		Require(auto.Visible,"auto form");
+		var auto=(Window)Field(editor,"_autoBookmarkForm");
+		Require(auto.IsVisible && auto.Owner==Window,"auto form");
+		DragTool(auto);
 		auto.Close();
 		var bitmap=(D.Bitmap)Call(viewer,"GetPageImage",1);
 		Pin(1,(int)(bitmap.Width*48.0/595),(int)(bitmap.Height*50.0/842));
 		editor.ExecuteCommand("_AutoBookmarkLevel1");
-		auto=(WF.Form)Field(editor,"_autoBookmarkForm");
-		Require(auto.Visible && ((WF.ListView)Field(auto,"_BookmarkConditionBox")).Items.Count>0,"auto style");
-		var styles=(WF.ListView)Field(auto,"_BookmarkConditionBox");
-		styles.Items[0].Selected=true;
-		var style=Prop(styles,"SelectedObject");
-		var menu=(WF.ToolStripDropDownItem)Field(auto,"_SetPatternMenu");
-		var custom=menu.DropDownItems.Cast<WF.ToolStripItem>().Single(i=>Object.Equals(i.Tag,"CustomPattern"));
-		Action pattern=()=>Call(auto,"_SetPattern_DropDownItemClicked",menu,new WF.ToolStripItemClickedEventArgs(custom));
+		auto=(Window)Field(editor,"_autoBookmarkForm");
+		var styles=(DataGrid)auto.FindName("_BookmarkConditionBox");
+		Require(auto.IsVisible && styles.Items.Count>0,"auto style");
+		styles.SelectedIndex=0;
+		var style=Prop(styles.SelectedItem,"Style");
+		ColorCancel(auto,styles.SelectedItem);
+		var menu=(MenuItem)auto.FindName("_SetPatternMenu");
+		var custom=menu.Items.OfType<MenuItem>().Single(i=>Object.Equals(i.Tag,"CustomPattern"));
+		Action pattern=()=>custom.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 		Input(pattern,delegate(Window w) {
-			Require(new System.Windows.Interop.WindowInteropHelper(w).Owner==auto.Handle,"pattern owner");
+			Require(w.Owner==auto,"pattern owner");
 			((TextBox)w.FindName("_Expression")).Text="[";
 			Press(w,"_Accept");
 			Require(w.IsVisible,"invalid pattern");
@@ -248,6 +275,25 @@ partial class SaveDocumentTests {
 		});
 		var savedPattern=(MatchPattern)Field(style,"MatchPattern");
 		Require(savedPattern.Text==".*" && savedPattern.MatchCase,"pattern applied");
+		var xml=Path.GetFullPath("styles.xml");
+		Set(styles.SelectedItem,"Level",3);
+		Set(Prop(styles.SelectedItem,"Bookmark"),"IsBold",true);
+		Choose(xml,()=>Call(auto,"SaveList",null,null));
+		Require(File.Exists(xml) && File.ReadAllText(xml).Contains("autoBookmark"),"save styles");
+		Call(auto,"Remove",null,null);
+		Require(styles.Items.Count==0,"remove style");
+		Choose(xml,()=>Call(auto,"LoadList",null,null));
+		styles.SelectedIndex=0;
+		style=Prop(styles.SelectedItem,"Style");
+		savedPattern=(MatchPattern)Field(style,"MatchPattern");
+		Require((int)Field(style,"Level")==3 && (bool)Prop(Field(style,"Bookmark"),"IsBold") && savedPattern.Text==".*" && savedPattern.MatchCase,"reload styles");
+		Set(styles.SelectedItem,"Level",1);
+		File.WriteAllText(xml,"<autoBookmark><style/></autoBookmark>");
+		Choose(xml,()=>Call(auto,"LoadList",null,null));
+		Require(_Error!=null && style==Prop(styles.SelectedItem,"Style"),"reject bad style without losing list");
+		_Error=null;
+		Choose(null,()=>Call(auto,"LoadList",null,null));
+		Require(styles.Items.Count==1 && _Error==null,"cancel style load");
 		Input(pattern,delegate(Window w) { ((TextBox)w.FindName("_Expression")).Text="cancel"; });
 		Require(savedPattern==Field(style,"MatchPattern"),"pattern cancel");
 		Input(pattern,delegate(Window w) {
@@ -257,20 +303,127 @@ partial class SaveDocumentTests {
 			Press(w,"_Accept");
 		});
 		Require(Field(style,"MatchPattern")==null,"clear pattern");
-		((WF.CheckBox)Field(auto,"_KeepExistingBookmarksBox")).Checked=false;
-		((WF.Button)Field(auto,"_AutoBookmarkButton")).PerformClick();
+		((CheckBox)auto.FindName("_KeepExistingBookmarksBox")).IsChecked=false;
+		Press(auto,"_AutoBookmarkButton");
 		Require(editor.IsDirty && document.Bookmarks.Count==12,"generated 12");
 		auto.Close();
 		editor.ExecuteCommand("_Undo");
 		Require(!editor.IsDirty && document.Bookmarks.Count==3,"undo generated");
 		editor.ExecuteCommand("_BookmarkHere");
-		var insert=(WF.Form)Field(editor,"_insertForm");
-		Require(insert.Visible && ((string)Prop(insert,"Title")).Contains("PAGE"),"native title");
-		insert.Hide();
+		var insert=(Window)Field(editor,"_insertForm");
+		var title=(TextBox)insert.FindName("_TitleBox");
+		Pump();
+		CheckPlacement(insert);
+		DragTool(insert);
+		Require(insert.IsVisible && title.Text.Contains("PAGE") && title.IsKeyboardFocused && title.SelectedText==title.Text,"native title");
+		title.Clear();
+		Press(insert,"_OkButton");
+		Require(insert.IsVisible && !editor.IsDirty,"empty insert");
+		ToolKey(insert,WF.Keys.Escape);
+		Require(!insert.IsVisible,"escape hides insert");
+		Require(Window.IsActive && editor.IsKeyboardFocusWithin && !((FrameworkElement)Field(viewer,"Pin")).IsVisible,"editor focus and pin");
+		editor.ExecuteCommand("_BookmarkHere");
+		Window.Activate();
+		Pump();
+		Require(!insert.IsVisible && !editor.IsDirty,"deactivate insert");
+		editor.ExecuteCommand("_BookmarkHere");
+		title.Text="测试书签";
+		ToolKey(insert,WF.Keys.Enter);
+		Require(!insert.IsVisible,"enter hides insert");
+		Require(editor.IsDirty && document.Bookmarks.Count==4,"keyboard insert");
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty && document.Bookmarks.Count==3,"undo insert");
 		Set(viewer,"SelectionRegion",D.RectangleF.Empty);
 		Console.WriteLine("PASS dialogs, PNG, actions, selection, patterns, marks, viewer settings and fullscreen");
 	}
+	[StructLayout(LayoutKind.Sequential)]
+	struct Bounds { public int Left,Top,Right,Bottom; }
+	[DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint command);
+	static void ColorCancel(Window auto,object row) {
+		var owner=new System.Windows.Interop.WindowInteropHelper(auto).Handle;
+		var old=Prop(Prop(row,"Bookmark"),"ForeColor");
+		bool owned=false;
+		using(var timer=new WF.Timer { Interval=150 }) {
+			timer.Tick+=delegate {
+				EnumThreadWindows(GetCurrentThreadId(),delegate(IntPtr h,IntPtr p) {
+					if(Class(h)!="#32770" || !IsWindowVisible(h))return true;
+					owned=GetWindow(h,4)==owner;
+					PostMessage(h,0x10,p,p);
+					return false;
+				},IntPtr.Zero);
+			};
+			timer.Start();
+			Call(auto,"PickColor",new Button { DataContext=row },null);
+		}
+		Require(owned && auto.IsVisible && old.Equals(Prop(Prop(row,"Bookmark"),"ForeColor")),"color owner and cancel");
+	}
+	[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle,out Bounds rect);
+	static void CheckPlacement(Window tool) {
+		var region=(D.RectangleF)Prop(viewer,"SelectionRegion");
+		var pin=(D.Point)Prop(viewer,"PinPoint");
+		float x=region.IsEmpty ? pin.X : (bool)Prop(viewer,"IsReversalLayout") ? region.Right : region.Left;
+		var point=(D.Point)Call(viewer,"TransposeVirtualImageToClient",x,region.IsEmpty ? (float)pin.Y : region.Top);
+		var origin=((FrameworkElement)Field(viewer,"Viewport")).PointToScreen(new Point());
+		var anchor=new D.Point((int)origin.X+point.X,(int)origin.Y+point.Y);
+		var area=WF.Screen.FromPoint(anchor).WorkingArea;
+		Bounds r;
+		Require(GetWindowRect(new System.Windows.Interop.WindowInteropHelper(tool).Handle,out r),"tool bounds");
+		Require(r.Left==Math.Max(area.Left,Math.Min(area.Right-(r.Right-r.Left),anchor.X+20))
+			&& r.Top==Math.Max(area.Top,Math.Min(area.Bottom,anchor.Y)-(r.Bottom-r.Top)),"insert anchor "+anchor+" -> "+r.Left+","+r.Top);
+		Console.WriteLine("PASS anchor {0} -> {1},{2} area={3} DPI={4}",anchor,r.Left,r.Top,area,System.Windows.Media.VisualTreeHelper.GetDpi(tool).PixelsPerInchX);
+	}
 	[DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+	static void ToolKey(Window tool,WF.Keys key) {
+		Pump();
+		Require(tool.IsActive,"active tool "+key);
+		var handle=new System.Windows.Interop.WindowInteropHelper(tool).Handle;
+		PostMessage(handle,0x100,(IntPtr)key,IntPtr.Zero);
+		PostMessage(handle,0x101,(IntPtr)key,IntPtr.Zero);
+		Pump();
+	}
+	static void DragTool(Window tool) {
+		if(Directory.Exists("OCR"))return;
+		var place=tool.GetType().BaseType.GetMethod("Place",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+		foreach(int scale in new[]{100,125,150,200}) {
+			var area=new D.Rectangle(-1920,-100,1920,1080);
+			var size=new D.Size(5*scale,3*scale);
+			var point=(D.Point)place.Invoke(null,new object[]{area,new D.Point(-1,979),size,true});
+			Require(point.X==-size.Width && point.Y==979-size.Height,"negative screen "+scale);
+		}
+		bool topmost=tool.Topmost;
+		var original=WF.Cursor.Position;
+		try {
+			tool.Topmost=true;
+			tool.Activate();
+			var ready=Task.Delay(400);
+			Until(()=>ready.IsCompleted);
+			var start=tool.PointToScreen(new Point(6,6));
+			var area=WF.Screen.FromPoint(new D.Point((int)start.X,(int)start.Y)).WorkingArea;
+			int dx=start.X<area.Left+area.Width/2 ? 75 : -75;
+			int dy=start.Y<area.Top+area.Height/2 ? 65 : -65;
+			RequireVisible(tool,new D.Point((int)start.X,(int)start.Y));
+			var drag=Task.Run(delegate {
+				SetCursorPos((int)start.X,(int)start.Y);
+				Thread.Sleep(120);
+				mouse_event(2,0,0,0,IntPtr.Zero);
+				try {
+					Thread.Sleep(120);
+					for(int i=1;i<=10;i++) {
+						SetCursorPos((int)start.X+dx*i/10,(int)start.Y+dy*i/10);
+						Thread.Sleep(35);
+					}
+				}
+				finally { mouse_event(4,0,0,0,IntPtr.Zero); }
+			});
+			Until(()=>drag.IsCompleted);
+			drag.Wait();
+			Pump();
+			var end=tool.PointToScreen(new Point(6,6));
+			Require(Math.Abs(end.X-start.X-dx)<4 && Math.Abs(end.Y-start.Y-dy)<4,"tool drag "+start+" -> "+end);
+			Console.WriteLine("PASS {0} drag {1} -> {2}, screens={3}, simulated negative screen",tool.GetType().Name,start,end,WF.Screen.AllScreens.Length);
+		}
+		finally { WF.Cursor.Position=original; tool.Topmost=topmost; }
+	}
 	[DllImport("user32.dll")] static extern IntPtr WindowFromPoint(D.Point p);
 	[DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,int mode);
 	[DllImport("user32.dll")] static extern void mouse_event(int flags,int x,int y,int data,IntPtr extra);
@@ -285,8 +438,14 @@ partial class SaveDocumentTests {
 	static D.Point Screen(FrameworkElement element,double x,double y) {
 		var p=element.PointToScreen(new Point(x,y));
 		var result=new D.Point((int)p.X,(int)p.Y);
-		Require(GetAncestor(WindowFromPoint(result),2)==new System.Windows.Interop.WindowInteropHelper(Window).Handle,"obscured "+result+" "+element.Name+" "+Class(WindowFromPoint(result)));
+		RequireVisible(Window,result);
 		return result;
+	}
+	static void RequireVisible(Window window,D.Point point) {
+		var handle=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+		var deadline=Task.Delay(2500);
+		Until(()=>GetAncestor(WindowFromPoint(point),2)==handle || deadline.IsCompleted);
+		Require(GetAncestor(WindowFromPoint(point),2)==handle,"obscured "+point+" "+window.GetType().Name+" "+Class(WindowFromPoint(point)));
 	}
 	static void MouseTest() {
 		Window.Topmost=true;
@@ -408,10 +567,17 @@ partial class SaveDocumentTests {
 		search=(Window)Field(editor,"_searchForm");
 		((ComboBox)search.FindName("_Query")).Text="Chapter";
 		((ComboBox)search.FindName("_Text")).Text="stale";
+		editor.ExecuteCommand("_AutoBookmark");
+		var auto=(Window)Field(editor,"_autoBookmarkForm");
+		var insert=(Window)Field(editor,"_insertForm");
+		Require(auto.IsVisible && insert!=null,"tools before switch");
 		var old=document.OuterXml;
 		Open(Sample("other.pdf","other",5));
 		Require(!search.IsVisible && Field(first,"_searchForm")==null,"search closed on switch");
+		Require(!auto.IsVisible && Field(first,"_autoBookmarkForm")==null && Field(first,"_insertForm")==null,"tools closed on switch");
 		var current=document.OuterXml;
+		Press(auto,"_AutoBookmarkButton");
+		Press(insert,"_OkButton");
 		Press(search,"_Replace");
 		Require(document.OuterXml==current && ((PdfInfoXmlDocument)Prop(Prop(Field(first,"_controller"),"Model"),"Document")).OuterXml==old,"no stale replacement");
 		editor.ExecuteCommand("_Paste");
@@ -454,6 +620,28 @@ partial class SaveDocumentTests {
 			Hash(Directory.GetFiles(".","broken.pdf.*.bak").Single())==hash,"backup and neighbors");
 		using(var reader=new PdfReader(path)) Require(!reader.IsRebuilt() && reader.NumberOfPages==12,"repaired PDF");
 		Console.WriteLine("PASS repair, unique backup, original .repair and .bak preserved");
+	}
+	static void ResourceTest() {
+		var source=Sample("resources.pdf","image",2);
+		var hash=Hash(source);
+		Open(source);
+		Pin(1,50,50);
+		editor.ExecuteCommand("_PageProperties");
+		var tool=(Window)Field(editor,"_pageForm");
+		((TabControl)tool.FindName("_MainTab")).SelectedIndex=3;
+		var grid=(DataGrid)tool.FindName("_ImagesBox");
+		Require(grid.Items.Count==1,"one resource");
+		var button=new Button { DataContext=grid.Items[0] };
+		var png=Path.GetFullPath("resource.png");
+		Choose(null,()=>Call(tool,"Extract",button,null));
+		Require(tool.IsVisible && !File.Exists(png),"cancel image");
+		Choose(png,()=>Call(tool,"Extract",button,null));
+		Require(tool.IsVisible && _Error==null && Hash(source)==hash,"extract resource");
+		using(var image=D.Image.FromFile(png))Require(image.Width==1 && image.Height==1,"image dimensions");
+		((Button)Window.FindName("_CloseDocument")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Until(()=>editor.IsDisposed);
+		Require(!tool.IsVisible && Field(editor,"_pageForm")==null,"close with properties");
+		Console.WriteLine("PASS page image cancel, extract, close and release");
 	}
 	static void FileCommands() {
 		Open(Sample("edit.pdf","Edit",12));
@@ -512,10 +700,10 @@ partial class SaveDocumentTests {
 			var factor=bitmap.Width/(double)(i%2==0?320:500);
 			Pin(i+1,(int)Math.Round(xs[i]*factor),(int)Math.Round(ys[i]*factor));
 			editor.ExecuteCommand("_BookmarkHere");
-			var form=(WF.Form)Field(editor,"_insertForm");
-			Require(form.Visible,"insert form");
-			Set(form,"Title","Mark"+i);
-			((WF.Button)Field(form,"_OkButton")).PerformClick();
+			var form=(Window)Field(editor,"_insertForm");
+			Require(form.IsVisible,"insert form");
+			((TextBox)form.FindName("_TitleBox")).Text="Mark"+i;
+			Press(form,"_OkButton");
 			editor.FinishEditing();
 			var item=(BookmarkElement)document.Bookmarks[i];
 			using(var page=((MuPDF.Document)Prop(viewer,"Document")).LoadPage(i))
@@ -592,8 +780,8 @@ partial class SaveDocumentTests {
 		Set(viewer,"SelectionRegion",D.RectangleF.Empty);
 		editor.ExecuteCommand("_InsertWithOcrOnly");
 		editor.ExecuteCommand("_BookmarkHere");
-		var form=(WF.Form)Field(editor,"_insertForm");
-		Require(form.Visible && ((string)Prop(form,"Title")).Contains("2026"),"OCR title");
+		var form=(Window)Field(editor,"_insertForm");
+		Require(form.IsVisible && ((TextBox)form.FindName("_TitleBox")).Text.Contains("2026"),"OCR title");
 		form.Hide();
 		editor.ExecuteCommand("_InsertWithOcrOnly");
 		Set(viewer,"CurrentPageNumber",2);
@@ -650,6 +838,7 @@ partial class SaveDocumentTests {
 			if(original==null) WF.Clipboard.Clear();
 			else WF.Clipboard.SetDataObject(backup,true,50,100);
 		}
+		ResourceTest();
 		FileCommands();
 		Coordinates();
 		Window.Close();

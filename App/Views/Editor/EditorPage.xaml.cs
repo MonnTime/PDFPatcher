@@ -86,7 +86,10 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	public bool FinishEditing() => _BookmarkBox.FinishEditing();
 	public void SaveForClose() => ExecuteCommand(new FilePath(DocumentPath).HasExtension(Constants.FileExtensions.Pdf)
 		? Commands.EditorSavePdf : Commands.SaveAsInfoFile);
-	public void CloseDocument() => _ViewerBox.CloseFile();
+	public void CloseDocument() {
+		CloseTools();
+		_ViewerBox.CloseFile();
+	}
 	public void Reopen() => _ViewerBox.Reopen();
 	internal void CloseWhenIdle(Action done) {
 		CloseTools();
@@ -99,10 +102,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	public void Dispose() {
 		if (IsDisposed) return;
 		IsDisposed = true;
-		_searchForm?.Close();
-		_insertForm?.Dispose();
-		_pageForm?.Dispose();
-		_labelForm?.Dispose();
+		CloseTools();
 		_ViewerBox.Dispose();
 		_controller.Model.PdfDocument = null;
 		_controller.Destroy();
@@ -114,10 +114,11 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	}
 	void CloseTools() {
 		_searchForm?.Close();
-		if (_insertForm?.Visible == true) _insertForm.Hide();
-		if (_pageForm?.Visible == true) _pageForm.Close();
-		if (_labelForm?.Visible == true) _labelForm.Close();
-		if (_autoBookmarkForm?.Visible == true) _autoBookmarkForm.Hide();
+		_insertForm?.Close();
+		_pageForm?.Close();
+		_labelForm?.Close();
+		if (_autoBookmarkForm != null) _autoOptions = (_autoBookmarkForm.MergeTitles, _autoBookmarkForm.KeepBookmarks);
+		_autoBookmarkForm?.Close();
 	}
 
 	IBookmarkView IEditView.Bookmark => _BookmarkBox;
@@ -128,7 +129,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	void IEditView.ResetUndoMenu() => _UndoButton.IsEnabled = false;
 	bool IEditView.EditingEnabled {
 		set {
-			if (!value) _searchForm?.Close();
+			if (!value) CloseTools();
 			IsEnabled = value;
 		}
 	}

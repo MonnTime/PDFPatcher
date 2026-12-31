@@ -1,0 +1,54 @@
+<local:EditorToolWindow x:Class="PDFPatcher.Views.Editor.AutoBookmarkWindow" x:ClassModifier="internal"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:local="clr-namespace:PDFPatcher.Views.Editor" Title="自动生成书签" Width="770" Height="390"
+	MinWidth="550" MinHeight="265" SizeToContent="Manual" ResizeMode="CanResizeWithGrip">
+	<DockPanel Margin="12" Background="Transparent">
+		<Menu DockPanel.Dock="Top" Margin="0,0,0,8">
+			<MenuItem Header="识别条件列表">
+				<MenuItem Header="加载条件列表…" Click="LoadList"/>
+				<MenuItem Header="保存条件列表…" Click="SaveList"/>
+			</MenuItem>
+			<MenuItem x:Name="_SetPatternMenu" Header="文本识别模式" IsEnabled="False"/>
+			<MenuItem x:Name="_RemoveButton" Header="删除" Click="Remove" IsEnabled="False"/>
+		</Menu>
+		<WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+			<CheckBox x:Name="_MergeAdjacentTitleBox" Content="合并同字体尺寸的相邻标题" IsChecked="True"/>
+			<CheckBox x:Name="_KeepExistingBookmarksBox" Content="保留原有书签" Margin="12,0"/>
+			<Button x:Name="_AutoBookmarkButton" Content="生成书签(_K)" IsDefault="True" Click="Generate"/>
+		</WrapPanel>
+		<DataGrid x:Name="_BookmarkConditionBox" AutoGenerateColumns="False" IsReadOnly="True"
+			CanUserSortColumns="False" SelectionChanged="Selected" AllowDrop="True"
+			PreviewMouseLeftButtonDown="StartDrag" PreviewMouseMove="Drag" Drop="Reorder">
+			<DataGrid.Columns>
+				<DataGridTextColumn Header="识别条件" Binding="{Binding Condition}" Width="*" MinWidth="150">
+					<DataGridTextColumn.ElementStyle>
+						<Style TargetType="TextBlock"><Setter Property="ToolTip" Value="{Binding Condition}"/></Style>
+					</DataGridTextColumn.ElementStyle>
+				</DataGridTextColumn>
+				<DataGridTemplateColumn Header="书签级别">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate><ComboBox ItemsSource="{Binding Levels}" SelectedItem="{Binding Level, Mode=TwoWay}" Width="78"/></DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTemplateColumn Header="粗体">
+					<DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Bookmark.IsBold}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTemplateColumn Header="斜体">
+					<DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Bookmark.IsItalic}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTemplateColumn Header="颜色">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate><Button Content="设置颜色" Foreground="{Binding Ink}" Click="PickColor"/></DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTemplateColumn Header="展开">
+					<DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Bookmark.IsOpened}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+				<DataGridTemplateColumn Header="到页首">
+					<DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Bookmark.GoToTop}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+				</DataGridTemplateColumn>
+			</DataGrid.Columns>
+		</DataGrid>
+	</DockPanel>
+</local:EditorToolWindow>

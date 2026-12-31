@@ -64,7 +64,7 @@ internal sealed class StreamViewer : Window
 	}
 
 	// 行索引只存偏移。容器回收时为可见行生成 Run，避免为整个内容流创建 FlowDocument。
-	sealed class ColoredLines : ListBox
+	internal sealed class ColoredLines : ListBox
 	{
 		readonly TextWithColorSpans _Result;
 		readonly List<(int Start, int End, int Span)> _Lines = [];

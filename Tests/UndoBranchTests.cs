@@ -8,7 +8,6 @@ using PDFPatcher.Functions;
 using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using PDFPatcher.Model;
 using iTextSharp.text.pdf;
-using WF = System.Windows.Forms;
 
 class UndoBranchTests : SaveDocumentTests {
 	[STAThread]
@@ -20,16 +19,16 @@ partial class SaveDocumentTests {
 	static void Label(EditorControl editor, string button, int page=1, int style=1) {
 		var view=editor.GetType().GetInterface("IEditView");
 		view.GetMethod("ShowPageLabel").Invoke(editor,new object[]{page});
-		var form=(WF.Form)Field(editor,"_labelForm");
-		Require(form.Visible,"label form");
+		var form=(Window)Field(editor,"_labelForm");
+		Require(form.IsVisible && form.Owner==Window,"label form");
 		if(button=="_OkButton") {
-			((WF.Control)Field(form,"_PrefixBox")).Text="New-";
-			((WF.ComboBox)Field(form,"_NumericStyleBox")).SelectedIndex=style;
+			((TextBox)form.FindName("_PrefixBox")).Text="New-";
+			((ComboBox)form.FindName("_NumericStyleBox")).SelectedIndex=style;
 		}
-		var action=(WF.Button)Field(form,button);
-		Require(action.Enabled,"label button");
-		action.PerformClick();
-		Require(!form.Visible,"label command");
+		var action=(Button)form.FindName(button);
+		Require(action.IsEnabled,"label button");
+		action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Require(!form.IsVisible && Field(editor,"_labelForm")==null,"label command");
 	}
 	static void CloseClean(EditorControl editor) {
 		Require(!editor.IsDirty && Page()==editor,"active clean editor");

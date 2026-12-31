@@ -1,0 +1,29 @@
+<local:EditorToolWindow x:Class="PDFPatcher.Views.Editor.InsertBookmarkWindow" x:ClassModifier="internal"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:local="clr-namespace:PDFPatcher.Views.Editor"
+	xmlns:ui="http://schemas.modernwpf.com/2019" Title="插入书签" Width="490" Topmost="True">
+	<StackPanel Margin="16" Background="Transparent">
+		<DockPanel>
+			<Label Content="书签文本：" Target="{Binding ElementName=_TitleBox}"/>
+			<TextBox x:Name="_TitleBox"/>
+		</DockPanel>
+		<TextBlock x:Name="_CommentBox" Margin="0,5" TextTrimming="CharacterEllipsis"/>
+		<TextBlock Text="插入到当前书签：" Margin="0,4"/>
+		<UniformGrid Columns="3" x:Name="_Modes">
+			<RadioButton Content="前面(_Q)" Tag="BeforeCurrent"/>
+			<RadioButton Content="后面(_H)" Tag="AfterCurrent" x:Name="_After" IsChecked="True"/>
+			<RadioButton Content="子书签(_Z)" Tag="AsChild" x:Name="_Child"/>
+			<RadioButton Content="上级书签后(_S)" Tag="AfterParent"/>
+			<RadioButton Content="上两级书签后(_L)" Tag="AfterGrandParent"/>
+			<RadioButton Content="根书签最后(_G)" Tag="LastRoot"/>
+			<RadioButton Content="替换当前书签(_T)" Tag="Undefined"/>
+		</UniformGrid>
+		<DockPanel Margin="0,12,0,0" LastChildFill="False">
+			<TextBlock x:Name="_PageLabel" VerticalAlignment="Center"/>
+			<ui:NumberBox x:Name="_PositionBox" Minimum="-9999" Maximum="9999" Width="112"/>
+			<Button DockPanel.Dock="Right" Content="取消(_X)" Click="Cancel" Margin="8,0,0,0"/>
+			<Button DockPanel.Dock="Right" x:Name="_OkButton" Content="插入(_C)" Click="Accept" IsDefault="True"/>
+		</DockPanel>
+	</StackPanel>
+</local:EditorToolWindow>

@@ -1,0 +1,18 @@
+<local:EditorToolWindow x:Class="PDFPatcher.Views.Editor.PageLabelWindow" x:ClassModifier="internal"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:local="clr-namespace:PDFPatcher.Views.Editor"
+	xmlns:ui="http://schemas.modernwpf.com/2019" Title="插入页码标签" Width="410">
+	<StackPanel Margin="16" Background="Transparent">
+		<TextBlock x:Name="_Page" Margin="0,0,0,8"/>
+		<DockPanel><Label Content="前缀文本：" Target="{Binding ElementName=_PrefixBox}"/><TextBox x:Name="_PrefixBox"/></DockPanel>
+		<DockPanel Margin="0,8"><Label Content="编号格式："/><ComboBox x:Name="_NumericStyleBox" HorizontalAlignment="Stretch"/></DockPanel>
+		<DockPanel><Label Content="起始页号："/><ui:NumberBox x:Name="_StartAtBox" Minimum="1" Maximum="99999" Value="1"/></DockPanel>
+		<TextBlock x:Name="_Error" TextWrapping="Wrap"/>
+		<DockPanel Margin="0,12,0,0" LastChildFill="False">
+			<Button x:Name="_RemoveLabelButton" Content="删除本页码标签(_S)" Click="Apply" IsEnabled="False"/>
+			<Button x:Name="_CancelButton" DockPanel.Dock="Right" Content="取消(_X)" Click="Cancel" Margin="8,0,0,0"/>
+			<Button x:Name="_OkButton" DockPanel.Dock="Right" Content="确定(_Q)" Click="Apply" IsDefault="True"/>
+		</DockPanel>
+	</StackPanel>
+</local:EditorToolWindow>
