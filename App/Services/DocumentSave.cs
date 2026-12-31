@@ -75,7 +75,7 @@ internal sealed class DocumentSave : IDisposable
 		});
 	}
 
-	void SaveVerified(Action<string> write, Action<string> verify) {
+	internal void SaveVerified(Action<string> write, Action<string> verify) {
 		var path = Path.Combine(Path.GetDirectoryName(Target), ".pdfpatcher-" + Guid.NewGuid().ToString("N") + Path.GetExtension(Target));
 		using (File.Open(path, FileMode.CreateNew, FileAccess.Write)) { }
 		Temporary = path;
