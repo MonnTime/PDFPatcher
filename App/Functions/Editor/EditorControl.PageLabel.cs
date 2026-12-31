@@ -32,23 +32,7 @@ namespace PDFPatcher.Functions
 			if (form.DialogResult is not (DialogResult.OK or DialogResult.Abort)) {
 				return;
 			}
-			var l = form.Model.PageLabels;
-			if (form.DialogResult == DialogResult.OK) {
-				if (l == null) {
-					return;
-				}
-				l.Add(form.PageLabel);
-			}
-			else if (form.DialogResult == DialogResult.Abort) {
-				form.Model.PageLabels.Remove(form.PageLabel);
-			}
-			var pl = form.Model.Document.PageLabelRoot;
-			pl.InnerText = String.Empty;
-			foreach (var item in l) {
-				pl.AppendChild(form.Model.Document.CreatePageLabel(item));
-			}
-			form.Viewer.PageLabels = form.Model.PageLabels;
-			form.Viewer.Invalidate();
+			EditorPageLabels.Change(form.Model, form.Viewer, form.PageLabel, form.DialogResult == DialogResult.Abort);
 		}
 	}
 }

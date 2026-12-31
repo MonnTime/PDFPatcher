@@ -208,7 +208,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		Edit(e,"书签测试");
 		_Error=Prompt=null;
 		Choose(txt,()=>e.ExecuteCommand("_SaveAsInfoFile"));
-		Require(_Error==null && !e.IsDirty && e.DocumentPath==original && File.ReadAllText(txt).Contains("书签测试"),"TXT export");
+		Require(_Error==null && e.IsDirty && e.DocumentPath==original && File.ReadAllText(txt).Contains("书签测试"),"TXT export preserves pending changes");
 		var hash=Hash(txt);
 		Edit(e,"改名");
 		Reply=false;

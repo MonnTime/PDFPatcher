@@ -21,6 +21,7 @@ namespace PDFPatcher.Functions.Editor
 		internal UndoManager Undo { get; }
 		internal string DocumentPath { get; set; }
 		internal string LastSavedPdfPath { get; set; }
+		internal int PageLabelRevision { get; set; }
 		MuPDF.Document _Document;
 		internal MuPDF.Document PdfDocument {
 			get => _Document;

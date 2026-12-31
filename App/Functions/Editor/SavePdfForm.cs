@@ -68,6 +68,11 @@ namespace PDFPatcher.Functions
 			}
 			try {
 				_OptionsBox.Apply();
+				if ((Editor.EditorPageLabels.Cleared(_bookmarkDocument) || _bookmarkDocument.PageLabels.Count > 0)
+					&& (AppContext.Editor.PageLabels.Count > 0 || !AppContext.Importer.ImportViewerPreferences)) {
+					Dialogs.ShowError("页码标签与保存设置冲突。请清除保存设置中的替代页码标签，并启用导入阅读器设置后重试。");
+					return;
+				}
 				if (FileHelper.HasFileNameMacro(t)) {
 					using var pdf = PdfHelper.OpenPdfFile(s, true, false);
 					if (pdf == null) {

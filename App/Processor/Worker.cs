@@ -332,7 +332,7 @@ namespace PDFPatcher.Processor
 			}
 		}
 
-		internal static bool PatchDocument(SourceItem.Pdf sourceFile, FilePath targetFile, object infoDoc, ImporterOptions options, PatcherOptions pdfSettings, bool suppressWarning = false) {
+		internal static bool PatchDocument(SourceItem.Pdf sourceFile, FilePath targetFile, object infoDoc, ImporterOptions options, PatcherOptions pdfSettings, bool suppressWarning = false, bool clearEditorPageLabels = false) {
 			var sourcePath = sourceFile.FilePath.ToString();
 			if (sourceFile.FilePath.IsEmpty) {
 				Tracker.TraceMessage(Tracker.Category.Error, "输入文件名为空。");
@@ -471,6 +471,9 @@ namespace PDFPatcher.Processor
 					var labels = DocInfoImporter.ImportPageLabels(pdfSettings.PageLabels) ?? import.ImportPageLabels();
 					if (labels != null) {
 						st.Writer.PageLabels = labels;
+					}
+					else if (clearEditorPageLabels && xInfoDoc != null && xInfoDoc.PageLabels.Count == 0) {
+						pdf.Catalog.Remove(PdfName.PAGELABELS);
 					}
 					if (options.ImportPageLinks || pdfSettings.UnifiedPageSettings.PaperSize.PaperName != PaperSize.AsPageSize/* sc*/) {
 						import.ImportPageLinks(pdf, st);

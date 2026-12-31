@@ -16,19 +16,40 @@ class UndoBranchTests : SaveDocumentTests {
 
 partial class SaveDocumentTests {
 	static int prompts;
-	static void Label(EditorControl editor, string button) {
+	static void Label(EditorControl editor, string button, int page=1, int style=1) {
 		var view=editor.GetType().GetInterface("IEditView");
-		view.GetMethod("ShowPageLabel").Invoke(editor,new object[]{1});
+		view.GetMethod("ShowPageLabel").Invoke(editor,new object[]{page});
 		var form=(WF.Form)Field(editor,"_labelForm");
 		Require(form.Visible,"label form");
 		if(button=="_OkButton") {
 			((WF.Control)Field(form,"_PrefixBox")).Text="New-";
-			((WF.ComboBox)Field(form,"_NumericStyleBox")).SelectedIndex=1;
+			((WF.ComboBox)Field(form,"_NumericStyleBox")).SelectedIndex=style;
 		}
 		var action=(WF.Button)Field(form,button);
 		Require(action.Enabled,"label button");
 		action.PerformClick();
 		Require(!form.Visible,"label command");
+	}
+	static void CloseClean(EditorControl editor) {
+		Require(!editor.IsDirty && Page()==editor,"active clean editor");
+		var count=prompts;
+		((Button)Window.FindName("_CloseDocument")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Until(()=>!(bool)Field(Window,"_Closing"));
+		Require(Page()!=editor && prompts==count,"clean label close");
+	}
+	static EditorControl OpenLabel(string path) {
+		((EditorControl)Page()).ExecuteCommand("OpenFile",path);
+		var editor=(EditorControl)Page();
+		Until(()=>!editor.IsBusy);
+		Require(editor.DocumentPath==path,"reopen "+path);
+		return editor;
+	}
+	static void UndoLabel(EditorControl editor) {
+		var controller=Field(editor,"_controller");
+		controller.GetType().GetMethod("Undo",Instance).Invoke(controller,new object[]{1});
+	}
+	static int LabelCount(EditorControl editor) {
+		return (int)Prop(Prop(Prop(Field(editor,"_controller"),"Model"),"PageLabels"),"Count");
 	}
 	static void LabelSave() {
 		var source=Path.GetFullPath("label.pdf");
@@ -97,9 +118,99 @@ partial class SaveDocumentTests {
 		Until(()=>!(bool)Field(Window,"_Closing"));
 		Console.WriteLine("label close prompts={0} retained={1} sourceUnchanged={2} dirty={3} error={4}",prompts,Page()==editor,Hash(source)==hash,editor.IsDirty,_Error);
 		Require(prompts==1 && Page()==editor && Hash(source)==hash && dirty && exported && removed && deletionDirty,"label persistence and close");
-		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
-		Field(editor,"_controller").GetType().GetMethod("Undo",Instance).Invoke(Field(editor,"_controller"),new object[]{1});
+		UndoLabel(editor);
 		Require(!editor.IsDirty && doc.PageLabels.Count==0,"undo re-added label");
+		var xml=Path.GetFullPath("clear.xml");
+		Choose(xml,()=>editor.ExecuteCommand("_SaveAsInfoFile"));
+		Require(editor.DocumentPath==xml && _Error==null,"save clear XML");
+		CloseClean(editor);
+		Prompt=null;
+		Reply=false;
+		((EditorControl)Page()).ExecuteCommand("OpenFile",xml);
+		Require(Prompt.Contains("清空") && ((EditorControl)Page()).DocumentPath!=xml,"decline clear XML");
+		Prompt=null;
+		Reply=true;
+		editor=OpenLabel(xml);
+		Require(Prompt.Contains("清空") && LabelCount(editor)==0,"explicit clear XML");
+		var verify=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.Functions.Editor.EditorPageLabels")
+			.GetMethod("Verify",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+		var cleared=new PdfInfoXmlDocument();
+		cleared.Load(xml);
+		try {
+			verify.Invoke(null,new object[]{source,cleared,true});
+			throw new Exception("accepted stale label");
+		}
+		catch(System.Reflection.TargetInvocationException ex) {
+			Require(ex.InnerException is InvalidDataException,"reject stale label");
+		}
+		Edit(editor,"After reopen");
+		var again=Path.GetFullPath("after-xml.pdf");
+		Save(editor,again);
+		using(var reader=new PdfReader(again)) Require(!reader.Catalog.Contains(PdfName.PAGELABELS),"clear XML to PDF");
+		CloseClean(editor);
+		editor=OpenLabel(again);
+		Require(LabelCount(editor)==0,"reopen cleared PDF");
+		Label(editor,"_OkButton",3,0);
+		UndoLabel(editor);
+		Require(!editor.IsDirty && LabelCount(editor)==0,"undo first label");
+		Label(editor,"_OkButton",3,0);
+		Label(editor,"_OkButton",5,5);
+		var range=Path.GetFullPath("range.pdf");
+		Save(editor,range);
+		using(var reader=new PdfReader(range)) {
+			var values=PdfPageLabels.GetPageLabels(reader);
+			Require(values[0]=="1" && values[2]=="New-1" && values[4]=="New-","label intervals");
+		}
+		CloseClean(editor);
+		var plain=Sample("plain.pdf","plain",5);
+		editor=OpenLabel(plain);
+		Label(editor,"_OkButton",2);
+		var only=Path.GetFullPath("labels-only.xml");
+		Choose(only,()=>editor.ExecuteCommand("_SaveAsInfoFile"));
+		CloseClean(editor);
+		editor=OpenLabel(only);
+		Require(LabelCount(editor)==1 && !editor.IsDirty,"labels without bookmarks");
+		Label(editor,"_RemoveLabelButton",2);
+		Require(editor.IsDirty && LabelCount(editor)==0,"remove after XML reload");
+		UndoLabel(editor);
+		Require(!editor.IsDirty && LabelCount(editor)==1,"restore label XML");
+		CloseClean(editor);
+		var legacy=new PdfInfoXmlDocument();
+		legacy.Load(xml);
+		legacy.PageLabelRoot.RemoveAll();
+		var legacyPath=Path.GetFullPath("legacy.xml");
+		legacy.Save(legacyPath);
+		Prompt=null;
+		editor=OpenLabel(legacyPath);
+		Require(Prompt==null && LabelCount(editor)==1,"legacy empty root keeps source");
+		Edit(editor,"Legacy");
+		var preserved=Path.GetFullPath("legacy.pdf");
+		Save(editor,preserved);
+		using(var reader=new PdfReader(preserved)) Require(PdfPageLabels.GetPageLabels(reader)[0]=="Old-1","legacy labels preserved");
+		CloseClean(editor);
+		Require(Hash(source)==hash,"original unchanged");
+		editor=OpenLabel(source);
+		Label(editor,"_RemoveLabelButton");
+		var importer=(PDFPatcher.ImporterOptions)typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext").GetProperty("Importer").GetValue(null,null);
+		importer.ImportViewerPreferences=false;
+		try {
+			Save(editor,source,true,true,inPlace:true);
+			Require(_Error.Contains("冲突") && Prompt==null && Hash(source)==hash,"reject conflicting options");
+		}
+		finally { importer.ImportViewerPreferences=true; }
+		Save(editor,source,inPlace:true);
+		Require(Hash(source)==hash && editor.IsDirty,"decline clearing in place");
+		using(File.Open(source,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+			Save(editor,source,true,true,inPlace:true);
+		Require(Hash(source)==hash && editor.IsDirty,"locked clearing in place");
+		Save(editor,source,true,inPlace:true);
+		using(var reader=new PdfReader(source)) Require(!reader.Catalog.Contains(PdfName.PAGELABELS),"in-place clear");
+		UndoLabel(editor);
+		Require(editor.IsDirty && LabelCount(editor)==1,"undo in-place clear");
+		Save(editor,source,true,inPlace:true);
+		using(var reader=new PdfReader(source)) Require(PdfPageLabels.GetPageLabels(reader)[0]=="Old-1","restore after in-place");
+		CloseClean(editor);
+		Console.WriteLine("PASS label XML, legacy empty root, intervals, in-place decline, lock, retry and undo");
 	}
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
 		Console.WriteLine(message);

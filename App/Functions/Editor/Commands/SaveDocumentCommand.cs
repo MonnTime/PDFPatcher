@@ -62,6 +62,8 @@ namespace PDFPatcher.Functions.Editor
 					writer.WriteLine();
 					OutlineManager.WriteSimpleBookmark(writer, infoDoc.BookmarkRoot, 0, indentString);
 				});
+				// 简易文本只能导出标题、层级和页码，不能作为完整文档的保存点。
+				return;
 			}
 			else {
 				var snapshot = new PdfInfoXmlDocument();
@@ -92,18 +94,20 @@ namespace PDFPatcher.Functions.Editor
 			var vv = controller.View.Viewer;
 			var save = controller.View.ChoosePdfSave(out var source, out var bookmarks);
 			if (save == null) return;
+			bool clear = EditorPageLabels.Cleared(bookmarks);
 			var worker = controller.View.PrepareSaveWorker();
 			void Generate(object sender, System.ComponentModel.DoWorkEventArgs args) {
 				var input = new SourceItem.Pdf(source);
 				save.Generate(temp => {
 					Tracker.TemporaryOutput = temp;
 					try {
-						if (!Worker.PatchDocument(input, temp, bookmarks, AppContext.Importer, AppContext.Editor, true)) {
+						if (!Worker.PatchDocument(input, temp, bookmarks, AppContext.Importer, AppContext.Editor, true, clear)) {
 							if (worker.CancellationPending) {
 								throw new OperationCanceledException();
 							}
 							throw new IOException("生成 PDF 文件失败。");
 						}
+						EditorPageLabels.Verify(temp, bookmarks, clear);
 					}
 					finally {
 						Tracker.TemporaryOutput = null;
@@ -129,6 +133,7 @@ namespace PDFPatcher.Functions.Editor
 						else {
 							save.Commit();
 						}
+						if (save.InPlace && (clear || bookmarks.PageLabels.Count > 0)) m.PageLabelRevision++;
 						m.Document.PdfDocumentPath = source;
 						m.LastSavedPdfPath = save.Target;
 						m.Undo.MarkClean();

@@ -178,6 +178,8 @@ sealed class Controller
 				goto case "<load>";
 			case Constants.FileExtensions.Xml:
 				infoDoc.Load(path);
+				if (!importMode && EditorPageLabels.Cleared(infoDoc)
+					&& !Dialogs.ConfirmYesNo("此信息文件指定保存 PDF 时清空全部页码标签。是否按此设置打开？\n" + path)) return;
 				goto case "<load>";
 			case Constants.FileExtensions.Pdf:
 				View.EditingEnabled = false;
@@ -200,6 +202,7 @@ sealed class Controller
 				View.DocumentPath = path;
 				LoadInfoDocument(infoDoc, importMode);
 				LoadPdfDocument();
+				EditorPageLabels.Load(Model, View.Viewer);
 				break;
 			default:
 				return;
@@ -298,18 +301,11 @@ sealed class Controller
 		if (m.Count == 0) {
 			ClearBookmarks();
 			InitBookmarkEditor();
-			Model.Document = new PdfInfoXmlDocument();
+			Model.Document = document;
 			return;
 		}
 		Model.Document = document;
 		LoadBookmarks(b, m);
-		if (Model.PdfDocument != null && document.PageLabelRoot.HasChildNodes) {
-			var pl = Model.PageLabels;
-			pl.Clear();
-			foreach (PageLabelElement item in document.PageLabels) {
-				pl.Add(item.ToPageLabel());
-			}
-		}
 	}
 
 	void LoadBookmarks(IBookmarkView view, XmlNodeList bookmarks) {
