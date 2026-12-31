@@ -39,19 +39,26 @@ internal static class MuPdfHelper
 			throw new FileNotFoundException("找不到 " + sourceFile, sourceFile);
 		}
 		var d = Document.Open(sourceFile);
-		if (d.NeedsPassword) {
-			var authenticated = false;
-			if (PdfHelper.PasswordCache.TryGetValue(sourceFile, out byte[] password)) {
-				authenticated = d.CheckPassword(password != null ? Encoding.Default.GetString(password) : String.Empty);
-			}
-			while (!authenticated) {
-				if (!Dialogs.TryGetPassword(sourceFile, out var enteredPassword)) {
-					throw new MuException("密码错误，没有权限打开 PDF 文件。");
+		try {
+			if (d.NeedsPassword) {
+				var authenticated = false;
+				if (PdfHelper.PasswordCache.TryGetValue(sourceFile, out byte[] password)) {
+					authenticated = d.CheckPassword(password != null ? Encoding.Default.GetString(password) : String.Empty);
 				}
-				PdfHelper.PasswordCache[sourceFile] = password = Encoding.Default.GetBytes(enteredPassword);
-				authenticated = d.CheckPassword(password != null ? Encoding.Default.GetString(password) : String.Empty);
+				while (!authenticated) {
+					if (!Dialogs.TryGetPassword(sourceFile, out var enteredPassword)) {
+						throw new MuException("密码错误，没有权限打开 PDF 文件。");
+					}
+					PdfHelper.PasswordCache[sourceFile] = password = Encoding.Default.GetBytes(enteredPassword);
+					authenticated = d.CheckPassword(password != null ? Encoding.Default.GetString(password) : String.Empty);
+				}
 			}
+			return d;
 		}
-		return d;
+		catch {
+			// 返回前文档仍由本方法持有，释放时保留原异常。
+			d.TryDispose();
+			throw;
+		}
 	}
 }
