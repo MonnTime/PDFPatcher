@@ -7,8 +7,6 @@
     <AssemblyName>PDFPatcher</AssemblyName>
     <StartupObject>PDFPatcher.App</StartupObject>
 
-    <!-- WinForms 桌面应用：自动引用 System.Windows.Forms / System.Drawing 等框架程序集 -->
-    <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
 		<EmbeddedResourceUseDependentUponConvention>true</EmbeddedResourceUseDependentUponConvention>
 		
@@ -72,19 +70,13 @@
   <ItemGroup>
     <!-- 本地第三方 DLL（HintPath 与原项目一致；非 NuGet 包，必须保留 Reference） -->
     <Reference Include="CLR"><HintPath>Lib\CLR.dll</HintPath></Reference>
-    <Reference Include="ColorPicker"><HintPath>Lib\ColorPicker.dll</HintPath></Reference>
-    <Reference Include="Cyotek.Windows.Forms.ImageBox"><HintPath>Lib\Cyotek.Windows.Forms.ImageBox.dll</HintPath></Reference>
     <Reference Include="FreeImageNET"><HintPath>Lib\FreeImageNET.dll</HintPath></Reference>
-    <Reference Include="HtmlRenderer"><HintPath>Lib\HtmlRenderer.dll</HintPath></Reference>
-    <Reference Include="HtmlRenderer.WinForms"><HintPath>Lib\HtmlRenderer.WinForms.dll</HintPath></Reference>
     <Reference Include="itextAsian"><HintPath>Lib\itextAsian.dll</HintPath></Reference>
     <Reference Include="itextsharp"><HintPath>Lib\itextsharp.dll</HintPath></Reference>
-    <Reference Include="JacksonSoft.CustomTabControl"><HintPath>Lib\JacksonSoft.CustomTabControl.dll</HintPath></Reference>
     <Reference Include="MuPDFLib"><HintPath>Lib\MuPDFLib.dll</HintPath></Reference>
     <Reference Include="PowerJson"><HintPath>Lib\PowerJson.dll</HintPath></Reference>
 
     <!-- 原 packages.config 中的 NuGet 依赖，改为 PackageReference -->
-    <PackageReference Include="ObjectListView.Official" Version="2.9.1" />
     <PackageReference Include="ModernWpfUI" Version="1.0.0-rc.1" />
     <!-- 仅在使用 dotnet SDK（Core 版 MSBuild）构建时需要：在非 VS 环境下编译 resx 中的非字符串资源 -->
     <PackageReference Include="System.Resources.Extensions" Version="8.0.0" Condition="'$(MSBuildRuntimeType)' == 'Core'" />
@@ -95,8 +87,6 @@
     <!-- 需要随构建复制到输出目录的内容文件 -->
     <Content Include="..\授权协议.txt" Link="授权协议.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\更新历史.txt" Link="更新历史.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Functions\AboutPage.html" />
-    <Content Include="Functions\FrontPage.html" />
     <Content Include="pdf_icon.ico" />
 
     <!-- 作为嵌入资源的 XML（其余 *.resx 由 SDK 隐式包含，无需逐项列出） -->

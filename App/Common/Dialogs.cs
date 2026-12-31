@@ -40,7 +40,7 @@ namespace PDFPatcher.Common
 	public static class Dialogs
 	{
 		/// <summary>获取或设置当前使用的对话框服务。</summary>
-		public static IDialogService Current { get; set; } = new WinFormsDialogService();
+		public static IDialogService Current { get; set; }
 
 		public static bool TryGetPassword(string filePath, out string password) => Current.TryGetPassword(filePath, out password);
 		internal static string ErrorDetails(string title, Exception exception) {
@@ -60,47 +60,5 @@ namespace PDFPatcher.Common
 		public static bool ConfirmYesNo(string message) => Current.ConfirmYesNo(message);
 		public static bool? ConfirmYesNoCancel(string message) => Current.ConfirmYesNoCancel(message);
 		public static bool ConfirmOkCancel(string message) => Current.ConfirmOkCancel(message);
-	}
-
-	/// <summary>
-	/// 过渡期使用的 WinForms 对话框服务。提示框的文案与样式沿用 FormHelper 的现有实现。
-	/// </summary>
-	sealed class WinFormsDialogService : IDialogService
-	{
-		public bool TryGetPassword(string filePath, out string password) {
-			using var dialog = new PasswordEntryForm(filePath);
-			password = dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.Password : null;
-			return password != null;
-		}
-
-		public void ShowError(string message) {
-			System.Windows.Forms.MessageBox.Show(message, Constants.AppName,
-				System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
-		}
-
-		public void ShowError(string title, Exception exception) {
-			ShowError(Dialogs.ErrorDetails(title, exception));
-		}
-
-		public void ShowInfo(string message) {
-			System.Windows.Forms.MessageBox.Show(message, Constants.AppName,
-				System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
-		}
-
-		public bool ConfirmYesNo(string message) {
-			return FormHelper.YesNoBox(message) == System.Windows.Forms.DialogResult.Yes;
-		}
-
-		public bool? ConfirmYesNoCancel(string message) {
-			switch (FormHelper.YesNoCancelBox(message)) {
-				case System.Windows.Forms.DialogResult.Yes: return true;
-				case System.Windows.Forms.DialogResult.No: return false;
-				default: return null;
-			}
-		}
-
-		public bool ConfirmOkCancel(string message) {
-			return FormHelper.ConfirmOKBox(message);
-		}
 	}
 }

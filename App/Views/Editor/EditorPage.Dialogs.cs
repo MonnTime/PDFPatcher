@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Text.RegularExpressions;
-using System.Windows.Forms;
-using WindowInteropHelper = System.Windows.Interop.WindowInteropHelper;
+using Microsoft.Win32;
+using System.Windows.Input;
+using Clipboard = System.Windows.Clipboard;
+using DataObject = System.Windows.DataObject;
+using DataFormats = System.Windows.DataFormats;
 using System.Xml;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
@@ -19,7 +22,7 @@ namespace PDFPatcher.Views.Editor;
 // 隐藏文档保存时也由主窗口拥有保存框。
 public sealed partial class EditorPage
 {
-	IntPtr IWin32Window.Handle => new WindowInteropHelper(System.Windows.Application.Current.MainWindow).Handle;
+	System.Windows.Window DialogOwner => System.Windows.Window.GetWindow(this) ?? System.Windows.Application.Current.MainWindow;
 	BookmarkSearchDialog _searchForm;
 	InsertBookmarkWindow _insertForm;
 	PageLabelWindow _labelForm;
@@ -28,37 +31,35 @@ public sealed partial class EditorPage
 	(bool Merge, bool Keep)? _autoOptions;
 	string _imageExtension = Constants.FileExtensions.Png;
 
-	bool IEditView.HasShell => AppContext.MainForm.ShellBridge != null;
-	void IEditView.OpenInShell(string path) => AppContext.MainForm.OpenFileWithEditor(path);
-	void IEditView.ToggleFullScreen() => AppContext.MainForm.ExecuteCommand(Commands.FullScreenDisplay);
-	BackgroundWorker IEditView.PrepareSaveWorker() {
-		AppContext.MainForm.ResetWorker();
-		return AppContext.MainForm.GetWorker();
-	}
+	bool IEditView.HasShell => AppContext.Shell != null;
+	void IEditView.OpenInShell(string path) => AppContext.Shell.OpenFileInEditor(path);
+	void IEditView.ToggleFullScreen() => AppContext.Shell.ExecutePageCommand(Commands.FullScreenDisplay);
+	BackgroundWorker IEditView.PrepareSaveWorker() => AppContext.Shell.PrepareSaveWorker();
 	void IEditView.ReportSave(Tracker.Category category, string message) {
 		UpdateState();
-		AppContext.MainForm.ShellBridge?.ReportSave(category, message);
+		AppContext.Shell?.ReportSave(category, message);
 	}
+	internal static OpenFileDialog DocumentDialog(bool import) => new() {
+		DefaultExt = Constants.FileExtensions.Pdf, Filter = Constants.FileExtensions.AllEditableFilter,
+		Title = import ? "打开需要导入的书签文件" : "打开需要编辑的文件"
+	};
 	string IEditView.ChooseDocument(bool import) {
-		using var dialog = new OpenFileDialog {
-			DefaultExt = Constants.FileExtensions.Pdf, Filter = Constants.FileExtensions.AllEditableFilter,
-			Title = import ? "打开需要导入的书签文件" : "打开需要编辑的文件"
-		};
-		return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+		var dialog = DocumentDialog(import);
+		return dialog.ShowDialog(DialogOwner) == true ? dialog.FileName : null;
 	}
 	string IEditView.ChooseBookmarkFile(string path) {
 		var file = new FilePath(path);
-		using var dialog = new SaveFileDialog {
+		var dialog = new SaveFileDialog {
 			DefaultExt = Constants.FileExtensions.Xml, OverwritePrompt = false,
 			Title = "保存书签 XML 或导出简易 TXT", Filter = Constants.FileExtensions.XmlFilter + "|" + Constants.FileExtensions.TxtFilter,
 			InitialDirectory = file.Directory, FileName = file.FileNameWithoutExtension
 		};
-		return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+		return dialog.ShowDialog(DialogOwner) == true ? dialog.FileName : null;
 	}
 	DocumentSave IEditView.ChoosePdfSave(out string source, out PdfInfoXmlDocument bookmarks) {
 		source = null;
 		bookmarks = null;
-		if (IsBusy || AppContext.MainForm.IsTaskBusy) return null;
+		if (IsBusy || AppContext.Shell.IsTaskBusy) return null;
 		CloseTools();
 		var model = _controller.Model;
 		var form = new SavePdfDialog(this, model.GetPdfFilePath(), model.LastSavedPdfPath, model.Document) {
@@ -70,8 +71,8 @@ public sealed partial class EditorPage
 		return form.Save;
 	}
 	string IEditView.ChoosePageImage(string name) {
-		using var dialog = new SaveFileDialog { FileName = name, DefaultExt = _imageExtension, Filter = Constants.FileExtensions.ImageFilter, OverwritePrompt = false };
-		if (dialog.ShowDialog(this) != DialogResult.OK) return null;
+		var dialog = new SaveFileDialog { FileName = name, DefaultExt = _imageExtension, Filter = Constants.FileExtensions.ImageFilter, OverwritePrompt = false };
+		if (dialog.ShowDialog(DialogOwner) != true) return null;
 		_imageExtension = ((FilePath)dialog.FileName).FileExtension;
 		return dialog.FileName;
 	}
@@ -89,7 +90,7 @@ public sealed partial class EditorPage
 	}
 	void IEditView.ShowReaderOptions() {
 		if (new ReaderOptionsDialog { Owner = System.Windows.Window.GetWindow(this) }.ShowDialog() == true)
-			AppContext.MainForm.ExecuteCommand(EditorCommands.ApplyOptions);
+			AppContext.Shell.ExecutePageCommand(EditorCommands.ApplyOptions);
 	}
 	void IEditView.ShowDocumentProperties() {
 		var model = _controller.Model;
@@ -138,7 +139,7 @@ public sealed partial class EditorPage
 			}
 		}
 		_autoBookmarkForm.RefreshRows();
-		if (!_autoBookmarkForm.IsVisible) _autoBookmarkForm.ShowAt(System.Windows.Forms.Cursor.Position.Transpose(-16, -16));
+		if (!_autoBookmarkForm.IsVisible) _autoBookmarkForm.ShowAt(EditorToolWindow.CursorPosition.Transpose(-16, -16));
 	}
 	void IEditView.CloseAutoBookmark() {
 		_autoOptions = null;
@@ -150,9 +151,9 @@ public sealed partial class EditorPage
 		if (model.PdfDocument == null || page < 1 || page > model.PdfDocument.PageCount) return;
 		_labelForm = Own(new PageLabelWindow(page, model.PageLabels.Find(page),
 			(label, remove) => EditorPageLabels.Change(model, _ViewerBox, label, remove)), () => _labelForm = null);
-		_labelForm.ShowAt(System.Windows.Forms.Cursor.Position.Transpose(-16, -16));
+		_labelForm.ShowAt(EditorToolWindow.CursorPosition.Transpose(-16, -16));
 	}
-	bool IEditView.InsertWithoutText => Control.ModifierKeys == Keys.Control;
+	bool IEditView.InsertWithoutText => Keyboard.Modifiers == ModifierKeys.Control;
 	void IEditView.ShowInsertBookmark(Point point, EditModel.Region region) {
 		if (region.Position.Page <= 0) return;
 		if (_insertForm == null) {
@@ -175,21 +176,55 @@ public sealed partial class EditorPage
 	}
 
 	static List<BookmarkElement> _copies;
-	void IEditView.CopyText(string text) => Clipboard.SetDataObject(text, true, 10, 100);
-	void IEditView.CopyImage(Bitmap image) => Clipboard.SetDataObject(image, true, 10, 100);
+	[System.Runtime.InteropServices.DllImport("ole32.dll", PreserveSig = false)]
+	static extern void OleFlushClipboard();
+
+	static void Copy(DataObject data) {
+		// 分开设置和持久化，避免重试时反复通知剪贴板监听器。
+		RetryClipboard(() => Clipboard.SetDataObject(data, false));
+		RetryClipboard(OleFlushClipboard);
+	}
+	static void RetryClipboard(Action operation) {
+		for (int retry = 0; ; retry++) {
+			try { operation(); return; }
+			catch (System.Runtime.InteropServices.ExternalException ex) when (ex.ErrorCode == unchecked((int)0x800401D0) && retry < 10) {
+				// STA 等待期间仍需处理其他进程读取延迟格式发来的同步消息。
+				System.Threading.Thread.CurrentThread.Join(100);
+			}
+		}
+	}
+	void IEditView.CopyText(string text) {
+		var data = new DataObject();
+		data.SetText(text);
+		Copy(data);
+	}
+	void IEditView.CopyImage(Bitmap image) {
+		using var stream = new System.IO.MemoryStream();
+		image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+		stream.Position = 0;
+		var bitmap = System.Windows.Media.Imaging.BitmapFrame.Create(stream,
+			System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+		bitmap.Freeze();
+		var data = new DataObject();
+		data.SetImage(bitmap);
+		Copy(data);
+	}
 	void IEditView.CopyBookmarks(List<BookmarkElement> items, string text) {
 		var snapshot = new PdfInfoXmlDocument();
 		var copies = items.ConvertAll(item => (BookmarkElement)snapshot.ImportNode(item, true));
-		var data = new DataObject(nameof(PDFPatcher), string.Empty);
+		using var marker = new System.IO.MemoryStream(new byte[] { 1 });
+		var data = new DataObject();
+		data.SetData(nameof(PDFPatcher), marker, false);
 		if (!string.IsNullOrEmpty(text)) data.SetText(text);
-		Clipboard.SetDataObject(data, true, 10, 100);
+		Copy(data);
 		_copies = copies;
 	}
 	void IEditView.PasteBookmarks(XmlElement target, bool asChild) {
 		try {
-			var data = Clipboard.GetDataObject();
+			System.Windows.IDataObject data = null;
+			RetryClipboard(() => data = Clipboard.GetDataObject());
 			if (data == null) return;
-			bool external = data.GetData(nameof(PDFPatcher), false) == null;
+			bool external = !data.GetDataPresent(nameof(PDFPatcher), false);
 			var items = _copies;
 			if (external) {
 				var text = data.GetData(DataFormats.UnicodeText) as string;

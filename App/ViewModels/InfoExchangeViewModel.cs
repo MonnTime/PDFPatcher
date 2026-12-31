@@ -11,11 +11,11 @@ namespace PDFPatcher.ViewModels;
 internal sealed class InfoExchangeViewModel(OperationRunner runner) : PdfListViewModel
 {
 	internal void Run(SourceItem.Pdf[] rows, string info, bool export) {
-		if (runner.IsBusy || AppContext.MainForm.IsTaskBusy) return;
+		if (runner.IsBusy || AppContext.Shell.IsTaskBusy) return;
 		if ((export || rows.Length == 1) && String.IsNullOrWhiteSpace(info)) throw new ArgumentException(Messages.InfoDocNotSpecified);
 		var files = rows.Select(p => new SourceItem.Pdf(p.FilePath, p.PageRanges, p.PageCount, PatcherViewModel.Copy(p.DocInfo))).ToArray();
 		var paths = files.Select(p => p.FilePath.ToString()).ToArray();
-		var open = AppContext.MainForm.ShellBridge.OtherDocumentPaths(null);
+		var open = AppContext.Shell.OtherDocumentPaths(null);
 		var target = Template.Trim();
 		var dispatcher = Dispatcher.CurrentDispatcher;
 		void Accepted() => dispatcher.Invoke(() => {

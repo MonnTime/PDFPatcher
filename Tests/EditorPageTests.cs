@@ -219,6 +219,15 @@ partial class SaveDocumentTests {
 	}
 	static void CommandsTest() {
 		Call(tree,"SelectObject",document.Bookmarks[1]);
+		var item=(BookmarkElement)document.Bookmarks[1];
+		var previous=item.ForeColor;
+		var colorItem=((MenuItem)editor.FindName("BookmarkMenu")).Items.OfType<MenuItem>().Single(i=>i.Header.ToString()=="文字颜色…");
+		foreach(bool accept in new[]{false,true}) {
+			ChooseColor(Window,accept,()=>colorItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));
+			Require(accept?item.ForeColor.ToArgb()==D.Color.FromArgb(25,75,125).ToArgb():item.ForeColor==previous,"editor color");
+		}
+		editor.ExecuteCommand("_Undo");
+		Require(item.ForeColor==previous && !editor.IsDirty,"undo editor color");
 		Dismiss("_BookmarkAction","ActionEditorDialog");
 		InputTests();
 		Dismiss("_Properties","DocumentInfoDialog");
@@ -418,8 +427,14 @@ partial class SaveDocumentTests {
 	struct Bounds { public int Left,Top,Right,Bottom; }
 	[DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint command);
 	static void ColorTest(Window auto,object row,bool accept) {
-		var owner=new System.Windows.Interop.WindowInteropHelper(auto).Handle;
 		var old=Prop(Prop(row,"Bookmark"),"ForeColor");
+		ChooseColor(auto,accept,()=>Call(auto,"PickColor",new Button { DataContext=row },null));
+		var current=(D.Color)Prop(Prop(row,"Bookmark"),"ForeColor");
+		Require(auto.IsVisible && (accept?current.ToArgb()==D.Color.FromArgb(25,75,125).ToArgb():old.Equals(current)),"color "+accept+" "+current);
+		if(accept)Console.WriteLine("PASS color owner, cancel and RGB "+current);
+	}
+	static void ChooseColor(Window window,bool accept,Action open) {
+		var owner=new System.Windows.Interop.WindowInteropHelper(window).Handle;
 		bool owned=false;
 		int ticks=0;
 		using(var timer=new WF.Timer { Interval=150 }) {
@@ -438,11 +453,35 @@ partial class SaveDocumentTests {
 				},IntPtr.Zero);
 			};
 			timer.Start();
-			Call(auto,"PickColor",new Button { DataContext=row },null);
+			open();
 		}
-		var current=(D.Color)Prop(Prop(row,"Bookmark"),"ForeColor");
-		Require(owned && auto.IsVisible && (accept?current.ToArgb()==D.Color.FromArgb(25,75,125).ToArgb():old.Equals(current)),"color "+accept+" "+current);
-		if(accept)Console.WriteLine("PASS color owner, cancel and RGB "+current);
+		Require(owned,"color owner");
+	}
+	static void MergeDialogs() {
+		var nav=(ListBox)Window.FindName("_Navigation");
+		nav.SelectedIndex=1;
+		var merge=(FrameworkElement)Page();
+		var grid=(DataGrid)merge.FindName("_Files");
+		Action<string,string[]> command=(name,paths)=>merge.GetType().GetMethod("ExecuteCommand",Instance).Invoke(merge,new object[]{name,paths});
+		Choose(null,()=>command("Folder",new string[0]));
+		Require(grid.Items.Count==0,"cancel folder");
+		var folder=Directory.CreateDirectory("合并 目录").FullName;
+		Choose(folder,()=>command("Folder",new string[0]));
+		Until(()=>!(bool)Prop(merge,"IsAddingFiles"));
+		Require(grid.Items.Count==1,"merge folder");
+		command("OpenFile",new[]{Sample("colorA.pdf","merge1",1),Sample("colorB.pdf","merge2",1)});
+		Until(()=>!(bool)Prop(merge,"IsAddingFiles"));
+		Require(grid.Items.Count==3 && grid.SelectedItems.Count==2,"two merge rows");
+		command("_SetBookmarkTitle",new string[0]);
+		var marks=grid.SelectedItems.Cast<object>().Select(row=>(BookmarkSettings)Prop(Prop(row,"Item"),"Bookmark")).ToArray();
+		var old=marks.Select(m=>m.ForeColor).ToArray();
+		Action pick=()=>command("_BookmarkColorButton",new string[0]);
+		ChooseColor(Window,false,pick);
+		Require(marks.Select(m=>m.ForeColor).SequenceEqual(old),"cancel merge color");
+		ChooseColor(Window,true,pick);
+		Require(marks.All(m=>m.ForeColor.ToArgb()==D.Color.FromArgb(25,75,125).ToArgb()),"multi merge color");
+		Console.WriteLine("PASS merge folder and multi-row color");
+		nav.SelectedIndex=8;
 	}
 	[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle,out Bounds rect);
 	static void CheckPlacement(Window tool) {
@@ -590,6 +629,38 @@ partial class SaveDocumentTests {
 		}
 		finally { WF.Cursor.Position=original; Window.Topmost=false; }
 	}
+	[DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+	[DllImport("user32.dll")] static extern bool CloseClipboard();
+	static void CheckClipboard() {
+		var contract=editor.GetType().GetInterfaces().Single(t=>t.Name=="IEditView");
+		using(var bitmap=new D.Bitmap(17,11)) {
+			bitmap.SetPixel(7,5,D.Color.Orange);
+			contract.GetMethod("CopyImage").Invoke(editor,new object[]{bitmap});
+		}
+		Pump();
+		using(var image=(D.Bitmap)WF.Clipboard.GetImage())
+			Require(image!=null && image.Width==17 && image.Height==11 && image.GetPixel(7,5).R==255,"independent clipboard bitmap");
+		var previous=document.OuterXml;
+		var snapshot=typeof(EditorPage).GetField("_copies",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+		var copies=snapshot.GetValue(null);
+		using(var ready=new ManualResetEventSlim())
+		using(var release=new ManualResetEventSlim()) {
+			var holder=Task.Run(delegate {
+				Require(OpenClipboard(IntPtr.Zero),"acquire test clipboard");
+				try { ready.Set(); release.Wait(15000); }
+				finally { CloseClipboard(); }
+			});
+			try {
+				Require(ready.Wait(3000),"occupy clipboard");
+				_Error=null;
+				editor.ExecuteCommand("_Copy");
+				Require(_Error!=null && document.OuterXml==previous && snapshot.GetValue(null)==copies,"blocked copy preserves document and snapshot");
+			}
+			finally { release.Set(); holder.Wait(); }
+			_Error=null;
+		}
+		Console.WriteLine("PASS independent bitmap and occupied clipboard");
+	}
 	static void SearchAndCopy() {
 		editor.ExecuteCommand("_SearchReplace");
 		var search=(Window)Field(editor,"_searchForm");
@@ -646,8 +717,10 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_ViewerScrollToBookmark");
 		Pump();
 		Require((int)Prop(viewer,"CurrentPageNumber")==5 && ((TextBox)Field(editor,"_CurrentPageBox")).Text=="5","bookmark to page");
+		CheckClipboard();
 		editor.ExecuteCommand("_Copy");
-		Require(WF.Clipboard.GetText().Contains("Chapter5"),"system copy");
+		Pump();
+		Require(WF.Clipboard.GetText().Contains("Chapter5"),"system copy "+_Error);
 		Edit(editor,"After copy");
 		var first=editor;
 		editor.ExecuteCommand("_SearchReplace");
@@ -668,11 +741,12 @@ partial class SaveDocumentTests {
 		Press(search,"_Replace");
 		Require(document.OuterXml==current && ((PdfInfoXmlDocument)Prop(Prop(Field(first,"_controller"),"Model"),"Document")).OuterXml==old,"no stale replacement");
 		editor.ExecuteCommand("_Paste");
-		Require(document.Bookmarks.Count==1 && ((BookmarkElement)document.Bookmarks[0]).Title=="Chapter5","snapshot");
+		Require(document.Bookmarks.Count==1 && ((BookmarkElement)document.Bookmarks[0]).Title=="Chapter5","snapshot "+_Error);
 		editor.ExecuteCommand("_Undo");
 		WF.Clipboard.SetText("Alpha 1\n\tBeta 2");
+		Pump();
 		editor.ExecuteCommand("_Paste");
-		Require(document.Bookmarks.Count==1 && document.Bookmarks[0].ChildNodes.Count==1,"external paste");
+		Require(document.Bookmarks.Count==1 && document.Bookmarks[0].ChildNodes.Count==1,"external paste "+_Error);
 		editor.ExecuteCommand("_Undo");
 		Require(!editor.IsDirty && first.IsDirty,"separate undo");
 		first.ExecuteCommand("_Undo");
@@ -732,6 +806,10 @@ partial class SaveDocumentTests {
 	}
 	static void FileCommands() {
 		Open(Sample("edit.pdf","Edit",12));
+		var original=document.OuterXml;
+		foreach(var command in new[]{"_Open","_ImportBookmark","_SaveAsInfoFile"})
+			Choose(null,()=>editor.ExecuteCommand(command));
+		Require(editor==Page() && !editor.IsDirty && document.OuterXml==original,"cancel file dialogs");
 		Edit(editor,"TestXML");
 		var xml=Path.GetFullPath("edit.xml");
 		Choose(xml,()=>editor.ExecuteCommand("_SaveButton"));
@@ -849,7 +927,7 @@ partial class SaveDocumentTests {
 		Pin(1,x,y);
 		WF.Clipboard.SetText("before");
 		editor.ExecuteCommand("_OcrPage");
-		Require(editor.IsBusy && (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy"),"async recognition");
+		Require(editor.IsBusy && (bool)Prop(Window,"IsTaskBusy"),"async recognition");
 		editor.ExecuteCommand("_OcrPage");
 		Pump();
 		Require(editor.IsBusy,"UI active during inference");
@@ -863,7 +941,9 @@ partial class SaveDocumentTests {
 		var origin=(D.Point)Call(viewer,"GetVirtualImageOffset",1);
 		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X+x,origin.Y+b.Height*0.4f,20,15));
 		editor.ExecuteCommand("_CopySelection");
-		Require(WF.Clipboard.GetText().Contains("789") && !WF.Clipboard.GetText().Contains("2026"),"selection intersection");
+		Pump();
+		var selectionText=WF.Clipboard.GetText();
+		Require(selectionText.Contains("789") && !selectionText.Contains("2026"),"selection intersection "+_Error);
 		Set(viewer,"SelectionRegion",D.RectangleF.Empty);
 		editor.ExecuteCommand("_InsertWithOcrOnly");
 		editor.ExecuteCommand("_BookmarkHere");
@@ -876,7 +956,8 @@ partial class SaveDocumentTests {
 		origin=(D.Point)Call(viewer,"GetVirtualImageOffset",2);
 		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X,origin.Y,b.Width,b.Height/2));
 		editor.ExecuteCommand("_CopySelection");
-		Require(!editor.IsBusy && WF.Clipboard.GetText().Contains("NATIVE"),"native priority");
+		Pump();
+		Require(!editor.IsBusy && WF.Clipboard.GetText().Contains("NATIVE"),"native priority "+_Error);
 		Pin(2,10,10);
 		editor.ExecuteCommand("_OcrPage");
 		Require(editor.IsBusy,"new request");
@@ -945,6 +1026,7 @@ partial class SaveDocumentTests {
 			Recognize();
 		}
 		finally {
+			Pump();
 			if(original==null) WF.Clipboard.Clear();
 			else WF.Clipboard.SetDataObject(backup,true,50,100);
 		}
@@ -952,6 +1034,7 @@ partial class SaveDocumentTests {
 		FileCommands();
 		Coordinates();
 		MetadataSave();
+		MergeDialogs();
 		Window.Close();
 	}
 }

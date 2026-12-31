@@ -142,7 +142,7 @@ partial class SaveDocumentTests {
 		Require(_Error!=null && page.DocumentPath==previous,"open failure");
 		_Error=null;
 		page.ExecuteCommand("OpenFile",a);
-		Require(page.IsBusy && (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy"),"pending task");
+		Require(page.IsBusy && (bool)Prop(Window,"IsTaskBusy"),"pending task");
 		var shell=Window.GetType().GetInterfaces().Single(t=>t.Name=="IShellBridge");
 		var paths=(string[])shell.GetMethod("OtherDocumentPaths").Invoke(Window,new object[]{null});
 		Require(paths.Contains(a) && paths.Contains(previous),"pending protection");

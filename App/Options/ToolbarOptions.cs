@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Windows.Forms;
 using System.Xml.Serialization;
 
 namespace PDFPatcher
@@ -75,12 +74,6 @@ namespace PDFPatcher
 
 			internal Toolkit GetToolkit() {
 				return Toolkit.Get(ID);
-			}
-			internal ToolStripButton CreateButton() {
-				var b = GetToolkit().CreateButton();
-				b.Text = DisplayName;
-				b.DisplayStyle = ShowText ? ToolStripItemDisplayStyle.ImageAndText : ToolStripItemDisplayStyle.Image;
-				return b;
 			}
 		}
 	}

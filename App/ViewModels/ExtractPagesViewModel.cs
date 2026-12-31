@@ -30,7 +30,7 @@ namespace PDFPatcher.ViewModels
 		}
 
 		internal void Extract(string[] files, string target, string range, string exclude, int pages) {
-			if (_Runner.IsBusy || AppContext.MainForm.IsTaskBusy) {
+			if (_Runner.IsBusy || AppContext.Shell.IsTaskBusy) {
 				Dialogs.ShowError("已有任务正在运行。");
 				return;
 			}

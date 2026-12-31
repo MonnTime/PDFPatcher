@@ -9,7 +9,6 @@ using PDFPatcher.Common;
 using PDFPatcher.Functions;
 using PDFPatcher.Services;
 using PDFPatcher.ViewModels;
-using Forms = System.Windows.Forms;
 
 namespace PDFPatcher.Views.Pages;
 
@@ -72,7 +71,7 @@ public partial class RenderImagePage : UserControl, IResettableControl, IDocumen
 		if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) {
 			e.Handled = true;
 			var files = paths.Where(p => p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)).ToArray();
-			if (files.Length > 0 && !AppContext.MainForm.IsTaskBusy) {
+			if (files.Length > 0 && !AppContext.Shell.IsTaskBusy) {
 				_Source.SelectFiles(files);
 			}
 		}
@@ -86,13 +85,9 @@ public partial class RenderImagePage : UserControl, IResettableControl, IDocumen
 
 	void Browse_Click(object sender, RoutedEventArgs e) {
 		var path = FileHelper.IsPathValid(_Target.Text) ? _Target.Text : _Source.Files.FirstOrDefault();
-		using var dialog = new Forms.FolderBrowserDialog();
-		if (FileHelper.IsPathValid(path)) {
-			dialog.SelectedPath = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
-		}
-		if (dialog.ShowDialog(new Dialogs.NativeDialogOwner(Window.GetWindow(this))) == Forms.DialogResult.OK) {
-			_Target.Text = dialog.SelectedPath;
-		}
+		var initial = FileHelper.IsPathValid(path) && !Directory.Exists(path) ? Path.GetDirectoryName(path) : path;
+		if (Dialogs.NativeDialogs.SelectFolder(Window.GetWindow(this), "请选择保存图片的文件夹", initial) is string folder)
+			_Target.Text = folder;
 	}
 
 	void Width_Focus(object sender, KeyboardFocusChangedEventArgs e) => _ByWidth.IsChecked = true;
@@ -114,7 +109,7 @@ public partial class RenderImagePage : UserControl, IResettableControl, IDocumen
 	void Render_Click(object sender, RoutedEventArgs e) => RunDefaultAction();
 
 	internal void RunDefaultAction() {
-		if (_Runner.IsBusy || AppContext.MainForm.IsTaskBusy) {
+		if (_Runner.IsBusy || AppContext.Shell.IsTaskBusy) {
 			return;
 		}
 		var files = _Source.Files;

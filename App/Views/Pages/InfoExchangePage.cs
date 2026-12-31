@@ -14,7 +14,7 @@ namespace PDFPatcher.Views.Pages;
 public sealed class InfoExchangePage : PdfListPage
 {
 	InfoExchangeViewModel Model => (InfoExchangeViewModel)DataContext;
-	bool Busy => !IsEnabled || AppContext.MainForm.IsTaskBusy;
+	bool Busy => !IsEnabled || AppContext.Shell.IsTaskBusy;
 
 	internal InfoExchangePage(OperationRunner runner) : base(new InfoExchangeViewModel(runner)) {
 		_InfoRow.Visibility = _InfoOptions.Visibility = Visibility.Visible;

@@ -14,17 +14,15 @@ using PDFPatcher.Model;
 using PDFPatcher.Services;
 using PDFPatcher.Views.Dialogs;
 using Setting = PDFPatcher.Functions.Editor.EditModel.AutoBookmarkSettings;
-using WF = System.Windows.Forms;
 
 namespace PDFPatcher.Views.Editor;
 
-internal partial class AutoBookmarkWindow : EditorToolWindow, WF.IWin32Window
+internal partial class AutoBookmarkWindow : EditorToolWindow
 {
 	readonly Controller _controller;
 	List<Setting> StylesList => _controller.Model.TitleStyles;
 	internal bool MergeTitles { get => _MergeAdjacentTitleBox.IsChecked == true; set => _MergeAdjacentTitleBox.IsChecked = value; }
 	internal bool KeepBookmarks { get => _KeepExistingBookmarksBox.IsChecked == true; set => _KeepExistingBookmarksBox.IsChecked = value; }
-	IntPtr WF.IWin32Window.Handle => new System.Windows.Interop.WindowInteropHelper(this).Handle;
 	Point? _drag;
 
 	sealed class Row(Setting style)
@@ -80,9 +78,8 @@ internal partial class AutoBookmarkWindow : EditorToolWindow, WF.IWin32Window
 	void PickColor(object sender, RoutedEventArgs e) {
 		if (!CanEdit) return;
 		var b = ((Row)((Button)sender).DataContext).Bookmark;
-		using var picker = new WF.ColorDialog { Color = b.ForeColor.A == 0 ? System.Drawing.Color.White : b.ForeColor };
-		if (picker.ShowDialog(this) != WF.DialogResult.OK || !CanEdit) return;
-		var color = picker.Color;
+		var initial = b.ForeColor.A == 0 ? System.Drawing.Color.White : b.ForeColor;
+		if (NativeDialogs.SelectColor(this, initial) is not System.Drawing.Color color || !CanEdit) return;
 		b.ForeColor = color.ToArgb() == System.Drawing.Color.White.ToArgb() || color.ToArgb() == System.Drawing.Color.Black.ToArgb()
 			? System.Drawing.Color.Transparent : color;
 		RefreshRows();

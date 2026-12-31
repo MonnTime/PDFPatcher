@@ -32,7 +32,7 @@ partial class SaveDocumentTests {
 		Require(args.Handled && args.Effects==DragDropEffects.None,"Busy drop");
 	}
 	static bool Locked() {
-		return (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy");
+		return (bool)Prop(Window,"IsTaskBusy");
 	}
 	static void Result(string state,int count,int goal) {
 		var status=((TextBlock)Window.FindName("_StatusText")).Text;
@@ -81,13 +81,11 @@ partial class SaveDocumentTests {
 			&& ((FrameworkElement)Window.FindName("_PageActions")).IsEnabled,"Not restored");
 	}
 	static void CheckOtherWorkers(FrameworkElement p,DataGrid list,string file) {
-		var main=Field(Window,"_LegacyMainForm");
 		var runner=Field(Window,"_Runner");
 		var count=list.Items.Count;
-		foreach(var legacy in new[]{false,true}) {
-			if(legacy) {
-				main.GetType().GetMethod("ResetWorker",Instance).Invoke(main,null);
-				var w=(BackgroundWorker)main.GetType().GetMethod("GetWorker",Instance).Invoke(main,null);
+		foreach(var save in new[]{false,true}) {
+			if(save) {
+				var w=(BackgroundWorker)Window.GetType().GetMethod("PrepareSaveWorker",Instance).Invoke(Window,null);
 				w.DoWork+=delegate { throw new IOException("expected"); };
 				w.RunWorkerAsync();
 			}

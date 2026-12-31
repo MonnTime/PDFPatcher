@@ -1,6 +1,4 @@
-﻿using System.Windows.Forms;
-
-namespace PDFPatcher
+﻿namespace PDFPatcher
 {
 	/// <summary>
 	/// 支持自定义工具栏。
@@ -51,16 +49,6 @@ namespace PDFPatcher
 			ShowText = showText;
 			DefaultVisible = defaultVisible;
 		}
-
-		internal ToolStripButton CreateButton() {
-			return new ToolStripButton(Name, Properties.Resources.ResourceManager.GetObject(Icon) as System.Drawing.Image) {
-				Name = Identifier,
-				Tag = Identifier,
-				ToolTipText = Description,
-				DisplayStyle = ShowText ? ToolStripItemDisplayStyle.ImageAndText : ToolStripItemDisplayStyle.Image
-			};
-		}
-
 	}
 
 }

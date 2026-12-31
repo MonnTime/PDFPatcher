@@ -7,15 +7,14 @@ namespace PDFPatcher
 	static class ShellHelper
 	{
 		internal static void CreateShortcut() {
-			var p = System.IO.Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath);
-			var s = new ShortcutFile(FileHelper.CombinePath(p, $"{Constants.AppEngName}.exe")) {
-				WorkingDirectory = p,
+			var s = new ShortcutFile(FilePath.AppPath) {
+				WorkingDirectory = FilePath.AppPath.Directory,
 				Description = Constants.AppName
 			};
 			var desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 			s.Save(FileHelper.CombinePath(desktopPath, $"{Constants.AppName}.lnk"));
 
-			FormHelper.InfoBox($"已在桌面创建{Constants.AppName}的快捷方式。");
+			Dialogs.ShowInfo($"已在桌面创建{Constants.AppName}的快捷方式。");
 		}
 
 		internal static void VisitHomePage() {
@@ -37,7 +36,7 @@ namespace PDFPatcher
 				OpenWithAssociation.Create();
 			}
 			catch (Exception ex) {
-				FormHelper.ErrorBox(ex.ToString());
+				Dialogs.ShowError(ex.ToString());
 			}
 		}
 
@@ -46,7 +45,7 @@ namespace PDFPatcher
 				OpenWithAssociation.Delete();
 			}
 			catch (Exception ex) {
-				FormHelper.ErrorBox(ex.ToString());
+				Dialogs.ShowError(ex.ToString());
 			}
 		}
 

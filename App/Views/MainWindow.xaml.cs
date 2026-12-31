@@ -20,8 +20,8 @@ namespace PDFPatcher.Views
 	/// </summary>
 	public partial class MainWindow : Window, IShellBridge
 	{
-		/// <summary>旧 WinForms 主窗体。从不显示，仅作为未迁移页面的服务宿主。</summary>
-		readonly MainForm _LegacyMainForm;
+		BackgroundWorker _SaveWorker;
+		internal event EventHandler<EventArgs<object>> ActivePageChanged;
 		readonly Dictionary<Function, object> _Pages = new Dictionary<Function, object>();
 		readonly OperationRunner _Runner = new OperationRunner();
 		readonly Queue<FilePath> _PendingOpens = new();
@@ -29,23 +29,19 @@ namespace PDFPatcher.Views
 
 		public MainWindow() {
 			InitializeComponent();
-			// 创建不显示的旧 MainForm：未迁移的页面通过 AppContext.MainForm 调用它提供的后台任务、对话框等服务
-			_LegacyMainForm = new MainForm();
-			AppContext.MainForm = _LegacyMainForm;
-			_LegacyMainForm.ShellBridge = this;
+			AppContext.Shell = this;
 			Title = Constants.AppName + " [" + Version + "]";
 			SourceInitialized += MainWindow_SourceInitialized;
 			Closing += MainWindow_Closing;
 
-			// 后台任务：新页面通过 OperationRunner，旧页面通过旧 MainForm 的 BackgroundWorker
+			// 批处理结束后，恢复编辑器保存任务的进度接收者。
 			_Runner.Reported += (s, e) => {
 				if (e.Kind == ShellEventKind.Finished) {
-					Tracker.SetWorker(_LegacyMainForm.GetWorker());
+					Tracker.SetWorker(_SaveWorker);
 				}
 				HandleShellEvent(e);
 			};
-			_LegacyMainForm.WorkerCreated += OnLegacyWorkerCreated;
-			_LegacyMainForm.GetWorker();
+			PrepareSaveWorker();
 
 			SetupNavigation();
 			InitializeApplication();
@@ -91,7 +87,7 @@ namespace PDFPatcher.Views
 				// 配置文件损坏时使用默认配置
 			}
 			RestoreWindowStatus();
-			// 通知启动画面关闭（与旧 MainForm.OnLoad 一致）
+			// 通知启动画面关闭。
 			using (var closeSplashEvent = new System.Threading.EventWaitHandle(false,
 				System.Threading.EventResetMode.ManualReset, "CloseSplashScreenEvent" + Constants.AppEngName)) {
 				closeSplashEvent.Set();
@@ -119,7 +115,7 @@ namespace PDFPatcher.Views
 			Height = Math.Min(area.Height, Math.Max(MinHeight, rect.Height));
 			Left = Math.Max(area.Left, Math.Min(area.Right - Width, rect.Left));
 			Top = Math.Max(area.Top, Math.Min(area.Bottom - Height, rect.Top));
-			WindowState = ws.State == System.Windows.Forms.FormWindowState.Maximized
+			WindowState = ws.State == SavedWindowState.Maximized
 				? WindowState.Maximized
 				: WindowState.Normal;
 		}
@@ -130,7 +126,6 @@ namespace PDFPatcher.Views
 				RequestClose(null);
 				return;
 			}
-			ActiveFunction?.OnDeselected();
 			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
 			var snapshot = CaptureWindow();
 			if (_beforeFullScreen != null) ToggleFullScreen();
@@ -189,8 +184,8 @@ namespace PDFPatcher.Views
 
 		IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) {
 			if (msg == FormHelper.ProcMsg) {
-				var m = System.Windows.Forms.Message.Create(hwnd, msg, wParam, lParam);
-				var files = FormHelper.GetCopyDataContent(ref m).Split('\n');
+				var files = FormHelper.GetCopyDataContent(lParam)?.Split('\n');
+				if (files == null) return IntPtr.Zero;
 				handled = true;
 				if (WindowState == WindowState.Minimized) {
 					WindowState = _BeforeMinimize;
@@ -238,28 +233,20 @@ namespace PDFPatcher.Views
 				}
 			}
 			if (page == null) {
-				var legacy = FunctionControlFactory.Create(item.Function);
-				if (legacy != null) {
-					page = new Views.Controls.LegacyPageHost(legacy);
-				}
-				else {
-					// 尚未迁移的页面：显示占位提示，避免内容区空白
-					page = new TextBlock {
-						Text = item.Title + "：该页面将在后续任务中迁移为 WPF 页面。",
-						HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-						VerticalAlignment = System.Windows.VerticalAlignment.Center,
-						TextWrapping = TextWrapping.Wrap
-					};
-				}
+				// 关于页内容在 T5.7 接入。
+				page = new TextBlock {
+					Text = item.Title + "：该页面将在后续任务中迁移为 WPF 页面。",
+					HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+					VerticalAlignment = System.Windows.VerticalAlignment.Center,
+					TextWrapping = TextWrapping.Wrap
+				};
 				_Pages[item.Function] = page;
 			}
 			_HeaderTitle.Text = item.Title;
 			ActivatePage(page);
 		}
 
-		FunctionControl ActiveFunction => (_ContentHost.Content as Controls.LegacyPageHost)?.Page;
-		FunctionControl IShellBridge.ActiveFunction => ActiveFunction;
-		object ActivePage => ActiveFunction ?? _ContentHost.Content;
+		object ActivePage => _ContentHost.Content;
 		string PageStatus => (ActivePage as IDocumentEditor)?.DocumentPath ?? "就绪";
 
 		void DocumentChanged(object sender, DocumentChangedEventArgs e) {
@@ -274,16 +261,14 @@ namespace PDFPatcher.Views
 			}
 			var source = ActivePage as IDocumentSource;
 			string path = source is IDocumentEditor { IsBusy: true } ? null : source?.DocumentPath;
-			ActiveFunction?.OnDeselected();
 			(ActivePage as Editor.EditorPage)?.OnDeselected();
 			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
 			_ContentHost.Content = page;
 			_ContentHost.UpdateLayout();
-			ActiveFunction?.OnSelected();
 			// 只传递实际存在的单个 PDF，不向批量列表追加，也不替换已有输入。
 			if (ActivePage is IDocumentSource target and not Editor.EditorPage && String.IsNullOrEmpty(target.DocumentPath)
 				&& File.Exists(path) && path.EndsWith(Constants.FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase)
-				&& !_LegacyMainForm.IsTaskBusy) {
+				&& !IsTaskBusy) {
 				if (page is Pages.OcrPage ocr) {
 					ocr.SetSource(path);
 				}
@@ -302,9 +287,9 @@ namespace PDFPatcher.Views
 				else if (page is Inspector.InspectorPage inspector) inspector.ExecuteCommand(Commands.OpenFile, path);
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is Editor.EditorPage or Inspector.InspectorPage or FunctionControl or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
+			_OpenFileButton.IsEnabled = ActivePage is Editor.EditorPage or Inspector.InspectorPage or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
-			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
+			ActivePageChanged?.Invoke(this, new EventArgs<object>(page));
 		}
 
 		void OpenFileButton_Click(object sender, RoutedEventArgs e) => ExecutePageCommand(Commands.Open);
@@ -354,7 +339,7 @@ namespace PDFPatcher.Views
 				}
 				return;
 			}
-			if (_Closing || _LegacyMainForm.IsTaskBusy) {
+			if (_Closing || IsTaskBusy) {
 				return;
 			}
 			switch (command) {
@@ -440,12 +425,6 @@ namespace PDFPatcher.Views
 				case Commands.Action when ActivePage is Pages.RenamePage rename:
 					rename.RunDefaultAction();
 					break;
-				case Commands.Action when ActiveFunction?.DefaultButton != null:
-					ActiveFunction.DefaultButton.PerformClick();
-					break;
-				default:
-					ActiveFunction?.ExecuteCommand(command);
-					break;
 			}
 		}
 
@@ -514,16 +493,12 @@ namespace PDFPatcher.Views
 			if (_Runner.IsBusy) {
 				_Runner.Cancel();
 			}
-			else if (_LegacyMainForm.IsWorkerBusy) {
-				_LegacyMainForm.GetWorker().CancelAsync();
+			else if (IsWorkerBusy) {
+				_SaveWorker.CancelAsync();
 			}
 		}
 
 		#region IShellBridge
-		void IShellBridge.NavigateTo(Function function) {
-			Dispatcher.Invoke(new Action(() => SelectFunction(function)));
-		}
-
 		void IShellBridge.OpenFileInEditor(FilePath path) {
 			Dispatcher.Invoke(new Action(() => OpenFileInEditor(path)));
 		}
@@ -547,10 +522,6 @@ namespace PDFPatcher.Views
 			}
 			paths.RemoveAll(String.IsNullOrEmpty);
 			return paths.ToArray();
-		}
-
-		void IShellBridge.SetStatusText(string text) {
-			Dispatcher.Invoke(new Action(() => _StatusText.Text = text ?? String.Empty));
 		}
 
 		/// <summary>把左侧导航切换到指定功能页。</summary>
@@ -680,16 +651,24 @@ namespace PDFPatcher.Views
 		#endregion
 
 		#region 后台任务事件
-		void OnLegacyWorkerCreated(object sender, EventArgs<BackgroundWorker> e) {
-			e.Data.ProgressChanged += OnLegacyWorkerProgressChanged;
-			e.Data.RunWorkerCompleted += OnLegacyWorkerCompleted;
+		bool IsWorkerBusy => _SaveWorker?.IsBusy == true;
+		BackgroundWorker IShellBridge.PrepareSaveWorker() => PrepareSaveWorker();
+		BackgroundWorker PrepareSaveWorker() {
+			if (IsWorkerBusy || _Runner.IsBusy) throw new InvalidOperationException("已有任务正在运行。");
+			_SaveWorker?.Dispose();
+			var worker = new BackgroundWorker { WorkerReportsProgress = true, WorkerSupportsCancellation = true };
+			worker.DoWork += (_, _) => {
+				AppContext.Abort = worker.CancellationPending;
+				worker.ReportProgress(0);
+				FileHelper.ResetOverwriteMode();
+			};
+			worker.ProgressChanged += (_, e) => HandleShellEvent(ShellEventArgs.FromProgress(e));
+			worker.RunWorkerCompleted += SaveWorkerCompleted;
+			Tracker.SetWorker(worker);
+			return _SaveWorker = worker;
 		}
 
-		void OnLegacyWorkerProgressChanged(object sender, ProgressChangedEventArgs e) {
-			HandleShellEvent(ShellEventArgs.FromProgress(e));
-		}
-
-		void OnLegacyWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
+		void SaveWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
 			if (ShellEventArgs.Completion(e) is { } result) {
 				HandleShellEvent(result);
 			}

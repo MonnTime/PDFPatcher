@@ -61,14 +61,14 @@ internal sealed class AutoBookmarkViewModel(OperationRunner runner)
 	}
 
 	internal void Run(string[] files, string target) {
-		if (runner.IsBusy || AppContext.MainForm.IsTaskBusy) return;
+		if (runner.IsBusy || AppContext.Shell.IsTaskBusy) return;
 		if (!File.Exists(files.FirstOrDefault())) throw new ArgumentException(Messages.SourceFileNotFound);
 		if (String.IsNullOrWhiteSpace(target)) throw new ArgumentException(Messages.InfoDocNotSpecified);
 		if (files.Any(f => !f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
 			throw new ArgumentException("源文件必须为 PDF。");
 		var options = Snapshot();
 		var saved = Snapshot();
-		var open = AppContext.MainForm.ShellBridge.OtherDocumentPaths(null);
+		var open = AppContext.Shell.OtherDocumentPaths(null);
 		var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
 		void Save() {
 			AppContext.AutoBookmarker = saved;

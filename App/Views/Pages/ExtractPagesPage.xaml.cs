@@ -65,7 +65,7 @@ namespace PDFPatcher.Views.Pages
 		void Extract_Click(object sender, RoutedEventArgs e) => RunDefaultAction();
 
 		internal void RunDefaultAction() {
-			if (AppContext.MainForm.IsTaskBusy) {
+			if (AppContext.Shell.IsTaskBusy) {
 				return;
 			}
 			var pages = _Pages.Value;

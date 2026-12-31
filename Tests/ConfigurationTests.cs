@@ -59,6 +59,11 @@ partial class SaveDocumentTests {
 		var toolbar=(Map)settings["工具栏设置"];
 		var buttons=((System.Collections.IEnumerable)toolbar["Buttons"]).Cast<Map>().ToArray();
 		Require(buttons.Length==12,"default toolbar");
+		foreach(var list in new[]{new Map[0],new[]{buttons[0],new Map{{"ID","missing"}}},buttons}) {
+			toolbar["Buttons"]=list;
+			File.WriteAllText(Config,Json.Serialize(settings));
+			StartConfig(list.Length==0?"empty":list.Length==2?"invalid":"all");
+		}
 		((Map)buttons[0])["ID"]="BookmarkEditor";
 		toolbar["Buttons"]=buttons.Take(2).ToArray();
 		File.WriteAllText(Config,Json.Serialize(settings));
@@ -208,7 +213,9 @@ partial class SaveDocumentTests {
 			ConfigClick(Window,"_Settings");
 			var menu=((Button)Window.FindName("_Settings")).ContextMenu;
 			Require(menu.IsOpen,"settings menu");
+			Until(()=>menu.IsVisible);
 			menu.IsOpen=false;
+			Until(()=>!menu.IsVisible && !menu.IsKeyboardFocusWithin);
 			b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 			Require(Page().GetType().Name=="PatcherPage","toolbar command");
 			Console.WriteLine("PASS toolbar restart, visibility, text and command");
@@ -269,9 +276,68 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS legacy toolbar, JSON export/import, app reset/cancel and offline update dialog");
 	}
+	static void AllButtons(string mode) {
+		var bar=(StackPanel)Window.FindName("_GeneralToolbar");
+		if(mode!="all") {
+			Require(mode=="empty"?bar.Children.Count>0:bar.Children.Count==1 && ((Button)bar.Children[0]).Tag.ToString()=="Editor",mode);
+			return;
+		}
+		ConfigDialog(()=>SettingsCommand("_CustomizeToolbar"),delegate(Window w) {
+			var grid=(DataGrid)w.FindName("_Items");
+			DragToolbarRow(w,grid);
+			foreach(var row in grid.Items)((PDFPatcher.ToolbarOptions.ButtonOption)Prop(row,"Option")).Visible=true;
+			ConfigClick(w,"_OkButton");
+		});
+		var navigation=(ListBox)Window.FindName("_Navigation");
+		Require(bar.Children.Count==12,"all buttons");
+		foreach(Button button in bar.Children) {
+			Action click=()=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			if(button.Tag.ToString()=="Options") ConfigDialog(click,w=>Require(w.GetType().Name=="AppOptionsDialog","options dispatch"));
+			else {
+				click();
+				Require(Prop(navigation.SelectedItem,"Function").Equals(button.Tag) && Page()!=null,"dispatch "+button.Tag);
+			}
+		}
+		Console.WriteLine("PASS all 12 toolbar buttons");
+	}
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point point);
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr handle,int mode);
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(int flags,int x,int y,int data,IntPtr extra);
+	static void DragToolbarRow(Window w,DataGrid grid) {
+		w.Topmost=true;
+		w.Activate();
+		grid.UpdateLayout();
+		var first=grid.Items[0];
+		var start=grid.Columns[0].GetCellContent(first).PointToScreen(new Point(10,8));
+		var end=grid.Columns[0].GetCellContent(grid.Items[2]).PointToScreen(new Point(10,4));
+		var handle=new System.Windows.Interop.WindowInteropHelper(w).Handle;
+		var cursor=System.Windows.Forms.Cursor.Position;
+		try {
+			var task=System.Threading.Tasks.Task.Run(delegate {
+				var point=new System.Drawing.Point((int)start.X,(int)start.Y);
+				System.Threading.Thread.Sleep(300);
+				Require(GetAncestor(WindowFromPoint(point),2)==handle && GetAncestor(WindowFromPoint(new System.Drawing.Point((int)end.X,(int)end.Y)),2)==handle,"toolbar obscured");
+				System.Windows.Forms.Cursor.Position=point;
+				System.Threading.Thread.Sleep(150);
+				mouse_event(2,0,0,0,IntPtr.Zero);
+				try {
+					for(int i=1;i<=20;i++) {
+						System.Threading.Thread.Sleep(30);
+						System.Windows.Forms.Cursor.Position=new System.Drawing.Point(point.X,point.Y+(int)((end.Y-start.Y)*i/20));
+					}
+				}
+				finally { mouse_event(4,0,0,0,IntPtr.Zero); }
+			});
+			Until(()=>task.IsCompleted);
+			task.Wait();
+			Until(()=>grid.Items[1]==first);
+			Console.WriteLine("PASS toolbar mouse drag");
+		}
+		finally { System.Windows.Forms.Cursor.Position=cursor; }
+	}
 	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint command);
 	static void Folders() {
-		var folder=Directory.CreateDirectory("folder-choice").FullName;
+		var folder=Directory.CreateDirectory("目录 选择").FullName;
 		var owner=new System.Windows.Interop.WindowInteropHelper(Window).Handle;
 		foreach(int page in new[]{5,6}) {
 			var view=SwitchImage(page);
@@ -326,7 +392,7 @@ partial class SaveDocumentTests {
 		((TextBox)page.FindName("_Range")).Text=render?"1":mode=="single"?"1-2":"2";
 		((Button)page.FindName(render?"_Render":"_Extract")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-		Until(delegate { return !(bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy"); });
+		Until(delegate { return !(bool)Prop(Window,"IsTaskBusy"); });
 		string status=((TextBlock)Window.FindName("_StatusText")).Text;
 		Console.WriteLine(mode+" "+render+" "+status);
 		Require(status.StartsWith(cancel?"已取消":failure?"失败":"成功"),status);
@@ -346,6 +412,7 @@ partial class SaveDocumentTests {
 			try {
 				Window=app.MainWindow;
 				switch(mode) {
+					case "empty": case "invalid": case "all": AllButtons(mode); break;
 					case "visible":
 						var area=SystemParameters.WorkArea;
 						Require(MonitorFromWindow(new System.Windows.Interop.WindowInteropHelper(Window).Handle,0)!=IntPtr.Zero,"no monitor");

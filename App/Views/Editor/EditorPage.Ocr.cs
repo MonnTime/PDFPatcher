@@ -88,7 +88,7 @@ public sealed partial class EditorPage
 		if (!v.RapidEnabled || command is not (Commands.EditorOcrPage or Commands.EditorInsertBookmark or "_CopySelection" or "_CopyLine")) return false;
 		bool insert = command == Commands.EditorInsertBookmark;
 		if (insert && ((IEditView)this).InsertWithoutText) return false;
-		if (v.Document == null || !IsVisible || AppContext.MainForm.IsTaskBusy) return true;
+		if (v.Document == null || !IsVisible || AppContext.Shell.IsTaskBusy) return true;
 		var pin = v.PinPoint;
 		bool selection = command == "_CopySelection" || insert && v.SelectionRegion.Contains(pin);
 		if (selection) pin = Point.Round(v.SelectionRegion.Location);

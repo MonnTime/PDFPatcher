@@ -28,11 +28,10 @@ internal sealed class DocumentSave : IDisposable
 
 	PathIssueKind? Check(string target) {
 		var inputs = new List<BatchPath> { new(1, _Source) };
-		var others = AppContext.MainForm.ShellBridge?.OtherDocumentPaths(_Owner);
-		if (others != null) {
-			foreach (var path in others.Distinct(StringComparer.OrdinalIgnoreCase)) {
-				inputs.Add(new BatchPath(inputs.Count + 1, path));
-			}
+		var others = AppContext.Shell?.OtherDocumentPaths(_Owner)
+			?? throw new InvalidOperationException("无法核对已打开的文档，已停止保存。");
+		foreach (var path in others.Distinct(StringComparer.OrdinalIgnoreCase)) {
+			inputs.Add(new BatchPath(inputs.Count + 1, path));
 		}
 		var issues = BatchPathPreflight.Check(BatchOperation.SaveInPlace, inputs, [new BatchPath(1, target)]);
 		var error = issues.FirstOrDefault(i => i.Blocking);

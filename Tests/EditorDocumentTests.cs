@@ -81,7 +81,7 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 			e.ExecuteCommand("_SavePDF");
 		}
 		Require(shown, "Source");
-		Until(() => !(bool)Prop(Field(Window,"_LegacyMainForm"),"IsWorkerBusy"));
+		Until(() => !e.IsBusy && !(bool)Prop(Window,"IsWorkerBusy"));
 		Require(!e.IsDirty && (string)Prop(Model(e),"LastSavedPdfPath") == dest, "Save " + name);
 		using (var pdf = new PdfReader(dest)) {
 			Require(pdf.NumberOfPages == pages && !pdf.IsRebuilt(), name);

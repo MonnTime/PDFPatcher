@@ -9,11 +9,10 @@ using PDFPatcher.Functions;
 using PDFPatcher.Functions.Editor;
 using PDFPatcher.Processor;
 using D = System.Drawing;
-using WF = System.Windows.Forms;
 
 namespace PDFPatcher.Views.Editor;
 
-public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF.IWin32Window
+public sealed partial class EditorPage : UserControl, IEditView, IDisposable
 {
 	readonly Controller _controller;
 	GridLength _bookmarkWidth = new(2, GridUnitType.Star);
@@ -151,7 +150,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	void IEditView.ApplyBookmarkFont(string name, float size) {
 		if (!string.IsNullOrWhiteSpace(name)) _BookmarkBox.Tree.FontFamily = new FontFamily(name);
 		else _BookmarkBox.Tree.ClearValue(Control.FontFamilyProperty);
-		_BookmarkBox.Tree.FontSize = (size == 0 ? WF.Control.DefaultFont.Size : Math.Max(7, Math.Min(72, size))) * 96d / 72;
+		_BookmarkBox.Tree.FontSize = size == 0 ? SystemFonts.MessageFontSize : Math.Max(7, Math.Min(72, size)) * 96d / 72;
 	}
 
 	public void ExecuteCommand(string command, params string[] parameters) {
@@ -283,8 +282,8 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 		Add(BookmarkMenu, "保持目标视图不变", Constants.Coordinates.Unchanged);
 		var color = new MenuItem { Header = "文字颜色…" };
 		color.Click += (_, _) => {
-			using var picker = new WF.ColorDialog();
-			if (picker.ShowDialog(this) == WF.DialogResult.OK) _controller.ProcessBookmarks(new SetTextColorProcessor(picker.Color));
+			if (Dialogs.NativeDialogs.SelectColor(Window.GetWindow(this), D.Color.Black) is D.Color color && IsVisible && !IsBusy)
+				_controller.ProcessBookmarks(new SetTextColorProcessor(color));
 		};
 		BookmarkMenu.Items.Add(color);
 		var casing = new MenuItem { Header = "转换大小写" };

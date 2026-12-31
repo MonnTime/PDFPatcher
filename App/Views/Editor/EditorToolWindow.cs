@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using D = System.Drawing;
-using Screen = System.Windows.Forms.Screen;
 
 namespace PDFPatcher.Views.Editor;
 
@@ -53,7 +52,11 @@ internal class EditorToolWindow : Window
 
 	// 阅读器和屏幕工作区均使用设备像素。跨屏后按目标 DPI 下的实际外框再定位一次。
 	internal void ShowAt(D.Point anchor, bool above = false) {
-		var area = Screen.FromPoint(anchor).WorkingArea;
+		var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+		if (!GetMonitorInfo(MonitorFromPoint(anchor, 2), ref info))
+			throw new System.ComponentModel.Win32Exception();
+		var work = info.Work;
+		var area = D.Rectangle.FromLTRB(work.Left, work.Top, work.Right, work.Bottom);
 		var handle = new WindowInteropHelper(this).EnsureHandle();
 		Position();
 		if (!IsVisible) Show();
@@ -74,6 +77,15 @@ internal class EditorToolWindow : Window
 
 	[StructLayout(LayoutKind.Sequential)]
 	struct Bounds { public int Left, Top, Right, Bottom; }
+	[StructLayout(LayoutKind.Sequential)]
+	struct MonitorInfo { public int Size; public Bounds Monitor, Work; public int Flags; }
+	[DllImport("user32.dll")]
+	static extern IntPtr MonitorFromPoint(D.Point point, uint flags);
+	[DllImport("user32.dll", SetLastError = true)]
+	static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+	[DllImport("user32.dll", SetLastError = true)]
+	static extern bool GetCursorPos(out D.Point point);
+	internal static D.Point CursorPosition => GetCursorPos(out var p) ? p : throw new System.ComponentModel.Win32Exception();
 	[DllImport("user32.dll")]
 	static extern bool GetWindowRect(IntPtr hwnd, out Bounds bounds);
 	[DllImport("user32.dll")]

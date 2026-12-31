@@ -73,8 +73,8 @@ partial class SaveDocumentTests {
 		var status=(TextBlock)Window.FindName("_StatusText");
 		var open=(Button)Window.FindName("_OpenFileButton");
 		var reset=(Button)Window.FindName("_ResetPageButton");
-		var main=(WF.Form)Field(Window,"_LegacyMainForm");
-		var dialog=(WF.OpenFileDialog)Field(main,"_OpenPdfDialog");
+		var dialog=(Microsoft.Win32.OpenFileDialog)typeof(EditorControl).GetMethod("DocumentDialog",
+			System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).Invoke(null,new object[]{false});
 		var editor=(EditorControl)Page();
 		Choose(a,()=>Click(open));
 		Until(()=>!editor.IsBusy);
@@ -92,8 +92,9 @@ partial class SaveDocumentTests {
 		Console.WriteLine("font {0}->{1}, left={2}, search={3}, source={4}, status={5}, filter={6}",
 			size,list.FontSize,left,search.IsVisible,source.Text,status.Text,dialog.Filter);
 		Require(left==1 && !search.IsVisible && source.Files.SequenceEqual(new[]{a}) && status.Text!=a,"Leave");
-		Require(list.FontSize*72/96==19 && dialog.Filter.Contains("*.pdf") && dialog.DefaultExt=="pdf","Options/filter");
-		Require(reset.IsEnabled && main.AcceptButton==null,"Reset/default");
+		Require(list.FontSize*72/96==19 && dialog.Filter.Contains("*.pdf") && dialog.DefaultExt.TrimStart('.')=="pdf"
+			&& source.FileFilter.Contains("*.pdf"),"Options/filter");
+		Require(reset.IsEnabled && ((Button)extract.FindName("_Extract")).IsDefault,"Reset/default");
 		Choose(b,()=>Click(open));
 		var target=(FilePickerBox)extract.FindName("_Target");
 		target.Text="keep.pdf";
@@ -103,7 +104,7 @@ partial class SaveDocumentTests {
 		Require(Prompt!=null && model==extract.DataContext,"Decline reset");
 		Prompt=null;
 		Reply=true;
-		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_ResetOptions"});
+		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{"_ResetOptions"});
 		Require(Prompt!=null && model!=extract.DataContext,"Accept reset");
 		for(int i=0;i<3;i++) {
 			nav.SelectedIndex=8;
@@ -120,7 +121,7 @@ partial class SaveDocumentTests {
 		nav.SelectedIndex=3;
 		var generator=(FrameworkElement)body.Content;
 		var box=(FilePickerBox)generator.FindName("_Source");
-		Require(box.Text==b && ((Button)generator.FindName("_Generate")).IsDefault && main.AcceptButton==null,"Bookmark source/default");
+		Require(box.Text==b && ((Button)generator.FindName("_Generate")).IsDefault,"Bookmark source/default");
 		Choose(a,()=>Click(open));
 		Require(box.Text==a,"Auto bookmark open");
 		nav.SelectedIndex=2;
@@ -128,7 +129,7 @@ partial class SaveDocumentTests {
 		nav.SelectedIndex=3;
 		Require(box.Text==a,"Preserve bookmark input");
 		nav.SelectedIndex=11;
-		Require(!open.IsEnabled && !reset.IsEnabled && main.AcceptButton==null,"Placeholder");
+		Require(!open.IsEnabled && !reset.IsEnabled,"Placeholder");
 		nav.SelectedIndex=10;
 		var inspector=(InspectorPage)Page();
 		Choose(a,()=>Click(open));
@@ -147,12 +148,14 @@ partial class SaveDocumentTests {
 		Require(second!=editor && list.FontSize==20 && ((TreeView)Field(Field(second,"_BookmarkBox"),"Tree")).FontSize==20,"All editors");
 		var docs=(ComboBox)Window.FindName("_Documents");
 		var changes=new System.Collections.Generic.List<string>();
-		EventHandler<PDFPatcher.Common.EventArgs<FunctionControl>> onChanged=delegate(object sender,PDFPatcher.Common.EventArgs<FunctionControl> e) {
-			Require(e.Data==main.GetType().GetMethod("GetActiveFunctionControl",Instance).Invoke(main,null),"Active page");
-			Require(main.AcceptButton==(e.Data==null?null:e.Data.DefaultButton),"Active button");
+		EventHandler<PDFPatcher.Common.EventArgs<object>> onChanged=delegate(object sender,PDFPatcher.Common.EventArgs<object> e) {
+			Require(sender==Window && e.Data!=null && e.Data==body.Content && e.Data==Prop(Window,"ActivePage"),"Active page");
+			var active=(FrameworkElement)e.Data;
+			var action=(active.FindName("_Apply") ?? active.FindName("_Generate")) as Button;
+			if(action!=null)Require(action.IsDefault,"Active button "+active.GetType().Name);
 			changes.Add("selected");
 		};
-		main.GetType().GetEvent("FunctionControlChanged",Instance).GetAddMethod(true).Invoke(main,new object[]{onChanged});
+		Window.GetType().GetEvent("ActivePageChanged",Instance).GetAddMethod(true).Invoke(Window,new object[]{onChanged});
 		EventHandler leave=delegate { changes.Add("left"); };
 		second.Deselected+=leave;
 		search=Search(second);
@@ -208,7 +211,7 @@ partial class SaveDocumentTests {
 			&& ((ComboBox)render.FindName("_Mask")).Text=="0000","Reset render");
 		input.Text="";
 		_Error=null;
-		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
+		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{"_Action"});
 		Require(_Error!=null,"Render default command");
 		nav.SelectedIndex=5;
 		var images=(FrameworkElement)body.Content;
@@ -229,24 +232,24 @@ partial class SaveDocumentTests {
 			&& ((ComboBox)images.FindName("_Mask")).Text=="0000","Reset extract");
 		input.Text="";
 		_Error=null;
-		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
+		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{"_Action"});
 		Require(_Error!=null,"Extract default command");
 		nav.SelectedIndex=3;
 		_Error=null;
-		main.GetType().GetMethod("ExecuteCommand",Instance).Invoke(main,new object[]{"_Action"});
+		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{"_Action"});
 		Require(_Error!=null,"Bookmark default command");
 		_Error=null;
 		nav.SelectedIndex=9;
 		var exchange=(FrameworkElement)body.Content;
 		SettingsKey();
-		Require(((Button)exchange.FindName("_Apply")).IsDefault && main.AcceptButton==null,"Info default");
+		Require(((Button)exchange.FindName("_Apply")).IsDefault,"Info default");
 		Choose(a,()=>Click(open));
 		Until(()=>exchange.IsEnabled && ((DataGrid)exchange.FindName("_Files")).Items.Count==1);
 		nav.SelectedIndex=1;
 		var merge=(FrameworkElement)body.Content;
 		SettingsKey();
 		var grid=(DataGrid)merge.FindName("_Files");
-		Require(grid.Items.Count==0 && ((Button)merge.FindName("_Apply")).IsDefault && main.AcceptButton==null,"Merge default");
+		Require(grid.Items.Count==0 && ((Button)merge.FindName("_Apply")).IsDefault,"Merge default");
 		var mergeTarget=(FilePickerBox)merge.FindName("_Target");
 		var handler=Window.GetType().GetMethod("HandlePageKey",Instance);
 		Choose(b,()=>Require((bool)handler.Invoke(Window,new object[]{Key.D,ModifierKeys.Control}),"Ctrl+D"));

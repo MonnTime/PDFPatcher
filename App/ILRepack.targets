@@ -4,14 +4,8 @@
 		<ItemGroup>
 			<InputAssemblies Include="$(OutputPath)$(AssemblyName).exe" />
 			<InputAssemblies Include="$(OutputPath)CLR.dll"/>
-			<InputAssemblies Include="$(OutputPath)ColorPicker.dll"/>
-			<InputAssemblies Include="$(OutputPath)Cyotek.Windows.Forms.ImageBox.dll"/>
-			<InputAssemblies Include="$(OutputPath)HtmlRenderer.dll"/>
-			<InputAssemblies Include="$(OutputPath)HtmlRenderer.WinForms.dll"/>
 			<InputAssemblies Include="$(OutputPath)iTextAsian.dll"/>
 			<InputAssemblies Include="$(OutputPath)itextsharp.dll"/>
-			<InputAssemblies Include="$(OutputPath)JacksonSoft.CustomTabControl.dll"/>
-			<InputAssemblies Include="$(OutputPath)ObjectListView.dll"/>
 			<InputAssemblies Include="$(OutputPath)FreeImageNET.dll"/>
 			<InputAssemblies Include="$(OutputPath)PowerJson.dll"/>
 		</ItemGroup>

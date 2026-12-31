@@ -13,7 +13,6 @@ using PDFPatcher.Model;
 using PDFPatcher.Services;
 using PDFPatcher.ViewModels;
 using PDFPatcher.Views.Dialogs;
-using Forms = System.Windows.Forms;
 using Row = PDFPatcher.ViewModels.MergerViewModel.Row;
 using Prompt = PDFPatcher.Common.Dialogs;
 
@@ -23,7 +22,7 @@ public partial class MergerPage : UserControl
 {
 	readonly MergerViewModel _Model;
 	SourceItem Root => _Model.Root;
-	bool Busy => !IsEnabled || AppContext.MainForm.IsTaskBusy;
+	bool Busy => !IsEnabled || AppContext.Shell.IsTaskBusy;
 	internal bool IsAddingFiles { get; private set; }
 	Point? _Start;
 	Row[] _Dragged;
@@ -125,7 +124,7 @@ public partial class MergerPage : UserControl
 
 	async void Load(string[] paths, SourceItem parent, int index, bool replace = false, bool list = false, Row[] reload = null) {
 		if (Busy || paths.Length == 0) return;
-		var shell = AppContext.MainForm.ShellBridge;
+		var shell = AppContext.Shell;
 		IsAddingFiles = true;
 		IsEnabled = false;
 		bool cancelled = false;
@@ -226,8 +225,7 @@ public partial class MergerPage : UserControl
 					return;
 				case Commands.OpenFile: AddFiles(files); return;
 				case "Folder":
-					using (var folder = new Forms.FolderBrowserDialog { Description = "选择包含 PDF 或图片的文件夹" })
-						if (folder.ShowDialog(new NativeDialogOwner(owner)) == Forms.DialogResult.OK) AddFiles([folder.SelectedPath]);
+					if (NativeDialogs.SelectFolder(owner, "选择包含 PDF 或图片的文件夹") is string folder) AddFiles([folder]);
 					return;
 				case "Info":
 					var info = new OpenFileDialog { Filter = "信息文件|*.xml;*.txt", Title = "选择 PDF 信息文件" };
@@ -243,7 +241,7 @@ public partial class MergerPage : UserControl
 					var save = new SaveFileDialog { Filter = Constants.FileExtensions.XmlFilter, DefaultExt = ".xml", OverwritePrompt = false,
 						Title = "保存文件列表（保留路径、层级、书签及范围，不含图片处理设置）" };
 					if (save.ShowDialog(owner) == true) MergeSourceList.Save(Root.Items, save.FileName, _Info.Text.Trim(),
-						AppContext.MainForm.ShellBridge.OtherDocumentPaths(null));
+						AppContext.Shell.OtherDocumentPaths(null));
 					return;
 				case Commands.Options: PatcherOptionsDialog.EditMerger(owner); return;
 				case Commands.Action:
@@ -300,8 +298,8 @@ public partial class MergerPage : UserControl
 					var marks = selected.Select(i => i.Bookmark).Where(b => b != null).ToArray();
 					if (marks.Length == 0) return;
 					if (command == "_BookmarkColorButton") {
-						using var dialog = new Forms.ColorDialog { FullOpen = true };
-						if (dialog.ShowDialog(new NativeDialogOwner(owner)) == Forms.DialogResult.OK) foreach (var mark in marks) mark.ForeColor = dialog.Color;
+						if (NativeDialogs.SelectColor(owner, System.Drawing.Color.Black, true) is System.Drawing.Color color)
+							foreach (var mark in marks) mark.ForeColor = color;
 					}
 					else {
 						bool bold = command == "_BoldStyleButton";

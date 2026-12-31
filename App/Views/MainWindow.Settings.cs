@@ -22,8 +22,7 @@ public partial class MainWindow
 		return new WindowStatus {
 			Left = (int)Math.Round(bounds.Left), Top = (int)Math.Round(bounds.Top),
 			Width = (int)Math.Round(bounds.Width), Height = (int)Math.Round(bounds.Height),
-			State = WindowState == WindowState.Maximized
-				? System.Windows.Forms.FormWindowState.Maximized : System.Windows.Forms.FormWindowState.Normal
+			State = WindowState == WindowState.Maximized ? SavedWindowState.Maximized : SavedWindowState.Normal
 		};
 	}
 

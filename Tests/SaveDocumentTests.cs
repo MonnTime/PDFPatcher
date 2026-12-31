@@ -136,7 +136,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		}
 		Require(pending && initial==(before??""),"Default or premature update: "+initial);
 		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-		Until(()=>!(bool)Prop(Field(Window,"_LegacyMainForm"),"IsWorkerBusy"));
+		Until(()=>!e.IsBusy && !(bool)Prop(Window,"IsWorkerBusy"));
 		Require((_Error!=null)==error,"Error: "+target);
 		if(started) {
 			var lines=((ListBox)Field(Window.FindName("_Log"),"_List")).Items.Cast<TextBlock>().Select(x=>x.Text).ToArray();

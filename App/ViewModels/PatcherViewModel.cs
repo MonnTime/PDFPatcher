@@ -12,7 +12,7 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 	public bool ImportInfo { get; set; } = true;
 
 	internal void Run(SourceItem.Pdf[] rows) {
-		if (runner.IsBusy || AppContext.MainForm.IsTaskBusy) return;
+		if (runner.IsBusy || AppContext.Shell.IsTaskBusy) return;
 		var template = Template.Trim();
 		if (template.Length == 0) {
 			Dialogs.ShowError(Messages.TargetFileNotSpecified);
@@ -20,7 +20,7 @@ internal sealed class PatcherViewModel(OperationRunner runner) : PdfListViewMode
 		}
 		var files = rows.Select(p => new SourceItem.Pdf(p.FilePath, p.PageRanges, p.PageCount, Copy(p.DocInfo))).ToArray();
 		var paths = files.Select(p => p.FilePath.ToString()).ToArray();
-		var open = AppContext.MainForm.ShellBridge.OtherDocumentPaths(null);
+		var open = AppContext.Shell.OtherDocumentPaths(null);
 		var dispatcher = Dispatcher.CurrentDispatcher;
 		var importInfo = ImportInfo;
 		var batch = new PatchDocumentBatch(Copy(AppContext.Patcher), InfoSettings.Copy(AppContext.Importer));

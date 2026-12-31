@@ -136,13 +136,13 @@ public partial class AutoBookmarkPage : UserControl, IResettableControl, IDocume
 	}
 	void DragFiles(object sender, DragEventArgs e) {
 		e.Handled = true;
-		e.Effects = AppContext.MainForm.IsTaskBusy ? DragDropEffects.None :
+		e.Effects = AppContext.Shell.IsTaskBusy ? DragDropEffects.None :
 			e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy :
 			_Dragged != null && Row(e.OriginalSource) != null ? DragDropEffects.Move : DragDropEffects.None;
 	}
 	void DropFiles(object sender, DragEventArgs e) {
 		e.Handled = true;
-		if (AppContext.MainForm.IsTaskBusy) return;
+		if (AppContext.Shell.IsTaskBusy) return;
 		if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) {
 			var files = paths.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && File.Exists(f)).ToArray();
 			if (files.Length > 0) _Source.SelectFiles(files);
@@ -154,7 +154,7 @@ public partial class AutoBookmarkPage : UserControl, IResettableControl, IDocume
 
 	void Generate_Click(object sender, RoutedEventArgs e) => RunDefaultAction();
 	internal void RunDefaultAction() {
-		if (_Runner.IsBusy || AppContext.MainForm.IsTaskBusy) return;
+		if (_Runner.IsBusy || AppContext.Shell.IsTaskBusy) return;
 		try {
 			_Generate.Focus();
 			if (!_Patterns.CommitEdit(DataGridEditingUnit.Cell, true) || !_Patterns.CommitEdit(DataGridEditingUnit.Row, true))

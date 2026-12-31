@@ -44,7 +44,7 @@ namespace PDFPatcher.Views.Pages
 		}
 
 		internal void OpenFiles() {
-			if (!IsEnabled || AppContext.MainForm.IsTaskBusy) {
+			if (!IsEnabled || AppContext.Shell.IsTaskBusy) {
 				return;
 			}
 			var dialog = new OpenFileDialog {
@@ -58,7 +58,7 @@ namespace PDFPatcher.Views.Pages
 		void Add_Click(object sender, RoutedEventArgs e) => OpenFiles();
 
 		void Recent_Click(object sender, RoutedEventArgs e) {
-			if (!IsEnabled || AppContext.MainForm.IsTaskBusy) return;
+			if (!IsEnabled || AppContext.Shell.IsTaskBusy) return;
 			var files = AppContext.Recent.SourcePdfFiles;
 			if (files.Count == 0) {
 				OpenFiles();
@@ -116,7 +116,7 @@ namespace PDFPatcher.Views.Pages
 		}
 
 		void Files_DragOver(object sender, DragEventArgs e) {
-			e.Effects = !IsEnabled || AppContext.MainForm.IsTaskBusy ? DragDropEffects.None
+			e.Effects = !IsEnabled || AppContext.Shell.IsTaskBusy ? DragDropEffects.None
 				: _DraggedItems != null ? DragDropEffects.Move
 				: e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
 			e.Handled = true;
@@ -124,7 +124,7 @@ namespace PDFPatcher.Views.Pages
 
 		void Files_Drop(object sender, DragEventArgs e) {
 			e.Handled = true;
-			if (!IsEnabled || AppContext.MainForm.IsTaskBusy) {
+			if (!IsEnabled || AppContext.Shell.IsTaskBusy) {
 				e.Effects = DragDropEffects.None;
 				return;
 			}
@@ -163,14 +163,14 @@ namespace PDFPatcher.Views.Pages
 		internal bool IsAddingFiles { get; private set; }
 
 		internal async void AddFiles(string[] paths, int? position = null) {
-			if (!IsEnabled || AppContext.MainForm.IsTaskBusy || paths.Length == 0 || !CommitEdits()) {
+			if (!IsEnabled || AppContext.Shell.IsTaskBusy || paths.Length == 0 || !CommitEdits()) {
 				return;
 			}
 			IsAddingFiles = true;
 			IsEnabled = false;
 			bool cancelled = false;
 			Exception error = null;
-			var shell = AppContext.MainForm.ShellBridge;
+			var shell = AppContext.Shell;
 			try {
 				shell?.BeginFileLoad(() => cancelled = true, paths.Length);
 				var files = _Model.Files;
@@ -316,7 +316,7 @@ namespace PDFPatcher.Views.Pages
 			}
 		}
 
-		internal bool PrepareTarget() => IsEnabled && !AppContext.MainForm.IsTaskBusy && CommitEdits()
+		internal bool PrepareTarget() => IsEnabled && !AppContext.Shell.IsTaskBusy && CommitEdits()
 			&& (!String.IsNullOrWhiteSpace(_Model.Template) || _Target.BrowseFile());
 	}
 }

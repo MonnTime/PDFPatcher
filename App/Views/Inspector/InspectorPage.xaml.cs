@@ -58,7 +58,7 @@ public partial class InspectorPage : UserControl, IDocumentEditor, IDisposable
 	}
 
 	public void ExecuteCommand(string command, params string[] paths) {
-		if (IsBusy || AppContext.MainForm.IsTaskBusy || !FinishEditing()) return;
+		if (IsBusy || AppContext.Shell.IsTaskBusy || !FinishEditing()) return;
 		try {
 			switch (command) {
 				case Commands.Open:
@@ -90,7 +90,7 @@ public partial class InspectorPage : UserControl, IDocumentEditor, IDisposable
 		if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 		e.Handled = true;
 		e.Effects = DragDropEffects.None;
-		if (IsBusy || AppContext.MainForm.IsTaskBusy || (e.AllowedEffects & DragDropEffects.Copy) == 0
+		if (IsBusy || AppContext.Shell.IsTaskBusy || (e.AllowedEffects & DragDropEffects.Copy) == 0
 			|| e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files || !ValidFile(files[0])) return;
 		e.Effects = DragDropEffects.Copy;
 		if (e.RoutedEvent == PreviewDropEvent) ExecuteCommand(Commands.OpenFile, files);

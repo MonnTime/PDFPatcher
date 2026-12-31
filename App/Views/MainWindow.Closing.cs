@@ -7,7 +7,6 @@ using System.Windows.Threading;
 using PDFPatcher.Functions;
 using PDFPatcher.Services;
 using PDFPatcher.ViewModels;
-using PDFPatcher.Views.Controls;
 
 namespace PDFPatcher.Views;
 
@@ -15,14 +14,14 @@ public partial class MainWindow
 {
 	bool _Closing, _ReadyToExit;
 
-	bool HasFileTask => _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null
+	bool HasFileTask => _Runner.IsBusy || IsWorkerBusy || _CancelFileLoad != null
 		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => i.Tag is Editor.EditorPage { IsRecognizing: true })
-		|| _Pages.Values.Any(p => p is LegacyPageHost { Page.IsAddingFiles: true }
-			or Pages.PdfListPage { IsAddingFiles: true } or Pages.MergerPage { IsAddingFiles: true });
+		|| _Pages.Values.Any(p => p is Pages.PdfListPage { IsAddingFiles: true } or Pages.MergerPage { IsAddingFiles: true });
 
 	bool HasWork(IDocumentEditor[] documents) => HasFileTask || documents.Any(d => d.IsBusy);
 
-	bool IShellBridge.IsTaskBusy => HasFileTask
+	bool IShellBridge.IsTaskBusy => IsTaskBusy;
+	bool IsTaskBusy => HasFileTask
 		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => i.Tag is Editor.EditorPage { IsBusy: true })
 		|| _Pages.Values.Any(p => p is Inspector.InspectorPage { IsBusy: true });
 
@@ -46,7 +45,7 @@ public partial class MainWindow
 			return false;
 		}
 		if (!wait.Value) foreach (var editor in documents.OfType<Editor.EditorPage>()) editor.CancelOcr();
-		if (!wait.Value && (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null)) {
+		if (!wait.Value && (_Runner.IsBusy || IsWorkerBusy || _CancelFileLoad != null)) {
 			CancelButton_Click(this, null);
 		}
 		await WaitForWork(documents);
@@ -88,7 +87,6 @@ public partial class MainWindow
 			// 先让原来的 Closing 事件返回，避免在关闭事件内再次调用 Close。
 			await Dispatcher.Yield(DispatcherPriority.Normal);
 			var editors = _Documents.Items.Cast<ComboBoxItem>().Select(i => (Editor.EditorPage)i.Tag).ToArray();
-			var hosts = _Pages.Values.OfType<LegacyPageHost>().ToArray();
 			var inspectors = _Pages.Values.OfType<Inspector.InspectorPage>().ToArray();
 			var documents = editors.Cast<IDocumentEditor>().Concat(inspectors).ToArray();
 			if (!await FinishWork(documents)) {
@@ -123,9 +121,9 @@ public partial class MainWindow
 			Closed += (_, _) => {
 				foreach (var editor in editors) editor.Dispose();
 				foreach (var inspector in inspectors) inspector.Dispose();
-				foreach (var host in hosts) {
-					host.Dispose();
-				}
+				_SaveWorker.Dispose();
+				Tracker.SetWorker(null);
+				AppContext.Shell = null;
 			};
 			Close();
 		}

@@ -27,12 +27,12 @@ public sealed class PatcherPage : PdfListPage, IResettableControl
 	}
 
 	internal void ShowOptions() {
-		if (IsEnabled && !AppContext.MainForm.IsTaskBusy && CommitEdits())
+		if (IsEnabled && !AppContext.Shell.IsTaskBusy && CommitEdits())
 			PatcherOptionsDialog.Edit(Window.GetWindow(this), (_Files.SelectedItem as SourceItem.Pdf)?.FilePath.ToString());
 	}
 
 	internal void RunDefaultAction() {
-		if (!IsEnabled || AppContext.MainForm.IsTaskBusy) return;
+		if (!IsEnabled || AppContext.Shell.IsTaskBusy) return;
 		if (!_Files.HasItems) {
 			Common.Dialogs.ShowInfo("请添加需要处理的 PDF 文件。");
 			return;

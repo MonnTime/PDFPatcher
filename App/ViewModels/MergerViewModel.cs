@@ -98,11 +98,11 @@ internal sealed class MergerViewModel(OperationRunner runner)
 	}
 
 	internal void Run(string target, string info, bool individual) {
-		if (runner.IsBusy || AppContext.MainForm.IsTaskBusy) return;
+		if (runner.IsBusy || AppContext.Shell.IsTaskBusy) return;
 		if (!FileHelper.IsPathValid(target) || FileHelper.HasFileNameMacro(target) || String.IsNullOrWhiteSpace(Path.GetFileName(target)))
 			throw new ArgumentException("请指定有效的目标文件名。合并文件不支持替代符。");
 		var items = Root.Items.ConvertAll(i => i.SnapshotForMerge());
-		var open = AppContext.MainForm.ShellBridge.OtherDocumentPaths(null);
+		var open = AppContext.Shell.OtherDocumentPaths(null);
 		var merger = AppContext.Merger;
 		var importer = AppContext.Importer;
 		var options = Copy(merger);

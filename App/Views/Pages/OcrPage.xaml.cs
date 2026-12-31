@@ -100,7 +100,7 @@ public partial class OcrPage : UserControl, IResettableControl, IDocumentSource
 		if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 		e.Handled = true;
 		var files = paths.Where(p => p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && File.Exists(p)).ToArray();
-		if (files.Length != 0 && !AppContext.MainForm.IsTaskBusy) _Source.SelectFiles(files);
+		if (files.Length != 0 && !AppContext.Shell.IsTaskBusy) _Source.SelectFiles(files);
 	}
 
 	void History_Opened(object sender, EventArgs e) {
@@ -113,7 +113,7 @@ public partial class OcrPage : UserControl, IResettableControl, IDocumentSource
 		if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 		e.Handled = true;
 		e.Effects = DragDropEffects.None;
-		if (AppContext.MainForm.IsTaskBusy || (e.AllowedEffects & DragDropEffects.Copy) == 0
+		if (AppContext.Shell.IsTaskBusy || (e.AllowedEffects & DragDropEffects.Copy) == 0
 			|| e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files
 			|| Path.GetExtension(files[0]).ToLowerInvariant() is not (".xml" or ".txt") || !File.Exists(files[0])) return;
 		e.Effects = DragDropEffects.Copy;
@@ -135,7 +135,7 @@ public partial class OcrPage : UserControl, IResettableControl, IDocumentSource
 	internal void WritePdf() => Run(true);
 
 	void Run(bool import) {
-		if (_Runner.IsBusy || AppContext.MainForm.IsTaskBusy) return;
+		if (_Runner.IsBusy || AppContext.Shell.IsTaskBusy) return;
 		var files = _Source.Files;
 		if (!File.Exists(files.FirstOrDefault())) {
 			Common.Dialogs.ShowError(Messages.SourceFileNotFound);
