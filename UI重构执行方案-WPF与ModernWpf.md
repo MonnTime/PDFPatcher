@@ -4,9 +4,9 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T4.1 进行中。** 用户已批准[加密 PDF 书签读取入口限定修复](#encrypted-bookmark)，按第 7.2 节先独立修复和复验，再迁移密码框和通用提示。
+**T4.1 进行中。** [加密 PDF 书签读取入口限定修复](#encrypted-bookmark)已复验通过，按第 7.2 节迁移密码框和通用提示。
 
-| 进度快照（截至产品 `e670810`） | 结论与证据 |
+| 进度快照（截至产品 `244623c`） | 结论与证据 |
 |---|---|
 | 39/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项。剩 T4 六项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
 | 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
@@ -168,6 +168,7 @@ $dotnet = if (Test-Path "$HOME\.dotnet\dotnet.exe") { "$HOME\.dotnet\dotnet.exe"
 | S03～S07，F01～F05、F13 | `ExtractPageTests`、`MergeDocumentTests`、`PatcherPageTests`、`ExtractImageTests`、`RenderImageTests`、`BatchPathPreflight.ps1` | 独立临时样本、页序、表单、图片、元数据、派生路径、锁定、拒绝覆盖和重试 |
 | S08～S10，F06～F08、F12 | `ReaderTests`、`BookmarkTreeTests`、`EditorDocumentTests`、`EditorPageTests`、`UndoBranchTests`、`SaveDocumentTests`、`CloseTests`、`NavigationTests` | 主窗口与独立控件分开；同时有隐藏编辑器和探查器，核对跨文档保护、撤销保存点、重开、未保存退出 |
 | T3.5 结构 XML | `InspectorTests`、`InfoExchangeTests` | 树选择、边界页码、重叠去重、命令顺序与字节、隔离设置和覆盖保护 |
+| T4.1 密码 | `PasswordTests` | 样本 E 的书签标题、取消、缓存及重试；独立进程验证真实窗口 |
 | S11、S12，F08、F10、F14、F15 | `CloseTests`、`TaskExclusionTests`、`ConfigurationTests` 和涉及的业务套件 | 任务中关窗、部分失败、真实提交数量、配置重启两轮、损坏和禁用保存 |
 | 14 项之外的业务分支 | `RenamePageTests`、`AutoBookmarkPageTests`、`InfoExchangeTests`、`OcrWorkspaceTests`、`OcrWritebackTests`、`OcrProtocolTests`、`OcrPageTests` | 对照 `05a05fa` 和已批准的行为差异；OCR 另见[接入方案](RapidOCR%20正式接入实施方案.md)第 9 节 |
 
@@ -1457,7 +1458,7 @@ T4.3 的跨屏、T5.2 的双系统等任务自身要求若缺实测条件，须�
 5. 在 `App/App.xaml.cs` 的 `OnStartup` 中、首次可能弹窗前设置 `Dialogs.Current`。核对 `Common/FileHelper.cs` 的 `CheckOverwrite` 与 `ResetOverwriteMode`；保留“是/否/取消”、Shift 仅作用于本批普通覆盖的语义，原位确认仍逐份执行。
 6. 搜索 `App/` 和 `Tests/` 中所有 `IDialogService` 实现及显式接口方法。特别检查 `ExtractPageTests` 及其派生套件、独立实现的 `RenamePageTests`、`OcrWritebackTests`。同步适配测试服务、对话框自动化和独立进程断言，不能默认同意或用模拟输入替代真实窗口验收。
 
-**验收：** 分别用新测试进程在提取页面（iTextSharp）、转换页面为图片（MuPDF）打开 E，覆盖正确、错误后重试、取消及同进程缓存复用。另测阅读器、书签导入及探查器：`Controller._LoadBookmarkWorker_DoWork` 先直接调用 `MuPDF.Document.Open`，`LoadPdfDocument` 和 `PdfPathDocument` 使用 `MuPdfHelper.OpenMuDocument`，分别记录实际到达的调用路径和提示。后台错误及确认框可见、所有者正确；弹窗中关窗不死锁，取消后输入和旧目标不变，能够重试，日志、配置与历史不含密码。若涉及两处弹窗以外的处理逻辑，按 R05 停止并报审。
+**验收：** 分别用新测试进程在提取页面（iTextSharp）、转换页面为图片（MuPDF）打开 E，覆盖正确、错误后重试、取消及同进程缓存复用。另测阅读器、书签导入及探查器：`244623c` 起 `Controller._LoadBookmarkWorker_DoWork`、`LoadPdfDocument` 和 `PdfPathDocument` 均使用 `MuPdfHelper.OpenMuDocument`，分别记录实际到达的调用路径和提示。后台错误及确认框可见、所有者正确；弹窗中关窗不死锁，取消后输入和旧目标不变，能够重试，日志、配置与历史不含密码。若涉及两处弹窗及第 2.1 节已批准入口以外的处理逻辑，按 R05 停止并报审。
 
 ### 7.3 T4.5 清理前依赖与兼容性评审
 
@@ -1582,7 +1583,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.1 限定授权](#encrypted-bookmark)和[发行缺口](#release-gaps)为准。先修复加密书签读取入口并复验，未进入 T4.2。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.1 限定复验](#encrypted-bookmark)和[发行缺口](#release-gaps)为准。继续 T4.1 密码框及对话框服务，未进入 T4.2。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1822,7 +1823,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.3 | WPF 书签树 | 完整验收通过 | 2026-12-31 / `fac2d26` | 撤销保存点 `0596ec3`，独立窗口 608 节点、六轮虚拟化及主程序 S08、S09 见表后 |
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
 | T3.5 | 结构探查器 | 开发验收通过 | 2026-12-31 / `e670810` | 方案 B，XML 服务 `55aff46`、模型层 `6e6e053`、文字命令 `bc2995b`，ToUnicode 映射表后置 |
-| T4.1 | 密码框与对话框服务 | 进行中 | 2026-12-31 / 失败记录 `9ab0052` | 已批准书签读取入口限定修复，先复验样本 E |
+| T4.1 | 密码框与对话框服务 | 进行中 | 2026-12-31 / 限定修复 `244623c` | 样本 E 的书签读取已复验，继续密码框与对话框迁移 |
 | T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
 | T4.3 | 浮动面板 | 待做 | — | — |
 | T4.4 | 其余窗口与控件 | 待做 | — | 核对自定义工具栏及全部旧命令 |
@@ -2067,6 +2068,11 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - 未加密对照：打开后阅读器有文档，1 个书签，标题正确。先向无书签的 B 导入 E：0 次密码框，无报错，1 个错误标题且标为已修改，撤销。再正常打开 E：实际 `PasswordEntryForm` 输入正确密码 1 次，阅读器有文档，1 个错误标题，未标修改。使用 `MuPdfHelper.OpenMuDocument` 复用刚验证的缓存并调用相同 `OutlineManager.GetBookmark`，标题正确，未再询问。此后向无书签的 A 导入 E：仍无提示，1 个错误标题且标为已修改。两轮打开及导入均复现，E 摘要不变，没有保存错误结果到 PDF。
 - `App/Functions/Editor/Controller.cs` 的 `_LoadBookmarkWorker_DoWork` 在后台直接调用 `MuPDF.Document.Open(path)`，随即读取书签。普通打开随后才在 `LoadPdfDocument` 验证密码，导入书签不走该步骤。仅替换密码弹窗无法纠正已读出的标题。撤回 T3.4 打开与导入结论中涉及该加密场景的部分，保留普通 PDF 和 T3.5 已测结果。不推断所有加密方式均如此。
 - **按第 7.2 节申请限定授权：** 仅将 `Controller._LoadBookmarkWorker_DoWork` 的 `MuPDF.Document.Open(path)` 替换为 `MuPdfHelper.OpenMuDocument(path)`，在验证密码后读取书签。保留原 `using`、导入与打开分支、书签解析、内存缓存、编码及异常传递。该入口在 `Functions/`，超出 T4.1 原列两处弹窗替换，不扩大 `Processor/` 算法授权。批准后独立复验 E 的普通打开、冷启动导入、缓存复用、错误重试、取消后保留既有文档及书签和普通 PDF 对照，再按第 7.2 节完成其余任务。
+
+**T4.1 书签读取限定复验（2026-12-31，授权 `e1b9d29`，代码 `244623c`，通过）**
+
+- 产品仅改 `Controller._LoadBookmarkWorker_DoWork` 一处打开调用。`powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 PasswordTests` 以旧密码框实测：普通对照、冷启动导入先错后对（两次）、撤销、重复导入和同路径阅读器（各零次）、取消导入（一次，原文档路径、标题和清洁状态不变）、另一路径阅读器（一次）。复读 `KnownTitle` 正确，E 摘要不变，未在配置中找到测试输入。恢复 `9ab0052` 撤回的 T3.4 对应结论。初轮自动化等待旧后台窗超时，强制结束宿主时出现 MuPDF 终结器访问异常；改用 Dispatcher 定时识别可见窗并在所属线程输入后正常退出。
+- Debug、Release x86 各 0 错误、8 个既有警告，Release SHA-256 `0A9CE965892E1D69E8B49256268A9EB632E58BC20B1D75ED117B16272E8CB08E`。S01、S02、独立导航 12/12、路径预检 29 例、`StartupTests`、`NavigationTests`、`EditorDocumentTests`、`SaveDocumentTests`、`UndoBranchTests`、`CloseTests`、`InspectorTests`、`TaskExclusionTests`、`ConfigurationTests`、`EditorPageTests` 通过。关窗等待 180 份、取消 20 份可读。待用 WPF 密码框复跑。
 
 <a id="release-gaps"></a>
 
