@@ -20,6 +20,11 @@ namespace PDFPatcher.Functions
 		public BookmarkElement Action { get; private set; }
 		internal UndoActionGroup UndoActions { get; private set; }
 
+		internal static UndoActionGroup Edit(BookmarkElement item) {
+			using var dialog = new ActionEditorForm(item);
+			return dialog.ShowDialog() == DialogResult.OK ? dialog.UndoActions : null;
+		}
+
 		public ActionEditorForm(BookmarkElement element) {
 			InitializeComponent();
 			Action = element;

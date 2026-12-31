@@ -571,6 +571,10 @@ sealed class Controller
 		}
 		var p = es[0].ParentNode;
 		for (int i = 1; i < l; i++) {
+			if (es[i].ChildNodes.Cast<XmlNode>().Any(n => n is not XmlElement)) {
+				Dialogs.ShowError("书签包含无法合并的非元素内容，已取消合并。");
+				return;
+			}
 			if (es[i].ParentNode != p && es[i].ParentNode != es[0]) {
 				Dialogs.ShowError("合并的书签必须有相同的上级书签。");
 				return;
@@ -592,9 +596,7 @@ sealed class Controller
 				}
 			}
 			while (be.HasChildNodes) {
-				if (be.FirstChild is not XmlElement c) {
-					continue;
-				}
+				var c = (XmlElement)be.FirstChild;
 				undo.Add(new AddElementAction(c));
 				ct.AppendChild(c);
 			}

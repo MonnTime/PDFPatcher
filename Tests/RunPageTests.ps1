@@ -1,4 +1,4 @@
-param([ValidateSet('UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -7,6 +7,7 @@ try {
     Copy-Item "$PSScriptRoot\..\bin\Release\*" $work -Recurse -Exclude AppConfig.json,OCR
     Copy-Item "$work\PDFPatcher.exe.config" "$work\$Suite.exe.config"
     $sources = @("$PSScriptRoot\$Suite.cs")
+    if ($Suite -eq 'BookmarkTreeTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
     if ($Suite -eq 'ReaderTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","/r:$work\MuPDFLib.dll" }
     if ($Suite -eq 'MergeDocumentTests') { $sources += "/r:$work\FreeImageNET.dll" }
     if ($Suite -eq 'OcrPageTests') {
