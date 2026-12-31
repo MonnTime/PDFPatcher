@@ -19,6 +19,7 @@ internal sealed class StreamViewer : Window
 	readonly byte[] _Data;
 
 	internal StreamViewer(byte[] data, Func<TextWithColorSpans> format) {
+		SetResourceReference(StyleProperty, typeof(Window));
 		_Data = data;
 		Title = "查看流数据";
 		Width = 820;

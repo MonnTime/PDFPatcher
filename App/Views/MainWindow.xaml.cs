@@ -86,6 +86,7 @@ namespace PDFPatcher.Views
 			catch (Exception) {
 				// 配置文件损坏时使用默认配置
 			}
+			ModernWpf.ThemeManager.Current.ApplicationTheme = AppContext.Theme;
 			RestoreWindowStatus();
 			// 通知启动画面关闭。
 			using (var closeSplashEvent = new System.Threading.EventWaitHandle(false,

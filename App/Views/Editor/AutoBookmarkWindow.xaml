@@ -39,7 +39,14 @@
 				</DataGridTemplateColumn>
 				<DataGridTemplateColumn Header="颜色">
 					<DataGridTemplateColumn.CellTemplate>
-						<DataTemplate><Button Content="设置颜色" Foreground="{Binding Ink}" Click="PickColor"/></DataTemplate>
+						<DataTemplate>
+							<Button x:Name="Pick" Content="设置颜色" Foreground="{Binding Ink}" Click="PickColor"/>
+							<DataTemplate.Triggers>
+								<DataTrigger Binding="{Binding Ink}" Value="{x:Null}">
+									<Setter TargetName="Pick" Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+								</DataTrigger>
+							</DataTemplate.Triggers>
+						</DataTemplate>
 					</DataGridTemplateColumn.CellTemplate>
 				</DataGridTemplateColumn>
 				<DataGridTemplateColumn Header="展开">

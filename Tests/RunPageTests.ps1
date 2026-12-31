@@ -20,6 +20,7 @@ try {
     }
     if ($Suite -in 'PasswordTests','InspectorTests','TaskExclusionTests','NavigationTests','ConfigurationTests','UndoBranchTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","$PSScriptRoot\SaveDocumentTests.cs" }
     if ($Suite -eq 'ConfigurationTests') { $sources += '/r:System.Web.Extensions.dll' }
+    if ($Suite -in 'ConfigurationTests','EditorPageTests') { $sources += "/r:$work\ModernWpf.dll" }
     if ($Suite -eq 'RecentExitTests') {
         $sources += "$PSScriptRoot\ExtractPageTests.cs","/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll"
     }

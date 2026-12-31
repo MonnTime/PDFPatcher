@@ -1,4 +1,5 @@
 <Window x:Class="PDFPatcher.Views.Dialogs.ToolbarDialog"
+	Style="{DynamicResource {x:Type Window}}"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	Title="自定义工具栏" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"

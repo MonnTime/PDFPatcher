@@ -573,6 +573,22 @@ partial class SaveDocumentTests {
 		Until(()=>GetAncestor(WindowFromPoint(point),2)==handle || deadline.IsCompleted);
 		Require(GetAncestor(WindowFromPoint(point),2)==handle,"obscured "+point+" "+window.GetType().Name+" "+Class(WindowFromPoint(point)));
 	}
+	static void BookmarkTheme() {
+		var manager=ModernWpf.ThemeManager.Current;
+		var original=manager.ApplicationTheme;
+		var row=Rows((FrameworkElement)tree).First(r=>Prop(r.DataContext,"Ink")==null);
+		var title=(TextBlock)((Grid)row.Children[0]).Children.OfType<TextBlock>().Single(t=>t.Name=="Title");
+		try {
+			foreach(var mode in new[]{ModernWpf.ApplicationTheme.Light,ModernWpf.ApplicationTheme.Dark}) {
+				manager.ApplicationTheme=mode;
+				Pump();
+				Require(title.IsVisible && title.Foreground.ToString()==(mode==ModernWpf.ApplicationTheme.Light?"#FF000000":"#FFFFFFFF"),"bookmark ink "+title.Foreground);
+			}
+			Require(!editor.IsDirty,"theme dirtied document");
+			Console.WriteLine("PASS live bookmark title theme");
+		}
+		finally { manager.ApplicationTheme=original; Pump(); }
+	}
 	static void MouseTest() {
 		Window.Topmost=true;
 		Window.WindowState=WindowState.Maximized;
@@ -1011,6 +1027,7 @@ partial class SaveDocumentTests {
 		Dialogs.Current=new SaveDocumentTests();
 		Repair();
 		Open(Sample("book.pdf","book",12));
+		BookmarkTheme();
 		// 交互桌面拖放与带离线组件的异步识别分轮执行。
 		if(!Directory.Exists("OCR")) MouseTest();
 		CommandsTest();

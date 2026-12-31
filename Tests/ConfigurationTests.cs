@@ -5,6 +5,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Media;
+using ModernWpf;
 using System.Web.Script.Serialization;
 using PDFPatcher.Common;
 using Map = System.Collections.Generic.Dictionary<string, object>;
@@ -56,6 +58,17 @@ partial class SaveDocumentTests {
 		Paths("blocked","multiR");
 		Require(Hash("B.pdf")==hash && Hash("C.pdf")==hash,"Source changed");
 		var settings = Settings();
+		Require(!settings.ContainsKey("界面主题"),"legacy system default");
+		File.Copy(Config,"legacy.json");
+		StartConfig("theme");
+		Require((string)Settings()["界面主题"]=="深色","save dark");
+		StartConfig("dark");
+		Require((string)Settings()["界面主题"]=="浅色","save light");
+		StartConfig("light");
+		Require(!Settings().ContainsKey("界面主题"),"save system");
+		StartConfig("system");
+		Paths("blocked","multiR");
+		Console.WriteLine("PASS theme preview, cancel, import, restart and reader isolation");
 		var toolbar=(Map)settings["工具栏设置"];
 		var buttons=((System.Collections.IEnumerable)toolbar["Buttons"]).Cast<Map>().ToArray();
 		Require(buttons.Length==12,"default toolbar");
@@ -113,7 +126,7 @@ partial class SaveDocumentTests {
 		finally { File.SetAttributes(Config, FileAttributes.Normal); }
 		using(File.Open(Config, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) StartConfig("locked");
 		Require(Hash(Config)==before,"Locked");
-		File.WriteAllText(Config,"{\"保存程序设置\":false,\"检查更新间隔\":77}");
+		File.WriteAllText(Config,"{\"保存程序设置\":false,\"检查更新间隔\":77,\"界面主题\":\"深色\"}");
 		before = Hash(Config);
 		StartConfig("disabled");
 		Require(Hash(Config)==before,"Disabled");
@@ -200,6 +213,79 @@ partial class SaveDocumentTests {
 		show();
 		if(error!=null)throw error;
 		Require(seen,"settings dialog");
+	}
+	static double Luminance(Brush brush,Color background) {
+		var c=((SolidColorBrush)brush).Color;
+		Func<byte,byte,double> channel=delegate(byte v,byte b) {
+			double s=(v*c.A+b*(255-c.A))/65025.0;
+			return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);
+		};
+		return .2126*channel(c.R,background.R)+.7152*channel(c.G,background.G)+.0722*channel(c.B,background.B);
+	}
+	static double Contrast(Brush ink,Brush paper,string name) {
+		var b=Luminance(paper,Colors.White);
+		var f=Luminance(ink,((SolidColorBrush)paper).Color);
+		var ratio=(Math.Max(f,b)+.05)/(Math.Min(f,b)+.05);
+		Require(ratio>=4.5,name+" "+ink+" on "+paper+" "+ratio);
+		return ratio;
+	}
+	static void ThemeTest(string mode) {
+		var manager=ThemeManager.Current;
+		ApplicationTheme? initial=mode=="dark"?ApplicationTheme.Dark:mode=="light"?ApplicationTheme.Light:(ApplicationTheme?)null;
+		Require(manager.ApplicationTheme==initial && (!initial.HasValue || manager.ActualApplicationTheme==initial),"startup "+mode);
+		Action show=()=>SettingsCommand("_AppOptions");
+		if(mode=="disabled" || mode=="system") return;
+		var system=manager.ActualApplicationTheme;
+		if(mode=="dark" || mode=="light") {
+			ConfigDialog(show,delegate(Window w) {
+				var box=(ComboBox)w.FindName("_ThemeBox");
+				Require(box.SelectedIndex==(mode=="dark"?2:1),"restore selection");
+				if(mode=="dark") box.SelectedIndex=1;
+				else ConfigClick(w,"_Reset");
+				ConfigClick(w,"_OkButton");
+			});
+			Require(manager.ApplicationTheme==(mode=="dark"?ApplicationTheme.Light:(ApplicationTheme?)null),"apply "+mode);
+			return;
+		}
+		var page=(FrameworkElement)((ContentControl)Window.FindName("_ContentHost")).Content;
+		var reader=page.FindName("_ViewerBox");
+		var tint=System.Drawing.Color.FromArgb(204,255,204);
+		reader.GetType().GetProperty("InvertColor").SetValue(reader,true,null);
+		reader.GetType().GetProperty("TintColor").SetValue(reader,tint,null);
+		var tree=(TreeView)((FrameworkElement)page.FindName("_BookmarkBox")).FindName("Tree");
+		ConfigClick(Window,"_LogToggleButton");
+		var log=(FrameworkElement)Window.FindName("_Log");
+		var list=(ListBox)log.FindName("_List");
+		var append=log.GetType().GetMethod("Append",Instance);
+		foreach(var name in new[]{"Message","Error","Alert","InputFile","OutputFile"})
+			append.Invoke(log,new object[]{Enum.Parse(append.GetParameters()[0].ParameterType,name),name});
+		ConfigDialog(show,delegate(Window w) {
+			var box=(ComboBox)w.FindName("_ThemeBox");
+			foreach(int index in new[]{2,1,2}) {
+				box.SelectedIndex=index;
+				w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate {}));
+				Require(manager.ActualApplicationTheme==(index==2?ApplicationTheme.Dark:ApplicationTheme.Light),"preview");
+				Require((Luminance(Window.Background,Colors.White)<.5)==(index==2) && (Luminance(w.Background,Colors.White)<.5)==(index==2),"window backgrounds "+index+" "+Window.Background+" "+w.Background);
+				var min=new[]{Contrast(w.Foreground,w.Background,"dialog"),Contrast(Window.Foreground,Window.Background,"shell"),
+					Contrast(tree.Foreground,Window.Background,"tree"),Contrast(((ListBox)Window.FindName("_Navigation")).Foreground,Window.Background,"navigation"),
+					list.Items.Cast<TextBlock>().Min(line=>Contrast(line.Foreground,Window.Background,line.Text))}.Min();
+				Console.WriteLine("PASS "+manager.ActualApplicationTheme+" "+w.Background+" minimum contrast "+min.ToString("F2"));
+			}
+		});
+		Require(manager.ApplicationTheme==null && manager.ActualApplicationTheme==system && (bool)Prop(reader,"InvertColor") && tint.Equals(Prop(reader,"TintColor")),"cancel or reader");
+		Action dark=()=>ConfigDialog(show,delegate(Window w) {
+			((ComboBox)w.FindName("_ThemeBox")).SelectedIndex=2;
+			ConfigClick(w,"_OkButton");
+		});
+		dark();
+		Require(manager.ApplicationTheme==ApplicationTheme.Dark,"confirm dark");
+		var export=Path.GetFullPath("dark.json");
+		Choose(export,()=>SettingsCommand("_SaveOptions"));
+		Require((string)Json.Deserialize<Map>(File.ReadAllText(export))["界面主题"]=="深色","export dark");
+		Choose(Path.GetFullPath("legacy.json"),()=>SettingsCommand("_RestoreOptions"));
+		Require(manager.ApplicationTheme==null,"old import");
+		Choose(export,()=>SettingsCommand("_RestoreOptions"));
+		Require(manager.ApplicationTheme==ApplicationTheme.Dark,"import dark");
 	}
 	static void Toolbar(bool restart) {
 		var bar=(StackPanel)Window.FindName("_GeneralToolbar");
@@ -434,7 +520,9 @@ partial class SaveDocumentTests {
 					case "toolbar": case "toolbarRestart": Toolbar(mode=="toolbarRestart"); break;
 					case "broken": Require(_Error!=null && _Error.Contains(".bak"),"Missing warning"); break;
 					case "locked": Require(_Error!=null && _Error.Contains("不会覆盖"),"Missing lock warning"); break;
-					case "disabled": case "readonly": Window.Left=200; break;
+					case "theme": case "dark": case "light": case "system": ThemeTest(mode); break;
+					case "disabled": ThemeTest(mode); Window.Left=200; break;
+					case "readonly": Window.Left=200; break;
 					case "maximize": Window.WindowState=WindowState.Maximized; break;
 					case "normal": case "max":
 						((ListBox)Window.FindName("_Navigation")).SelectedIndex=2;

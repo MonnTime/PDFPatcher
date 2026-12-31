@@ -52,6 +52,7 @@ namespace PDFPatcher
 			Recent = new RecentItems();
 		}
 		public static bool SaveAppSettings { get; set; }
+		internal static ModernWpf.ApplicationTheme? Theme { get; set; }
 
 		///<summary>获取或指定是否在加载 PDF 文档时仅加载部分文档。</summary>
 		public static bool LoadPartialPdfFile { get; set; }
@@ -219,6 +220,11 @@ namespace PDFPatcher
 			}
 			CheckUpdateDate = conf.CheckUpdateDate;
 			CheckUpdateInterval = conf.CheckUpdateInterval;
+			Theme = conf.Theme switch {
+				"浅色" => ModernWpf.ApplicationTheme.Light,
+				"深色" => ModernWpf.ApplicationTheme.Dark,
+				_ => null
+			};
 			LoadPartialPdfFile = conf.PdfLoadMode == Configuration.OptimalMemoryUsage;
 			if (conf.Recent != null) {
 				Recent = conf.Recent;
@@ -293,6 +299,11 @@ namespace PDFPatcher
 			var s = SaveAppSettings
 				? new ConfigurationSerialization {
 					SaveAppSettings = true,
+					Theme = Theme switch {
+						ModernWpf.ApplicationTheme.Light => "浅色",
+						ModernWpf.ApplicationTheme.Dark => "深色",
+						_ => null
+					},
 					CheckUpdateDate = CheckUpdateDate,
 					CheckUpdateInterval = CheckUpdateInterval,
 					PdfLoadMode = LoadPartialPdfFile ? Configuration.OptimalMemoryUsage : Configuration.OptimalSpeed,

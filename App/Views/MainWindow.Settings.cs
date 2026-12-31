@@ -101,6 +101,7 @@ public partial class MainWindow
 						Common.Dialogs.ShowError("无法加载指定的配置文件。");
 						return;
 					}
+					ModernWpf.ThemeManager.Current.ApplicationTheme = AppContext.Theme;
 					RefreshToolbar();
 					foreach (var page in _Pages.Values.OfType<IResettableControl>()) page.Reload();
 					ExecutePageCommand(Functions.Editor.EditorCommands.ApplyOptions);

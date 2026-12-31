@@ -33,7 +33,7 @@ internal partial class AutoBookmarkWindow : EditorToolWindow
 		public int[] Levels { get; } = Enumerable.Range(1, 10).ToArray();
 		public int Level { get => style.Level; set { if (value is >= 1 and <= 10) style.Level = value; } }
 		public Brush Ink => Bookmark.ForeColor is { A: > 0 } c
-			? new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)) : SystemColors.ControlTextBrush;
+			? new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)) : null;
 	}
 
 	internal AutoBookmarkWindow(Controller controller) {

@@ -83,6 +83,9 @@
 						<Border x:Name="FocusBorder" Grid.ColumnSpan="3" BorderBrush="DodgerBlue" IsHitTestVisible="False"/>
 					</Grid>
 					<HierarchicalDataTemplate.Triggers>
+						<DataTrigger Binding="{Binding Ink}" Value="{x:Null}">
+							<Setter TargetName="Title" Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+						</DataTrigger>
 						<DataTrigger Binding="{Binding Expanded}" Value="True">
 							<Setter TargetName="Arrow" Property="Content" Value="▾"/>
 						</DataTrigger>

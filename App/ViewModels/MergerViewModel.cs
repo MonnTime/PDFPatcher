@@ -45,7 +45,7 @@ internal sealed class MergerViewModel(OperationRunner runner)
 		public System.Windows.FontStyle Style => Item.Bookmark?.IsItalic == true ? System.Windows.FontStyles.Italic : System.Windows.FontStyles.Normal;
 		public System.Windows.Media.Brush Color => Item.Bookmark?.ForeColor is { A: > 0 } c
 			? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(c.A, c.R, c.G, c.B))
-			: System.Windows.SystemColors.ControlTextBrush;
+			: null;
 	}
 
 	internal IEnumerable<Row> Rows(SourceItem parent, int depth = 0) {

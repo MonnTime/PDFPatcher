@@ -15,6 +15,9 @@ namespace PDFPatcher
 		[XmlAttribute("保存程序设置")]
 		public bool SaveAppSettings { get; set; }
 
+		[XmlAttribute("界面主题")]
+		public string Theme { get; set; }
+
 		[XmlAttribute("文档加载模式")]
 		public string PdfLoadMode { get; set; }
 

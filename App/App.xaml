@@ -6,7 +6,20 @@
 	<Application.Resources>
 		<ResourceDictionary>
 			<ResourceDictionary.MergedDictionaries>
-				<ui:ThemeResources />
+				<ui:ThemeResources>
+					<ui:ThemeResources.ThemeDictionaries>
+						<ResourceDictionary x:Key="Light">
+							<SolidColorBrush x:Key="ErrorTextBrush" Color="#A31515"/>
+							<SolidColorBrush x:Key="AlertTextBrush" Color="#006331"/>
+							<SolidColorBrush x:Key="FileTextBrush" Color="#004990"/>
+						</ResourceDictionary>
+						<ResourceDictionary x:Key="Dark">
+							<SolidColorBrush x:Key="ErrorTextBrush" Color="#FFABA5"/>
+							<SolidColorBrush x:Key="AlertTextBrush" Color="#89E6A7"/>
+							<SolidColorBrush x:Key="FileTextBrush" Color="#99D4FF"/>
+						</ResourceDictionary>
+					</ui:ThemeResources.ThemeDictionaries>
+				</ui:ThemeResources>
 				<ui:FluentControlsResources UseCompactResources="False" />
 			</ResourceDictionary.MergedDictionaries>
 		</ResourceDictionary>

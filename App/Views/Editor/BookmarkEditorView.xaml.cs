@@ -44,9 +44,11 @@ internal sealed partial class BookmarkEditorView : UserControl, IBookmarkView
 		public Visibility ArrowVisibility => Children.Count == 0 ? Visibility.Hidden : Visibility.Visible;
 		public FontWeight Weight => (item.TextStyle & D.FontStyle.Bold) != 0 ? FontWeights.Bold : FontWeights.Normal;
 		public FontStyle Style => (item.TextStyle & D.FontStyle.Italic) != 0 ? FontStyles.Italic : FontStyles.Normal;
-		public Brush Background => BrushFor(D.Color.FromArgb(item.MarkerColor),
-			owner._inView == item ? Brushes.LightGoldenrodYellow : Brushes.Transparent);
-		public Brush Ink => BrushFor(item.ForeColor, owner.Tree.Foreground);
+		public Brush Background => item.MarkerColor != 0
+			? BrushFor(D.Color.FromArgb(80, D.Color.FromArgb(item.MarkerColor)), Brushes.Transparent)
+			: owner._inView == item ? InViewBrush : Brushes.Transparent;
+		static readonly Brush InViewBrush = new SolidColorBrush(Color.FromArgb(60, 255, 210, 0));
+		public Brush Ink => BrushFor(item.ForeColor, null);
 		static Brush BrushFor(D.Color color, Brush fallback) {
 			if (color.A == 0) return fallback;
 			var brush = new SolidColorBrush(Color.FromArgb(color.A, color.R, color.G, color.B));

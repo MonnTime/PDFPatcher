@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using ModernWpf;
 
 namespace PDFPatcher.Views.Dialogs;
 
@@ -10,6 +11,10 @@ public partial class AppOptionsDialog : Window
 
 	internal AppOptionsDialog() {
 		InitializeComponent();
+		Closed += (_, _) => ThemeManager.Current.ApplicationTheme = AppContext.Theme;
+		_ThemeBox.SelectedIndex = AppContext.Theme switch {
+			ApplicationTheme.Light => 1, ApplicationTheme.Dark => 2, _ => 0
+		};
 		_AddContextMenuBox.IsChecked = _associated;
 		_DefaultOverwritePdfFileBox.IsChecked = AppContext.Editor.DefaultOverwriteDocument;
 		LoadOptions(AppContext.SaveAppSettings, AppContext.LoadPartialPdfFile, AppContext.Encodings);
@@ -30,7 +35,16 @@ public partial class AppOptionsDialog : Window
 		Select(_FontNameEncodingBox, encodings.FontNameEncodingName);
 	}
 
-	void Reset(object sender, RoutedEventArgs e) => LoadOptions(true, false, new EncodingOptions());
+	void PreviewTheme(object sender, SelectionChangedEventArgs e) {
+		ThemeManager.Current.ApplicationTheme = _ThemeBox.SelectedIndex switch {
+			1 => ApplicationTheme.Light, 2 => ApplicationTheme.Dark, _ => null
+		};
+	}
+
+	void Reset(object sender, RoutedEventArgs e) {
+		_ThemeBox.SelectedIndex = 0;
+		LoadOptions(true, false, new EncodingOptions());
+	}
 
 	void Accept(object sender, RoutedEventArgs e) {
 		if (_CreateShortcut.IsChecked == true) {
@@ -50,6 +64,7 @@ public partial class AppOptionsDialog : Window
 			TextEncodingName = (string)_TextEncodingBox.SelectedItem,
 			FontNameEncodingName = (string)_FontNameEncodingBox.SelectedItem
 		};
+		AppContext.Theme = ThemeManager.Current.ApplicationTheme;
 		DialogResult = true;
 	}
 }

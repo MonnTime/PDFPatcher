@@ -3,7 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Media;
 
 namespace PDFPatcher.Views.Controls
 {
@@ -12,10 +11,6 @@ namespace PDFPatcher.Views.Controls
 	/// </summary>
 	public partial class LogView : UserControl
 	{
-		static readonly Brush ErrorBrush = Brushes.Red;
-		static readonly Brush AlertBrush = Brushes.Green;
-		static readonly Brush FileBrush = Brushes.Blue;
-
 		public LogView() {
 			InitializeComponent();
 		}
@@ -32,19 +27,18 @@ namespace PDFPatcher.Views.Controls
 			if (message == null) {
 				return;
 			}
-			Brush brush = null;
-			switch (category) {
-				case Tracker.Category.Error: brush = ErrorBrush; break;
-				case Tracker.Category.Alert: brush = AlertBrush; break;
-				case Tracker.Category.InputFile:
-				case Tracker.Category.OutputFile: brush = FileBrush; break;
-			}
+			var brush = category switch {
+				Tracker.Category.Error => "ErrorTextBrush",
+				Tracker.Category.Alert => "AlertTextBrush",
+				Tracker.Category.InputFile or Tracker.Category.OutputFile => "FileTextBrush",
+				_ => null
+			};
 			var line = new TextBlock {
 				Text = DateTime.Now.ToString("HH:mm:ss") + "  " + message,
 				TextWrapping = TextWrapping.Wrap
 			};
 			if (brush != null) {
-				line.Foreground = brush;
+				line.SetResourceReference(TextBlock.ForegroundProperty, brush);
 			}
 			if (category is Tracker.Category.Alert or Tracker.Category.ImportantMessage) LinkOutput(line);
 			_List.Items.Add(line);
@@ -61,6 +55,7 @@ namespace PDFPatcher.Views.Controls
 			var path = text.Substring(start, end - start);
 			if (path.Length < 3 || path[1] != ':' || path[2] != '\\' || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return;
 			var link = new Hyperlink(new Run(path));
+			link.SetResourceReference(Hyperlink.ForegroundProperty, "FileTextBrush");
 			link.Click += (_, _) => {
 				try {
 					if (Directory.Exists(path) || File.Exists(path) && Path.GetExtension(path).ToLowerInvariant()

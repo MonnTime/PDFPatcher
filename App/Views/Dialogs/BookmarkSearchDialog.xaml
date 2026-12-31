@@ -1,4 +1,5 @@
 <Window x:Class="PDFPatcher.Views.Dialogs.BookmarkSearchDialog" x:ClassModifier="internal"
+	Style="{DynamicResource {x:Type Window}}"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	Title="查找和替换书签" Width="540" MinWidth="500" SizeToContent="Height"

@@ -17,6 +17,9 @@ internal class EditorToolWindow : Window
 	bool _closing;
 
 	protected EditorToolWindow() {
+		// 保留原生工具窗边框、标题栏和客户区拖动坐标。
+		SetResourceReference(BackgroundProperty, "ApplicationPageBackgroundThemeBrush");
+		SetResourceReference(ForegroundProperty, "SystemControlForegroundBaseHighBrush");
 		ShowInTaskbar = false;
 		WindowStyle = WindowStyle.ToolWindow;
 		ResizeMode = ResizeMode.NoResize;
