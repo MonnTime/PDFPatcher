@@ -22,7 +22,11 @@ class EditorPageTests : SaveDocumentTests {
 		app.InitializeComponent();
 		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
 			try { Integration(app.MainWindow); }
-			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
+			catch(Exception ex) {
+				Console.Error.WriteLine(ex);
+				try { ReleaseEditor(); }
+				finally { app.Shutdown(1); }
+			}
 		}));
 		return app.Run();
 	}
@@ -33,6 +37,13 @@ partial class SaveDocumentTests {
 	static object viewer,tree;
 	static PdfInfoXmlDocument document;
 	static bool? wait;
+	protected static void ReleaseEditor() {
+		if(editor==null || editor.IsDisposed)return;
+		bool stopped=false;
+		Call(editor,"CloseWhenIdle",new Action(()=>stopped=true));
+		Until(()=>stopped);
+		editor.Dispose();
+	}
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
 		Require(message.Contains("任务尚未结束"),"unexpected dirty editor");
 		return wait;
@@ -77,13 +88,65 @@ partial class SaveDocumentTests {
 		}
 		Require(seen && _Error==null,"dialog "+name);
 	}
+	static void Press(Window w,string name) {
+		((Button)w.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+	}
+	static void Input(Action run,Action<Window> check) {
+		Exception error=null;
+		bool seen=false;
+		Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+			var w=Application.Current.Windows.Cast<Window>().SingleOrDefault(x=>x.GetType().Name=="BookmarkInputDialog");
+			if(w==null)return;
+			seen=true;
+			try { check(w); }
+			catch(Exception ex) { error=ex; }
+			finally { if(w.IsVisible)w.Close(); }
+		}));
+		run();
+		if(error!=null)throw error;
+		Require(seen,"WPF input");
+	}
+	static void InputTests() {
+		var before=document.OuterXml;
+		foreach(string cmd in new[]{"坐标缩放","_ChangeCoordinates","_ShiftMultiPageNumber","_ShiftMultiPageNumberTakeFollowing"}) {
+			Input(()=>editor.ExecuteCommand(cmd),delegate(Window w) {
+				Require(w.Owner==Window,"owner");
+				if(cmd.Contains("Shift"))Require(((CheckBox)w.FindName("_Following")).IsChecked==cmd.EndsWith("Following"),"shift default");
+			});
+			Require(before==document.OuterXml && !editor.IsDirty,"cancel "+cmd);
+		}
+		foreach(string value in new[]{"1.5","保持不变","-1000","1000","299999","-299999"}) {
+			bool zoom=value=="1.5" || value=="保持不变";
+			bool coordinate=value.EndsWith("1000");
+			var cmd=zoom?"坐标缩放":coordinate?"_ChangeCoordinates":"_ShiftMultiPageNumber";
+			Call(tree,"SelectObject",document.Bookmarks[1]);
+			Input(()=>editor.ExecuteCommand(cmd),delegate(Window w) {
+				Action<string> set=delegate(string text) {
+					if(zoom)((ComboBox)w.FindName("_Rate")).Text=text;
+					else ((TextBox)w.FindName(coordinate?"_Amount":"_Pages")).Text=text;
+					Press(w,"_Accept");
+				};
+				if(coordinate)((RadioButton)w.FindName("_Absolute")).IsChecked=true;
+				set("");
+				Require(w.IsVisible,"reject empty");
+				set(zoom?"NaN":coordinate?"1000.01":"-300000");
+				Require(w.IsVisible,"reject invalid");
+				set(value);
+				Require(!w.IsVisible && w.DialogResult==true,"accept "+value);
+			});
+			var item=(BookmarkElement)document.Bookmarks[1];
+			if(value=="1.5")Require(item.GetAttribute("比例")=="1.5","zoom applied");
+			if(coordinate)Require(item.GetAttribute("上")==value,"coordinate applied");
+			if(value=="299999")Require(item.GetAttribute("页码")=="300004","shift applied");
+			if(editor.IsDirty)editor.ExecuteCommand("_Undo");
+			Require(!editor.IsDirty && before==document.OuterXml,"undo "+value);
+		}
+		Console.WriteLine("PASS input boundaries, cancellation and undo");
+	}
 	static void CommandsTest() {
 		Call(tree,"SelectObject",document.Bookmarks[1]);
 		Dismiss("_BookmarkAction","ActionEditorForm");
-		Dismiss("坐标缩放","ZoomRateEntryForm");
-		Dismiss("_ChangeCoordinates","NewCoordinateEntryForm");
-		Dismiss("_ShiftMultiPageNumber","ShiftPageNumberEntryForm");
-		Dismiss("_ShiftMultiPageNumberTakeFollowing","ShiftPageNumberEntryForm");
+		InputTests();
 		Dismiss("_Properties","DocumentInfoForm");
 		Pin(1,60,60);
 		editor.ExecuteCommand("_PageProperties");
@@ -168,6 +231,32 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_AutoBookmarkLevel1");
 		auto=(WF.Form)Field(editor,"_autoBookmarkForm");
 		Require(auto.Visible && ((WF.ListView)Field(auto,"_BookmarkConditionBox")).Items.Count>0,"auto style");
+		var styles=(WF.ListView)Field(auto,"_BookmarkConditionBox");
+		styles.Items[0].Selected=true;
+		var style=Prop(styles,"SelectedObject");
+		var menu=(WF.ToolStripDropDownItem)Field(auto,"_SetPatternMenu");
+		var custom=menu.DropDownItems.Cast<WF.ToolStripItem>().Single(i=>Object.Equals(i.Tag,"CustomPattern"));
+		Action pattern=()=>Call(auto,"_SetPattern_DropDownItemClicked",menu,new WF.ToolStripItemClickedEventArgs(custom));
+		Input(pattern,delegate(Window w) {
+			Require(new System.Windows.Interop.WindowInteropHelper(w).Owner==auto.Handle,"pattern owner");
+			((TextBox)w.FindName("_Expression")).Text="[";
+			Press(w,"_Accept");
+			Require(w.IsVisible,"invalid pattern");
+			((TextBox)w.FindName("_Expression")).Text=".*";
+			((CheckBox)w.FindName("_Case")).IsChecked=true;
+			Press(w,"_Accept");
+		});
+		var savedPattern=(MatchPattern)Field(style,"MatchPattern");
+		Require(savedPattern.Text==".*" && savedPattern.MatchCase,"pattern applied");
+		Input(pattern,delegate(Window w) { ((TextBox)w.FindName("_Expression")).Text="cancel"; });
+		Require(savedPattern==Field(style,"MatchPattern"),"pattern cancel");
+		Input(pattern,delegate(Window w) {
+			var box=(TextBox)w.FindName("_Expression");
+			Require(box.Text==".*","pattern reopen");
+			box.Clear();
+			Press(w,"_Accept");
+		});
+		Require(Field(style,"MatchPattern")==null,"clear pattern");
 		((WF.CheckBox)Field(auto,"_KeepExistingBookmarksBox")).Checked=false;
 		((WF.Button)Field(auto,"_AutoBookmarkButton")).PerformClick();
 		Require(editor.IsDirty && document.Bookmarks.Count==12,"generated 12");
@@ -257,13 +346,53 @@ partial class SaveDocumentTests {
 	}
 	static void SearchAndCopy() {
 		editor.ExecuteCommand("_SearchReplace");
-		var search=(WF.Form)Field(editor,"_searchForm");
-		((WF.Control)Field(search,"_SearchTextBox")).Text="Chapter";
-		((WF.Button)Field(search,"_SearchButton")).PerformClick();
+		var search=(Window)Field(editor,"_searchForm");
+		editor.ExecuteCommand("_SearchReplace");
+		Require(search.Owner==Window && search==Field(editor,"_searchForm"),"search owner and reuse");
+		var query=(ComboBox)search.FindName("_Query");
+		var text=(ComboBox)search.FindName("_Text");
+		text.Text="Section";
+		Press(search,"_Replace");
+		Require(!editor.IsDirty && ((TextBlock)search.FindName("_Result")).Text.Length>0,"empty query");
+		((RadioButton)search.FindName("_Regex")).IsChecked=true;
+		query.Text="[";
+		Press(search,"_Replace");
+		Require(!editor.IsDirty && ((TextBlock)search.FindName("_Result")).Text.Contains("失败"),"bad regex");
+		((RadioButton)search.FindName("_XPath")).IsChecked=true;
+		query.Text="[";
+		Press(search,"_Find");
+		Require(!editor.IsDirty && ((TextBlock)search.FindName("_Result")).Text.Contains("失败"),"bad XPath");
+		query.Text="@文本='Chapter5'";
+		Press(search,"_Find");
+		Require(!(bool)((Button)search.FindName("_Replace")).IsEnabled && (int)Prop(tree,"SelectionCount")==1,"XPath");
+		((RadioButton)search.FindName("_Regex")).IsChecked=true;
+		query.Text="^Chapter[59]$";
+		Press(search,"_Next");
+		Require(Prop(tree,"FirstSelected")==document.Bookmarks[2],"next");
+		Press(search,"_Replace");
+		Require(((BookmarkElement)document.Bookmarks[2]).Title=="Section" && ((BookmarkElement)document.Bookmarks[1]).Title=="Chapter5","selection only");
+		editor.ExecuteCommand("_Undo");
+		((RadioButton)search.FindName("_Normal")).IsChecked=true;
+		((CheckBox)search.FindName("_Full")).IsChecked=true;
+		((CheckBox)search.FindName("_Case")).IsChecked=true;
+		foreach(var miss in new[]{"chapter5","Chapter"}) {
+			query.Text=miss;
+			Press(search,"_Find");
+			Require(((TextBlock)search.FindName("_Result")).Text.Contains("没有找到"),"strict match "+miss);
+		}
+		query.Text="Chapter5";
+		Press(search,"_Find");
+		Require(Prop(tree,"FirstSelected")==document.Bookmarks[1],"strict match");
+		((CheckBox)search.FindName("_Full")).IsChecked=false;
+		((CheckBox)search.FindName("_Case")).IsChecked=false;
+		query.Text="Chapter";
+		Press(search,"_Find");
 		Require((int)Prop(tree,"SelectionCount")==3,"search all");
-		((WF.Control)Field(search,"_ReplaceTextBox")).Text="Section";
-		((WF.Button)Field(search,"_ReplaceButton")).PerformClick();
+		Call(tree,"SelectObject",document.Bookmarks[1]);
+		((RadioButton)search.FindName("_All")).IsChecked=true;
+		Press(search,"_Replace");
 		Require(editor.IsDirty && ((BookmarkElement)document.Bookmarks[2]).Title=="Section9","replace");
+		Require(query.Items.Contains("Chapter") && text.Items.Contains("Section"),"history");
 		search.Close();
 		editor.ExecuteCommand("_Undo");
 		Require(!editor.IsDirty,"undo search");
@@ -275,7 +404,16 @@ partial class SaveDocumentTests {
 		Require(WF.Clipboard.GetText().Contains("Chapter5"),"system copy");
 		Edit(editor,"After copy");
 		var first=editor;
+		editor.ExecuteCommand("_SearchReplace");
+		search=(Window)Field(editor,"_searchForm");
+		((ComboBox)search.FindName("_Query")).Text="Chapter";
+		((ComboBox)search.FindName("_Text")).Text="stale";
+		var old=document.OuterXml;
 		Open(Sample("other.pdf","other",5));
+		Require(!search.IsVisible && Field(first,"_searchForm")==null,"search closed on switch");
+		var current=document.OuterXml;
+		Press(search,"_Replace");
+		Require(document.OuterXml==current && ((PdfInfoXmlDocument)Prop(Prop(Field(first,"_controller"),"Model"),"Document")).OuterXml==old,"no stale replacement");
 		editor.ExecuteCommand("_Paste");
 		Require(document.Bookmarks.Count==1 && ((BookmarkElement)document.Bookmarks[0]).Title=="Chapter5","snapshot");
 		editor.ExecuteCommand("_Undo");

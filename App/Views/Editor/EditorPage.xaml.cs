@@ -99,7 +99,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	public void Dispose() {
 		if (IsDisposed) return;
 		IsDisposed = true;
-		_searchForm?.Dispose();
+		_searchForm?.Close();
 		_insertForm?.Dispose();
 		_pageForm?.Dispose();
 		_labelForm?.Dispose();
@@ -113,7 +113,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 		Deselected?.Invoke(this, EventArgs.Empty);
 	}
 	void CloseTools() {
-		if (_searchForm?.Visible == true) _searchForm.Close();
+		_searchForm?.Close();
 		if (_insertForm?.Visible == true) _insertForm.Hide();
 		if (_pageForm?.Visible == true) _pageForm.Close();
 		if (_labelForm?.Visible == true) _labelForm.Close();
@@ -126,7 +126,12 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	bool IEditView.InsertBeforeCurrent => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
 	bool IEditView.CanUndo { set { _UndoButton.IsEnabled = value; UpdateState(); } }
 	void IEditView.ResetUndoMenu() => _UndoButton.IsEnabled = false;
-	bool IEditView.EditingEnabled { set => IsEnabled = value; }
+	bool IEditView.EditingEnabled {
+		set {
+			if (!value) _searchForm?.Close();
+			IsEnabled = value;
+		}
+	}
 	bool IEditView.ReaderEnabled {
 		set {
 			ReaderTools.IsEnabled = _ViewerBox.IsEnabled = value;

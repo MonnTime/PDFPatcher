@@ -273,6 +273,31 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 		Target("default.xml");
 		tabs.SelectedIndex=2;
 		Modal("Import_Click",delegate(Window w) {
+			((DataGrid)w.FindName("_Fonts")).SelectedIndex=-1;
+			w.GetType().GetMethod("Ok_Click",Instance).Invoke(w,new object[]{null,null});
+			Require(_Error!=null && w.IsVisible,"no font selected");
+			_Error=null;
+			((DataGrid)w.FindName("_Fonts")).SelectedIndex=0;
+		});
+		Require(Rows("_Rules").Count==0,"cancel font import");
+		foreach(int mode in new[]{1,2}) {
+			Modal("Import_Click",delegate(Window w) {
+				((ComboBox)w.FindName("_Mode")).SelectedIndex=mode;
+				((CheckBox)w.FindName("_Size")).IsChecked=false;
+				((DataGrid)w.FindName("_Fonts")).SelectedIndex=0;
+				w.GetType().GetMethod("Ok_Click",Instance).Invoke(w,new object[]{null,null});
+			});
+			var font=(C.FontNameCondition)((Rule)Rows("_Rules")[0]).Condition;
+			Require(!font.MatchFullName && !String.IsNullOrEmpty(font.FontName),"font without size");
+			Rows("_Rules").Clear();
+		}
+		Modal("Add_Click",delegate(Window w) {
+			w.GetType().GetMethod("Ok_Click",Instance).Invoke(w,new object[]{null,null});
+			Require(_Error!=null && w.IsVisible,"empty rule");
+			_Error=null;
+		});
+		Require(Rows("_Rules").Count==0,"cancel empty rule");
+		Modal("Import_Click",delegate(Window w) {
 			var fonts=(DataGrid)w.FindName("_Fonts");
 			Require(fonts.Items.Count>=3,"font rows");
 			fonts.SelectedIndex=0;

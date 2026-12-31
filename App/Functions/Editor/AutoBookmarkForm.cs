@@ -7,6 +7,7 @@ using CLR;
 using PDFPatcher.Common;
 using PDFPatcher.Functions.Editor;
 using PDFPatcher.Model;
+using PDFPatcher.Views.Dialogs;
 
 namespace PDFPatcher.Functions;
 
@@ -117,13 +118,9 @@ sealed partial class AutoBookmarkForm : DraggableForm
 					return;
 				case "CustomPattern":
 					p = (_BookmarkConditionBox.SelectedObject as EditModel.AutoBookmarkSettings)?.MatchPattern;
-					this.ShowDialog<CustomPatternForm>(f => {
-						if (p != null) {
-							f.Pattern = p.Text;
-							f.MatchCase = p.MatchCase;
-							f.FullMatch = p.FullMatch;
-						}
-					}, f => SetMatchPatternToSelectedBookmarkStyles(f.Pattern.Length != 0 ? new MatchPattern(f.Pattern, f.MatchCase, f.FullMatch, true) : null));
+					var dialog = new BookmarkInputDialog(BookmarkInputDialog.Input.Pattern, pattern: p);
+					new System.Windows.Interop.WindowInteropHelper(dialog).Owner = Handle;
+					if (dialog.ShowDialog() == true) SetMatchPatternToSelectedBookmarkStyles(dialog.Pattern);
 					return;
 			}
 		}

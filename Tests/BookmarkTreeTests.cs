@@ -281,9 +281,11 @@ class BookmarkTreeTests : ExtractPageTests {
 		var method=type.GetMethod("Create",BindingFlags.NonPublic|BindingFlags.Static);
 		var matcher=method.Invoke(null,new object[]{"Item 39",Enum.ToObject(method.GetParameters()[1].ParameterType,0),true,false});
 		Require(((IList)Call("SearchBookmarks",matcher)).Count==11 && Count==11,"search");
-		using(var form=(WF.Form)Activator.CreateInstance(Product.GetType("PDFPatcher.Functions.SearchBookmarkForm"),Instance,null,new[]{controller},null)) {
-			Require((int)Invoke(form,"ReplaceBookmarks",true,matcher,"Match")==11,"replace");
-		}
+		var form=(Window)Activator.CreateInstance(Product.GetType("PDFPatcher.Views.Dialogs.BookmarkSearchDialog"),Instance,null,
+			new object[]{controller,new Func<bool>(()=>true)},null);
+		((ComboBox)form.FindName("_Text")).Text="Match";
+		Require((int)Invoke(form,"Replace",matcher)==11,"replace");
+		form.Close();
 	}
 	static void DialogsTest() {
 		Run("_SearchReplace");

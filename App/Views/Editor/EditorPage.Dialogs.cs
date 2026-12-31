@@ -12,6 +12,7 @@ using PDFPatcher.Functions.Editor;
 using PDFPatcher.Model;
 using PDFPatcher.Processor;
 using PDFPatcher.Services;
+using PDFPatcher.Views.Dialogs;
 
 namespace PDFPatcher.Views.Editor;
 
@@ -19,7 +20,7 @@ namespace PDFPatcher.Views.Editor;
 public sealed partial class EditorPage
 {
 	IntPtr IWin32Window.Handle => new WindowInteropHelper(System.Windows.Application.Current.MainWindow).Handle;
-	SearchBookmarkForm _searchForm;
+	BookmarkSearchDialog _searchForm;
 	InsertBookmarkForm _insertForm;
 	float _insertX;
 	InsertPageLabelForm _labelForm;
@@ -73,17 +74,16 @@ public sealed partial class EditorPage
 		return dialog.FileName;
 	}
 	string IEditView.ChooseZoom() {
-		using var form = new ZoomRateEntryForm();
-		return form.ShowDialog(this) == DialogResult.OK ? form.ZoomRate : null;
+		var dialog = new BookmarkInputDialog(BookmarkInputDialog.Input.Zoom) { Owner = System.Windows.Window.GetWindow(this) };
+		return dialog.ShowDialog() == true ? dialog.Zoom : null;
 	}
 	(string, float, bool, bool)? IEditView.ChooseCoordinates() {
-		using var form = new NewCoordinateEntryForm();
-		return form.ShowDialog(this) == DialogResult.OK
-			? (form.CoordinateName, form.AdjustmentValue, form.IsAbsolute, form.IsProportional) : null;
+		var dialog = new BookmarkInputDialog(BookmarkInputDialog.Input.Coordinates) { Owner = System.Windows.Window.GetWindow(this) };
+		return dialog.ShowDialog() == true ? dialog.Coordinates : null;
 	}
 	(int, bool)? IEditView.ChoosePageShift(bool following) {
-		using var form = new ShiftPageNumberEntryForm { TakeFollowing = following };
-		return form.ShowDialog(this) == DialogResult.OK ? (form.ShiftNumber, form.TakeFollowing) : null;
+		var dialog = new BookmarkInputDialog(BookmarkInputDialog.Input.Shift, following) { Owner = System.Windows.Window.GetWindow(this) };
+		return dialog.ShowDialog() == true ? dialog.Shift : null;
 	}
 	void IEditView.ShowReaderOptions() {
 		using var form = new ReaderOptionForm();
@@ -107,9 +107,14 @@ public sealed partial class EditorPage
 		_pageForm.Activate();
 	}
 	void IEditView.ShowSearch() {
-		if (_searchForm?.IsDisposed != false) _searchForm = new SearchBookmarkForm(_controller);
-		if (!_searchForm.Visible) _searchForm.Show(this);
-		_searchForm.BringToFront();
+		if (_searchForm == null) {
+			var document = _controller.Model.Document;
+			_searchForm = new BookmarkSearchDialog(_controller, () => IsVisible && IsEnabled && !IsDisposed && !IsBusy
+				&& document == _controller.Model.Document && FinishEditing()) { Owner = System.Windows.Window.GetWindow(this) };
+			_searchForm.Closed += (_, _) => _searchForm = null;
+			_searchForm.Show();
+		}
+		else _searchForm.Activate();
 	}
 	void IEditView.ShowAutoBookmark() {
 		if (_autoBookmarkForm?.IsDisposed != false) _autoBookmarkForm = new AutoBookmarkForm(_controller);

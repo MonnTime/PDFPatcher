@@ -201,6 +201,7 @@
 						<Button x:Name="_ListFonts" Content="列出文档字体…" Click="ListFonts_Click" Margin="0,0,8,0" />
 						<Button Content="添加替换" Click="AddFont_Click" />
 						<Button Content="删除所选" Click="RemoveFont_Click" Margin="8,0" />
+						<Button x:Name="_Characters" Content="编辑替换字符…" Click="Characters_Click" IsEnabled="{Binding ElementName=_Fonts, Path=IsEnabled}"/>
 					</WrapPanel>
 					<DataGrid x:Name="_Fonts" IsEnabled="{Binding ElementName=_Substitute, Path=IsChecked}" MinColumnWidth="90">
 						<DataGrid.ContextMenu>

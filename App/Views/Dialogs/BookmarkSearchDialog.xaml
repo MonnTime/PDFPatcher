@@ -1,0 +1,34 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.BookmarkSearchDialog" x:ClassModifier="internal"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	Title="查找和替换书签" Width="540" MinWidth="500" SizeToContent="Height"
+	ShowInTaskbar="False" WindowStartupLocation="CenterOwner" KeyDown="OnKey">
+	<StackPanel Margin="20,14">
+		<Label Content="查找(_F)" Target="{Binding ElementName=_Query}"/>
+		<ComboBox x:Name="_Query" IsEditable="True" IsTextSearchEnabled="False"/>
+		<StackPanel Orientation="Horizontal" Margin="0,8">
+			<RadioButton x:Name="_Normal" Content="普通文本" IsChecked="True"/>
+			<RadioButton x:Name="_Regex" Content="正则表达式" Margin="20,0"/>
+			<RadioButton x:Name="_XPath" Content="XPath"/>
+		</StackPanel>
+		<StackPanel x:Name="_Options" Orientation="Horizontal">
+			<CheckBox x:Name="_Case" Content="区分大小写"/>
+			<CheckBox x:Name="_Full" Content="匹配全文" Margin="20,0"/>
+		</StackPanel>
+		<StackPanel x:Name="_Replacement">
+			<Label Content="替换为(_R)" Target="{Binding ElementName=_Text}"/>
+			<ComboBox x:Name="_Text" IsEditable="True" IsTextSearchEnabled="False"/>
+			<StackPanel Orientation="Horizontal" Margin="0,8">
+				<RadioButton x:Name="_Selection" Content="仅选中的书签" IsChecked="True"/>
+				<RadioButton x:Name="_All" Content="全部书签" Margin="20,0"/>
+			</StackPanel>
+		</StackPanel>
+		<TextBlock x:Name="_Result" TextWrapping="Wrap" MinHeight="24" Margin="0,4,0,10"/>
+		<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+			<Button x:Name="_Find" Content="查找全部" IsDefault="True" Click="Run" MinWidth="90"/>
+			<Button x:Name="_Next" Content="查找下一个" Click="Run" Margin="8,0" MinWidth="100"/>
+			<Button x:Name="_Replace" Content="替换" Click="Run" MinWidth="80"/>
+			<Button Content="关闭" Click="Close_Click" Margin="8,0,0,0" MinWidth="80"/>
+		</StackPanel>
+	</StackPanel>
+</Window>

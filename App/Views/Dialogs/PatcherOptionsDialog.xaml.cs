@@ -245,6 +245,14 @@ public partial class PatcherOptionsDialog : Window
 		Add(_Fonts, new FontSubstitution());
 	}
 	void RemoveFont_Click(object sender, RoutedEventArgs e) => Remove(_Fonts);
+	void Characters_Click(object sender, RoutedEventArgs e) {
+		if (!_Fonts.CommitEdit(DataGridEditingUnit.Row, true)) return;
+		if (_Fonts.SelectedItem is not FontSubstitution font) {
+			Common.Dialogs.ShowError("请先选择要编辑的字体。");
+			return;
+		}
+		if (new FontCharactersDialog(font) { Owner = this }.ShowDialog() == true) _Fonts.Items.Refresh();
+	}
 	void CopyFont_Click(object sender, RoutedEventArgs e) => _CopiedFont = (_Fonts.SelectedItem as FontSubstitution)?.Substitution;
 	void PasteFont_Click(object sender, RoutedEventArgs e) {
 		if (String.IsNullOrEmpty(_CopiedFont) || !_Fonts.CommitEdit(DataGridEditingUnit.Row, true)) return;

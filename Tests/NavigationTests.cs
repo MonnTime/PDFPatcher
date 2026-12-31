@@ -41,9 +41,9 @@ partial class SaveDocumentTests {
 		}
 	}
 	static void Click(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
-	static WF.Form Search(EditorControl editor) {
+	static Window Search(EditorControl editor) {
 		editor.ExecuteCommand("_SearchReplace");
-		return WF.Application.OpenForms.Cast<WF.Form>().Single(f=>f.GetType().Name=="SearchBookmarkForm" && f.Visible);
+		return Window.OwnedWindows.Cast<Window>().Single(f=>f.GetType().Name=="BookmarkSearchDialog" && f.IsVisible);
 	}
 	protected static void TestNavigation(Window window) {
 		Window=window;
@@ -72,8 +72,8 @@ partial class SaveDocumentTests {
 		var extract=(FrameworkElement)body.Content;
 		var source=(FilePickerBox)extract.FindName("_Source");
 		Console.WriteLine("font {0}->{1}, left={2}, search={3}, source={4}, status={5}, filter={6}",
-			size,list.FontSize,left,search.Visible,source.Text,status.Text,dialog.Filter);
-		Require(left==1 && !search.Visible && source.Files.SequenceEqual(new[]{a}) && status.Text!=a,"Leave");
+			size,list.FontSize,left,search.IsVisible,source.Text,status.Text,dialog.Filter);
+		Require(left==1 && !search.IsVisible && source.Files.SequenceEqual(new[]{a}) && status.Text!=a,"Leave");
 		Require(list.FontSize*72/96==19 && dialog.Filter.Contains("*.pdf") && dialog.DefaultExt=="pdf","Options/filter");
 		Require(reset.IsEnabled && main.AcceptButton==null,"Reset/default");
 		Choose(b,()=>Click(open));
@@ -92,7 +92,7 @@ partial class SaveDocumentTests {
 			Require(status.Text==a && !reset.IsEnabled,"Restore editor");
 			search=Search(editor);
 			nav.SelectedIndex=4;
-			Require(left==i+2 && !search.Visible && source.Text==b && target.Text=="keep.pdf","Repeated switch");
+			Require(left==i+2 && !search.IsVisible && source.Text==b && target.Text=="keep.pdf","Repeated switch");
 			editor.DocumentPath=a;
 			Require(status.Text!=a,"Hidden editor");
 			var handlers=(Delegate)typeof(EditorControl).GetField("Deselected",Instance).GetValue(editor);
@@ -138,7 +138,7 @@ partial class SaveDocumentTests {
 		search=Search(second);
 		docs.SelectedIndex=0;
 		docs.SelectedIndex=0;
-		Require(!search.Visible && status.Text==a && changes.SequenceEqual(new[]{"left","selected"}),"Document notifications");
+		Require(!search.IsVisible && status.Text==a && changes.SequenceEqual(new[]{"left","selected"}),"Document notifications");
 		second.Deselected-=leave;
 		for(int round=0;round<2;round++) {
 			for(int i=0;i<12;i++) {

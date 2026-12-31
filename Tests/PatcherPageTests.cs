@@ -113,6 +113,37 @@ class PatcherPageTests : ExtractPageTests, IDialogService {
 		Click(settings.FindName("_ListFonts"));
 		if(error!=null)throw error;
 		Require(((PatcherOptions)settings.DataContext).FontSubstitutions.Count>0,"font import");
+		((CheckBox)settings.FindName("_Substitute")).SetCurrentValue(CheckBox.IsCheckedProperty,true);
+		var grid=(DataGrid)settings.FindName("_Fonts");
+		grid.SelectedIndex=0;
+		var font=(FontSubstitution)grid.SelectedItem;
+		foreach(bool apply in new[]{true,false}) {
+			settings.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+				var w=settings.OwnedWindows.Cast<Window>().Single();
+				try {
+					var original=(TextBox)w.FindName("_Original");
+					var replacement=(TextBox)w.FindName("_Substitute");
+					if(apply) {
+						original.Text="甲乙丙";
+						replacement.Text="ABC";
+						original.Select(1,2);
+						Require(replacement.SelectedText=="BC","aligned selection");
+						Click(w.FindName("_Accept"));
+					}
+					else {
+						Require(original.Text=="甲乙丙" && replacement.Text=="ABC","reopen characters");
+						replacement.Clear();
+						original.Select(2,1);
+						Require(replacement.SelectionLength==0,"short replacement");
+					}
+				}
+				catch(Exception ex) { error=ex; }
+				finally { if(w.IsVisible)w.Close(); }
+			}));
+			Click(settings.FindName("_Characters"));
+			if(error!=null)throw error;
+			Require(font.OriginalCharacters=="甲乙丙" && font.SubstituteCharacters=="ABC","character edit/cancel");
+		}
 	}
 	static void CloseDuringPatch() {
 		((ListBox)Shell.FindName("_Navigation")).SelectedIndex=0;

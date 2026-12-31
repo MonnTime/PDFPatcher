@@ -1,0 +1,17 @@
+<Window x:Class="PDFPatcher.Views.Dialogs.FontCharactersDialog" x:ClassModifier="internal"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	Title="编辑替换字符" Width="510" MinWidth="370" SizeToContent="Height"
+	ShowInTaskbar="False" WindowStartupLocation="CenterOwner" FocusManager.FocusedElement="{Binding ElementName=_Original}">
+	<StackPanel Margin="20,16">
+		<TextBlock Text="按位置逐字替换。两行长度不同时，只替换能配对的字符。" TextWrapping="Wrap"/>
+		<Label Content="原字符" Target="{Binding ElementName=_Original}"/>
+		<TextBox x:Name="_Original" IsInactiveSelectionHighlightEnabled="True"/>
+		<Label Content="替换字符" Target="{Binding ElementName=_Substitute}"/>
+		<TextBox x:Name="_Substitute" IsInactiveSelectionHighlightEnabled="True"/>
+		<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+			<Button x:Name="_Accept" Content="确定" IsDefault="True" MinWidth="80" Click="Accept"/>
+			<Button Content="取消" IsCancel="True" Margin="8,0,0,0" MinWidth="80"/>
+		</StackPanel>
+	</StackPanel>
+</Window>
