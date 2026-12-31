@@ -96,6 +96,7 @@ internal sealed partial class BookmarkEditorView
 	}
 	void EditKeyDown(object sender, KeyEventArgs e) {
 		if (_editing == null) return;
+		if (!_editPage && InlineTextEdit.HandleEnter(e)) return;
 		if (e.Key == Key.Escape) CancelCellEdit();
 		else if (e.Key == Key.Enter || e.Key == Key.Tab) {
 			var item = _editing.Item;

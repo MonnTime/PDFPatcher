@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
@@ -21,6 +22,18 @@ class ExtractPageTests : IDialogService
 	static ExtractPagesPage _Page;
 	protected static object _Runner;
 	protected static string _Error;
+	protected static void EditLines(TextBox box) {
+		box.Text="第一行替换第二行";
+		box.Select(3,2);
+		foreach(bool shift in new[]{true,false}) {
+			var key=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(box),0,Key.Enter) {
+				RoutedEvent=Keyboard.PreviewKeyDownEvent
+			};
+			WithModifier(shift,()=>box.RaiseEvent(key));
+			Require(key.Handled && box.Text=="第一行\r\n第二行","multiline "+shift+" "+box.Text);
+			if(shift) Require(box.IsVisible && box.CaretIndex==5,"still editing");
+		}
+	}
 	[DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
 	[DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
 	protected static void WithModifier(bool shift,Action action) {

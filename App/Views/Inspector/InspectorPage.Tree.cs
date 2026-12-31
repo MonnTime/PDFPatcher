@@ -235,6 +235,10 @@ public partial class InspectorPage
 		e.Cancel = item.Value?.TypeKind is not (Kind.Integer or Kind.Float or Kind.Name or Kind.String or Kind.Boolean)
 			|| item.Parent?.Value?.UnderlyingObject is not (PdfArray or PdfDictionary);
 	}
+	void EditKey(object sender, KeyEventArgs e) {
+		if (((TextBox)sender).DataContext is Node { Item.Value: PdfString })
+			InlineTextEdit.HandleEnter(e, FinishEditing);
+	}
 	void PrepareEdit(object sender, RoutedEventArgs e) {
 		var box = (TextBox)sender;
 		var node = (Node)box.DataContext;

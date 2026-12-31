@@ -75,7 +75,7 @@
 								<DataTemplate><TextBlock Text="{Binding Value}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 							<DataGridTemplateColumn.CellEditingTemplate>
-								<DataTemplate><TextBox Loaded="PrepareEdit"/></DataTemplate>
+								<DataTemplate><TextBox Loaded="PrepareEdit" PreviewKeyDown="EditKey"/></DataTemplate>
 							</DataGridTemplateColumn.CellEditingTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTextColumn Header="说明" Binding="{Binding Description}" Width="1.4*" IsReadOnly="True"/>

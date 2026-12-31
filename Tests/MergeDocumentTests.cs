@@ -271,6 +271,13 @@ class MergeDocumentTests : ExtractPageTests, IDialogService
 		Require(Root.Items[0].FileName=="B.pdf","out and up");
 		Command("Reverse");
 		Grid.SelectedIndex=0;
+		var title=Root.Items[0].Bookmark.Title;
+		Grid.CurrentCell=new DataGridCellInfo(Grid.Items[0],Grid.Columns[1]);
+		Require(Grid.BeginEdit(),"Edit title");
+		Grid.UpdateLayout();
+		EditLines((TextBox)Grid.Columns[1].GetCellContent(Grid.Items[0]));
+		Require(Root.Items[0].Bookmark.Title=="第一行\r\n第二行","merge multiline title");
+		Root.Items[0].Bookmark.Title=title;
 		Grid.CurrentCell=new DataGridCellInfo(Grid.Items[0],Grid.Columns[2]);
 		Require(Grid.BeginEdit(),"Edit page range");
 		((TextBox)Grid.Columns[2].GetCellContent(Grid.Items[0])).Text="3-5";

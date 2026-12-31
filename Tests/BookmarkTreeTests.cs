@@ -166,6 +166,10 @@ class BookmarkTreeTests : ExtractPageTests {
 		Require(Dirty && roots[380].Title=="新标题","commit");
 		Undo();
 		Require(!Dirty && roots[380].Title=="Item 380","undo");
+		Call("BeginEdit",roots[380]);
+		EditLines(Editor());
+		Require(Dirty && roots[380].Title=="第一行\r\n第二行","multiline title");
+		Undo();
 		Run("_EditPage");
 		input=Editor();
 		input.Text="0";

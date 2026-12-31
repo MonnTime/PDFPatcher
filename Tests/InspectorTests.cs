@@ -53,6 +53,11 @@ partial class SaveDocumentTests {
 		grid.UpdateLayout();
 		var box=FindChild<TextBox>(grid.Columns[1].GetCellContent(row));
 		Until(()=>box.IsLoaded);
+		if(text==null) {
+			EditLines(box);
+			Require((string)Prop(Prop(Prop(row,"Item"),"Value"),"Value")=="第一行\r\n第二行","multiline author");
+			return;
+		}
 		box.Text=text;
 		Require(grid.CommitEdit(DataGridEditingUnit.Cell,true) && grid.CommitEdit(DataGridEditingUnit.Row,true),"Commit "+name);
 	}
@@ -96,6 +101,7 @@ partial class SaveDocumentTests {
 		Until(()=>grid.Items.Cast<object>().Any(n=>(string)Prop(n,"Name")=="Author"));
 		FindChild<CheckBox>(trailer).SetCurrentValue(CheckBox.IsCheckedProperty,true);
 		Require((int)Prop(Field(page,"_Marked"),"Count")==1,"mark trailer");
+		EditCell(grid,"Author",null);
 		EditCell(grid,"Author","Changed & Checked");
 		Require(page.IsDirty,"grid dirty");
 		var pdf=Path.GetFullPath("saved.pdf");

@@ -320,6 +320,7 @@ public partial class MergerPage : UserControl
 	}
 
 	void Files_KeyDown(object sender, KeyEventArgs e) {
+		if (_Files.CurrentColumn == _Files.Columns[1] && InlineTextEdit.HandleEnter(e, Commit)) return;
 		if (e.OriginalSource is TextBox) return;
 		var command = (Keyboard.Modifiers, e.Key) switch {
 			(ModifierKeys.None, Key.Delete) => Commands.Delete,
