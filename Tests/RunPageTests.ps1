@@ -1,4 +1,4 @@
-param([ValidateSet('BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('EditorPageTests','BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
 $ErrorActionPreference = 'Stop'
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
@@ -10,7 +10,8 @@ try {
     if ($Suite -eq 'BookmarkTreeTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs" }
     if ($Suite -eq 'ReaderTests') { $sources += "$PSScriptRoot\ExtractPageTests.cs","/r:$work\MuPDFLib.dll" }
     if ($Suite -eq 'MergeDocumentTests') { $sources += "/r:$work\FreeImageNET.dll" }
-    if ($Suite -eq 'OcrPageTests') {
+    if ($Suite -eq 'EditorPageTests') { $sources += "$PSScriptRoot\SaveDocumentTests.cs","/r:$work\MuPDFLib.dll" }
+    if ($Suite -in 'OcrPageTests','EditorPageTests') {
         $sources += "$PSScriptRoot\ExtractPageTests.cs"
         if ($OcrArchives) {
             & "$PSScriptRoot\..\Components\RapidOCR\BuildOffline.ps1" -Archives $OcrArchives -Destination "$work\OCR\RapidOCR\1"

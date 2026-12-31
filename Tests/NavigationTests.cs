@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using PDFPatcher.Views.Controls;
 using WF=System.Windows.Forms;
 
@@ -59,8 +60,8 @@ partial class SaveDocumentTests {
 		Choose(a,()=>Click(open));
 		Until(()=>!editor.IsBusy);
 		Require(status.Text==a,"Editor status");
-		var list=(WF.Control)Field(editor,"_BookmarkBox");
-		var size=list.Font.Size;
+		var list=(TreeView)Field(Field(editor,"_BookmarkBox"),"Tree");
+		var size=list.FontSize;
 		Options(editor,"19");
 		int left=0;
 		editor.Deselected+=delegate { left++; };
@@ -70,9 +71,9 @@ partial class SaveDocumentTests {
 		var extract=(FrameworkElement)body.Content;
 		var source=(FilePickerBox)extract.FindName("_Source");
 		Console.WriteLine("font {0}->{1}, left={2}, search={3}, source={4}, status={5}, filter={6}",
-			size,list.Font.Size,left,search.Visible,source.Text,status.Text,dialog.Filter);
+			size,list.FontSize,left,search.Visible,source.Text,status.Text,dialog.Filter);
 		Require(left==1 && !search.Visible && source.Files.SequenceEqual(new[]{a}) && status.Text!=a,"Leave");
-		Require(list.Font.Size==19 && dialog.Filter.Contains("*.pdf") && dialog.DefaultExt=="pdf","Options/filter");
+		Require(list.FontSize*72/96==19 && dialog.Filter.Contains("*.pdf") && dialog.DefaultExt=="pdf","Options/filter");
 		Require(reset.IsEnabled && main.AcceptButton==null,"Reset/default");
 		Choose(b,()=>Click(open));
 		var target=(FilePickerBox)extract.FindName("_Target");
@@ -93,7 +94,7 @@ partial class SaveDocumentTests {
 			Require(left==i+2 && !search.Visible && source.Text==b && target.Text=="keep.pdf","Repeated switch");
 			editor.DocumentPath=a;
 			Require(status.Text!=a,"Hidden editor");
-			var handlers=(Delegate)typeof(FunctionControl).GetField("Deselected",Instance).GetValue(editor);
+			var handlers=(Delegate)typeof(EditorControl).GetField("Deselected",Instance).GetValue(editor);
 			Require(handlers.GetInvocationList().Length==1,"Search subscription");
 		}
 		Console.WriteLine("PASS search, options, source, reset and hidden editor");
@@ -122,7 +123,7 @@ partial class SaveDocumentTests {
 		var second=(EditorControl)Page();
 		Until(()=>!second.IsBusy);
 		Options(second,"15");
-		Require(second!=editor && list.Font.Size==15 && ((WF.Control)Field(second,"_BookmarkBox")).Font.Size==15,"All editors");
+		Require(second!=editor && list.FontSize==20 && ((TreeView)Field(Field(second,"_BookmarkBox"),"Tree")).FontSize==20,"All editors");
 		var docs=(ComboBox)Window.FindName("_Documents");
 		var changes=new System.Collections.Generic.List<string>();
 		EventHandler<PDFPatcher.Common.EventArgs<FunctionControl>> onChanged=delegate(object sender,PDFPatcher.Common.EventArgs<FunctionControl> e) {
@@ -144,9 +145,12 @@ partial class SaveDocumentTests {
 				var previous=body.Content;
 				var old=previous.GetType().Name=="LegacyPageHost"?(FunctionControl)Page():null;
 				if(old!=null) old.Deselected+=leave;
+				var previousEditor=previous as EditorControl;
+				if(previousEditor!=null) previousEditor.Deselected+=leave;
 				nav.SelectedIndex=i;
 				Until(()=>true);
-				Require(body.Content!=previous && changes.SequenceEqual(old==null?new[]{"selected"}:new[]{"left","selected"}),"S02 "+i);
+				Require(body.Content!=previous && changes.SequenceEqual(old==null && previousEditor==null?new[]{"selected"}:new[]{"left","selected"}),"S02 "+i);
+				if(previousEditor!=null) previousEditor.Deselected-=leave;
 				if(old!=null) old.Deselected-=leave;
 				Require(open.IsEnabled==(i!=11) && reset.IsEnabled==(i==0 || i>=2 && i<=6),"Actions "+i);
 			}

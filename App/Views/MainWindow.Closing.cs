@@ -15,13 +15,14 @@ public partial class MainWindow
 	bool _Closing, _ReadyToExit;
 
 	bool HasFileTask => _Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null
+		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => i.Tag is Editor.EditorPage { IsRecognizing: true })
 		|| _Pages.Values.Any(p => p is LegacyPageHost { Page.IsAddingFiles: true }
 			or Pages.PdfListPage { IsAddingFiles: true } or Pages.MergerPage { IsAddingFiles: true });
 
 	bool HasWork(IDocumentEditor[] documents) => HasFileTask || documents.Any(d => d.IsBusy);
 
 	bool IShellBridge.IsTaskBusy => HasFileTask
-		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => ((LegacyPageHost)i.Tag).Page is EditorControl { IsBusy: true })
+		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => i.Tag is Editor.EditorPage { IsBusy: true })
 		|| _Pages.Values.Any(p => p is LegacyPageHost { Page: DocumentInspectorControl { IsBusy: true } });
 
 	async Task WaitForWork(IDocumentEditor[] documents) {
@@ -38,11 +39,12 @@ public partial class MainWindow
 		if (!HasWork(documents)) {
 			return true;
 		}
-		var saving = documents.OfType<EditorControl>().FirstOrDefault(e => e.IsSaving);
+		var saving = documents.OfType<Editor.EditorPage>().FirstOrDefault(e => e.IsSaving);
 		var wait = Common.Dialogs.ConfirmYesNoCancel("任务尚未结束，是否等待完成后关闭？\n是：等待完成；否：请求取消任务并等待清理；取消：返回窗口。\n不支持取消的加载操作将等待完成。");
 		if (wait == null) {
 			return false;
 		}
+		if (!wait.Value) foreach (var editor in documents.OfType<Editor.EditorPage>()) editor.CancelOcr();
 		if (!wait.Value && (_Runner.IsBusy || _LegacyMainForm.IsWorkerBusy || _CancelFileLoad != null)) {
 			CancelButton_Click(this, null);
 		}
@@ -67,14 +69,14 @@ public partial class MainWindow
 		return !document.IsDirty;
 	}
 
-	static Task StopRendering(EditorControl editor) {
+	static Task StopRendering(Editor.EditorPage editor) {
 		var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 		editor.CloseWhenIdle(() => stopped.SetResult(true));
 		return stopped.Task;
 	}
 
 	// single 为 null 时退出整个程序；单文档关闭也须等待正在使用它的后台任务。
-	async void RequestClose(EditorControl single) {
+	async void RequestClose(Editor.EditorPage single) {
 		if (_Closing) {
 			return;
 		}
@@ -84,9 +86,9 @@ public partial class MainWindow
 			root.IsEnabled = false;
 			// 先让原来的 Closing 事件返回，避免在关闭事件内再次调用 Close。
 			await Dispatcher.Yield(DispatcherPriority.Normal);
-			var editors = _Documents.Items.Cast<ComboBoxItem>().Select(i => (LegacyPageHost)i.Tag).ToArray();
-			var hosts = editors.Concat(_Pages.Values.OfType<LegacyPageHost>()).ToArray();
-			var documents = hosts.Select(h => h.Page).OfType<IDocumentEditor>().ToArray();
+			var editors = _Documents.Items.Cast<ComboBoxItem>().Select(i => (Editor.EditorPage)i.Tag).ToArray();
+			var hosts = _Pages.Values.OfType<LegacyPageHost>().ToArray();
+			var documents = editors.Cast<IDocumentEditor>().Concat(hosts.Select(h => h.Page).OfType<IDocumentEditor>()).ToArray();
 			if (!await FinishWork(documents)) {
 				return;
 			}
@@ -99,15 +101,15 @@ public partial class MainWindow
 				if (CurrentEditor != single) {
 					return;
 				}
-				var host = CurrentHost;
 				await StopRendering(single);
 				RemoveCurrentEditor();
-				host.Dispose();
+				single.Dispose();
 				return;
 			}
-			await Task.WhenAll(editors.Select(h => StopRendering((EditorControl)h.Page)));
+			await Task.WhenAll(editors.Select(StopRendering));
 			_ReadyToExit = true;
 			Closed += (_, _) => {
+				foreach (var editor in editors) editor.Dispose();
 				foreach (var host in hosts) {
 					host.Dispose();
 				}

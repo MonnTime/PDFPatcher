@@ -1,0 +1,519 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using PDFPatcher.Common;
+using PDFPatcher.Model;
+using PDFPatcher.Views.Editor;
+using iTextSharp.text.pdf;
+using D=System.Drawing;
+using WF=System.Windows.Forms;
+
+class EditorPageTests : SaveDocumentTests {
+	[STAThread]
+	static int Main() {
+		var app=new PDFPatcher.App();
+		app.InitializeComponent();
+		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
+			try { Integration(app.MainWindow); }
+			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
+		}));
+		return app.Run();
+	}
+}
+
+partial class SaveDocumentTests {
+	static EditorPage editor;
+	static object viewer,tree;
+	static PdfInfoXmlDocument document;
+	static bool? wait;
+	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		Require(message.Contains("任务尚未结束"),"unexpected dirty editor");
+		return wait;
+	}
+	static void Set(object target,string name,object value) {
+		target.GetType().GetProperty(name,Instance).SetValue(target,value,null);
+	}
+	static object Call(object target,string name,params object[] args) {
+		return target.GetType().GetMethods(Instance).Single(m=>m.Name==name && m.GetParameters().Length==args.Length).Invoke(target,args);
+	}
+	static void Pump() { Until(()=>true); }
+	static void Open(string path) {
+		((EditorPage)Page()).ExecuteCommand("OpenFile",path);
+		editor=(EditorPage)Page();
+		Until(()=>!editor.IsBusy);
+		Require(editor.DocumentPath==path && _Error==null,"editor source");
+		viewer=Field(editor,"_ViewerBox");
+		tree=Field(editor,"_BookmarkBox");
+		Require(((FrameworkElement)tree).IsEnabled && ((Button)Field(editor,"SaveButton")).IsEnabled,"editor unlocked after load");
+		document=(PdfInfoXmlDocument)Prop(Prop(Field(editor,"_controller"),"Model"),"Document");
+		Set(viewer,"LiteralZoom","100%");
+		Pump();
+	}
+	static void Pin(int page,int x,int y) {
+		var origin=(D.Point)Call(viewer,"GetVirtualImageOffset",page);
+		origin.Offset(x,y);
+		Set(viewer,"PinPoint",origin);
+	}
+	static void Dismiss(string command,string name) {
+		bool seen=false;
+		using(var timer=new WF.Timer{Interval=100}) {
+			timer.Tick+=delegate {
+				foreach(WF.Form f in WF.Application.OpenForms) if(f.GetType().Name==name) {
+					timer.Stop();
+					seen=true;
+					f.Close();
+					return;
+				}
+			};
+			timer.Start();
+			editor.ExecuteCommand(command);
+		}
+		Require(seen && _Error==null,"dialog "+name);
+	}
+	static void CommandsTest() {
+		Call(tree,"SelectObject",document.Bookmarks[1]);
+		Dismiss("_BookmarkAction","ActionEditorForm");
+		Dismiss("坐标缩放","ZoomRateEntryForm");
+		Dismiss("_ChangeCoordinates","NewCoordinateEntryForm");
+		Dismiss("_ShiftMultiPageNumber","ShiftPageNumberEntryForm");
+		Dismiss("_ShiftMultiPageNumberTakeFollowing","ShiftPageNumberEntryForm");
+		Dismiss("_Properties","DocumentInfoForm");
+		Pin(1,60,60);
+		editor.ExecuteCommand("_PageProperties");
+		var properties=(WF.Form)Field(editor,"_pageForm");
+		Require(properties.Visible && (int)Prop(properties,"PageNumber")==1,"page properties");
+		properties.Close();
+		var png=Path.GetFullPath("page.png");
+		Choose(png,()=>editor.ExecuteCommand("_SavePageImage"));
+		using(var image=D.Image.FromFile(png)) Require(image.Size==((D.Bitmap)Call(viewer,"GetPageImage",1)).Size,"page PNG");
+		var hash=Hash(png);
+		Reply=false; Prompt=null;
+		Choose(png,()=>editor.ExecuteCommand("_SavePageImage"));
+		Require(Prompt.Contains(png) && Hash(png)==hash,"decline PNG");
+		Prompt=null;
+		var registry=typeof(EditorPage).Assembly.GetType("PDFPatcher.Functions.Editor.EditorCommands")
+			.GetField("__Commands",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).GetValue(null);
+		var commands=(IDictionary)Field(registry,"_container");
+		Require(commands.Count==103,"registry");
+		Call(tree,"SelectObject",document.Bookmarks[1]);
+		editor.ExecuteCommand("_LevelDown");
+		Require(document.Bookmarks.Count==2,"level down");
+		editor.ExecuteCommand("_LevelUp");
+		Require(document.Bookmarks.Count==3,"level up");
+		editor.ExecuteCommand("_Undo");
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty && document.Bookmarks.Count==3,"levels undo");
+		foreach(string name in commands.Keys) {
+			var group=commands[name].GetType().Name.Split('`')[0];
+			if(group=="QuickSelectCommand") {
+				editor.ExecuteCommand(name);
+				if(name=="“第N章”") Require((int)Prop(tree,"SelectionCount")==3,"chapter pattern");
+			}
+			if(group=="BookmarkSelectionCommand") {
+				editor.ExecuteCommand("_SelectAll");
+				editor.ExecuteCommand(name);
+			}
+			if(group=="SimpleBookmarkCommand" || group=="BookmarkStyleCommand" ||
+				group=="BookmarkActionCommand" && !name.StartsWith("_") && name!="坐标缩放" ||
+				new[]{"_SetCurrentCoordinates","_Delete","_DeleteBookmark","_IncrementPageNumber","_DecrementPageNumber","_LevelDown"}.Contains(name)) {
+				Call(tree,"SelectObject",document.Bookmarks[1]);
+				var saved=document.Bookmarks.Count;
+				editor.ExecuteCommand(name);
+				if(editor.IsDirty) editor.ExecuteCommand("_Undo");
+				Require(!editor.IsDirty && document.Bookmarks.Count==saved && _Error==null,"undo "+name);
+			}
+			Require(_Error==null,name);
+		}
+		foreach(var color in new[]{"Red","Yellow","Green","Blue","Cyan","Purple"}) {
+			Call(tree,"SelectObject",document.Bookmarks[0]);
+			editor.ExecuteCommand("_MarkBookmark"+color);
+			editor.ExecuteCommand("_SelectNone");
+			editor.ExecuteCommand("_Select"+color+"Marks");
+			Require((int)Prop(tree,"SelectionCount")==1,"mark "+color);
+			editor.ExecuteCommand("_UnmarkBookmark");
+		}
+		editor.ExecuteCommand("_MarkBookmarkRed");
+		Reply=true; Prompt=null;
+		editor.ExecuteCommand("_ClearBookmarkMarks");
+		Require(!(bool)Prop(tree,"HasMarker") && Prompt!=null,"clear marks");
+		Prompt=null;
+		foreach(var name in new[]{"_NextPage","_PreviousPage","_LastPage","_FirstPage","_ScrollHorizontal","_ScrollHorizontalLeftToRight","_ScrollVertical",
+			"_GrayColorSpace","_TrueColorSpace","_InvertColor","_MoveMode","_SelectionMode","_FullPageScroll","_ShowTextBorders","_DarkMode","_GreenMode","_ShowAnnotations","_FullScreen","_FullScreen"}) {
+			editor.ExecuteCommand(name);
+			Pump();
+			Require(_Error==null,"viewer "+name);
+		}
+		Set(viewer,"LiteralZoom","100%");
+		Pump();
+		Require((int)Prop(viewer,"CurrentPageNumber")==1 && (bool)Prop(viewer,"InvertColor") && !(bool)Prop(viewer,"GrayScale"),"viewer commands");
+		editor.ExecuteCommand("_InvertColor");
+		editor.ExecuteCommand("_GreenMode");
+		editor.ExecuteCommand("_ShowTextBorders");
+		editor.ExecuteCommand("_ShowAnnotations");
+		editor.ExecuteCommand("_MoveMode");
+		Pin(1,85,100);
+		editor.ExecuteCommand("_AutoBookmark");
+		var auto=(WF.Form)Field(editor,"_autoBookmarkForm");
+		Require(auto.Visible,"auto form");
+		auto.Close();
+		var bitmap=(D.Bitmap)Call(viewer,"GetPageImage",1);
+		Pin(1,(int)(bitmap.Width*48.0/595),(int)(bitmap.Height*50.0/842));
+		editor.ExecuteCommand("_AutoBookmarkLevel1");
+		auto=(WF.Form)Field(editor,"_autoBookmarkForm");
+		Require(auto.Visible && ((WF.ListView)Field(auto,"_BookmarkConditionBox")).Items.Count>0,"auto style");
+		((WF.CheckBox)Field(auto,"_KeepExistingBookmarksBox")).Checked=false;
+		((WF.Button)Field(auto,"_AutoBookmarkButton")).PerformClick();
+		Require(editor.IsDirty && document.Bookmarks.Count==12,"generated 12");
+		auto.Close();
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty && document.Bookmarks.Count==3,"undo generated");
+		editor.ExecuteCommand("_BookmarkHere");
+		var insert=(WF.Form)Field(editor,"_insertForm");
+		Require(insert.Visible && ((string)Prop(insert,"Title")).Contains("PAGE"),"native title");
+		insert.Hide();
+		Set(viewer,"SelectionRegion",D.RectangleF.Empty);
+		Console.WriteLine("PASS dialogs, PNG, actions, selection, patterns, marks, viewer settings and fullscreen");
+	}
+	[DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+	[DllImport("user32.dll")] static extern IntPtr WindowFromPoint(D.Point p);
+	[DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,int mode);
+	[DllImport("user32.dll")] static extern void mouse_event(int flags,int x,int y,int data,IntPtr extra);
+	static System.Collections.Generic.IEnumerable<Grid> Rows(DependencyObject parent) {
+		for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);i++) {
+			var c=System.Windows.Media.VisualTreeHelper.GetChild(parent,i);
+			var g=c as Grid;
+			if(g!=null && g.Name=="Row") yield return g;
+			foreach(var row in Rows(c)) yield return row;
+		}
+	}
+	static D.Point Screen(FrameworkElement element,double x,double y) {
+		var p=element.PointToScreen(new Point(x,y));
+		var result=new D.Point((int)p.X,(int)p.Y);
+		Require(GetAncestor(WindowFromPoint(result),2)==new System.Windows.Interop.WindowInteropHelper(Window).Handle,"obscured "+result+" "+element.Name+" "+Class(WindowFromPoint(result)));
+		return result;
+	}
+	static void MouseTest() {
+		Window.Topmost=true;
+		Window.WindowState=WindowState.Maximized;
+		Window.Activate();
+		var delay=Task.Delay(450);
+		Until(()=>delay.IsCompleted);
+		var rows=Rows((FrameworkElement)tree).ToArray();
+		var start=Screen(rows[0],40,12);
+		var end=Screen(rows[2],rows[2].ActualWidth-24,12);
+		var original=WF.Cursor.Position;
+		try {
+			var work=Task.Run(delegate {
+				SetCursorPos(start.X,start.Y);
+				Thread.Sleep(150);
+				mouse_event(2,0,0,0,IntPtr.Zero);
+				try {
+					Thread.Sleep(100);
+					for(int i=1;i<=24;i++) {
+						SetCursorPos(start.X+(end.X-start.X)*i/24,start.Y+(end.Y-start.Y)*i/24);
+						Thread.Sleep(25);
+					}
+				}
+				finally { mouse_event(4,0,0,0,IntPtr.Zero); }
+				Thread.Sleep(350);
+			});
+			Until(()=>work.IsCompleted);
+			work.Wait();
+			Pump();
+			Require(editor.IsDirty && document.Bookmarks.Count==2 && document.Bookmarks[1].ChildNodes.Count==1,
+				"mouse drag "+document.BookmarkRoot.OuterXml+" "+Class(WindowFromPoint(end)));
+			editor.ExecuteCommand("_Undo");
+			Pump();
+			Require(!editor.IsDirty && document.Bookmarks.Count==3,"drag undo");
+			var p=Screen(Rows((FrameworkElement)tree).First(),40,12);
+			SetCursorPos(p.X,p.Y);
+			Pump();
+			for(int j=0;j<2;j++) {
+				mouse_event(2,0,0,0,IntPtr.Zero);
+				mouse_event(4,0,0,0,IntPtr.Zero);
+				Pump();
+			}
+			Require(Field(tree,"_editing")!=null,"double click");
+			Call(tree,"CancelCellEdit");
+			var page=(TextBox)Field(editor,"_CurrentPageBox");
+			page.Focus();
+			var pos=Screen(page,12,12);
+			SetCursorPos(pos.X,pos.Y);
+			Pump();
+			mouse_event(0x800,0,0,-120,IntPtr.Zero);
+			Until(()=>page.Text=="2");
+			editor.ExecuteCommand("_FirstPage");
+			Pump();
+			Console.WriteLine("PASS actual mouse drag into child, undo, double click and wheel");
+		}
+		finally { WF.Cursor.Position=original; Window.Topmost=false; }
+	}
+	static void SearchAndCopy() {
+		editor.ExecuteCommand("_SearchReplace");
+		var search=(WF.Form)Field(editor,"_searchForm");
+		((WF.Control)Field(search,"_SearchTextBox")).Text="Chapter";
+		((WF.Button)Field(search,"_SearchButton")).PerformClick();
+		Require((int)Prop(tree,"SelectionCount")==3,"search all");
+		((WF.Control)Field(search,"_ReplaceTextBox")).Text="Section";
+		((WF.Button)Field(search,"_ReplaceButton")).PerformClick();
+		Require(editor.IsDirty && ((BookmarkElement)document.Bookmarks[2]).Title=="Section9","replace");
+		search.Close();
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty,"undo search");
+		Call(tree,"SelectObject",document.Bookmarks[1]);
+		editor.ExecuteCommand("_ViewerScrollToBookmark");
+		Pump();
+		Require((int)Prop(viewer,"CurrentPageNumber")==5 && ((TextBox)Field(editor,"_CurrentPageBox")).Text=="5","bookmark to page");
+		editor.ExecuteCommand("_Copy");
+		Require(WF.Clipboard.GetText().Contains("Chapter5"),"system copy");
+		Edit(editor,"After copy");
+		var first=editor;
+		Open(Sample("other.pdf","other",5));
+		editor.ExecuteCommand("_Paste");
+		Require(document.Bookmarks.Count==1 && ((BookmarkElement)document.Bookmarks[0]).Title=="Chapter5","snapshot");
+		editor.ExecuteCommand("_Undo");
+		WF.Clipboard.SetText("Alpha 1\n\tBeta 2");
+		editor.ExecuteCommand("_Paste");
+		Require(document.Bookmarks.Count==1 && document.Bookmarks[0].ChildNodes.Count==1,"external paste");
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty && first.IsDirty,"separate undo");
+		first.ExecuteCommand("_Undo");
+		Require(!first.IsDirty,"first undo");
+		Console.WriteLine("PASS full search, replace, page linkage, system clipboard snapshot, external paste");
+	}
+	sealed class RepairDialogs : ExtractPageTests, IDialogService {
+		internal int Questions;
+		internal bool Done;
+		bool IDialogService.ConfirmYesNo(string message) {
+			Require(message.Contains("broken.pdf"),"repair path");
+			Questions++;
+			return true;
+		}
+		void IDialogService.ShowInfo(string message) { Done=message.Contains(".bak"); }
+	}
+	static void Repair() {
+		var path=Sample("broken.pdf","broken",12);
+		var bytes=File.ReadAllBytes(path);
+		int pos=System.Text.Encoding.ASCII.GetString(bytes).LastIndexOf("startxref",StringComparison.Ordinal);
+		Require(pos>0,"xref");
+		File.WriteAllBytes(path,bytes.Take(pos).ToArray());
+		File.WriteAllText(path+".repair","keep");
+		File.WriteAllText(path+".bak","keep");
+		var hash=Hash(path);
+		var dialogs=new RepairDialogs();
+		Dialogs.Current=dialogs;
+		try { Open(path); }
+		finally { Dialogs.Current=new SaveDocumentTests(); }
+		Require(dialogs.Done && dialogs.Questions==2 && Hash(path)!=hash,"repair consent and commit");
+		Require(File.ReadAllText(path+".repair")=="keep" && File.ReadAllText(path+".bak")=="keep" &&
+			Hash(Directory.GetFiles(".","broken.pdf.*.bak").Single())==hash,"backup and neighbors");
+		using(var reader=new PdfReader(path)) Require(!reader.IsRebuilt() && reader.NumberOfPages==12,"repaired PDF");
+		Console.WriteLine("PASS repair, unique backup, original .repair and .bak preserved");
+	}
+	static void FileCommands() {
+		Open(Sample("edit.pdf","Edit",12));
+		Edit(editor,"TestXML");
+		var xml=Path.GetFullPath("edit.xml");
+		Choose(xml,()=>editor.ExecuteCommand("_SaveButton"));
+		Require(editor.DocumentPath==xml && !editor.IsDirty,"save alias");
+		var second=Sample("import.pdf","Import",12);
+		editor.ExecuteCommand("_SelectNone");
+		Choose(second,()=>editor.ExecuteCommand("_ImportBookmark"));
+		Until(()=>!editor.IsBusy);
+		Require(editor.IsDirty && document.Bookmarks.Count==6 && editor.DocumentPath==xml,"PDF import");
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty && document.Bookmarks.Count==3,"undo PDF import");
+		var text=Path.GetFullPath("drop.txt");
+		File.WriteAllText(text,"#版本=1.0\n#缩进标记=\t\nDropped 2\n",System.Text.Encoding.UTF8);
+		var data=new DataObject(DataFormats.FileDrop,new[]{text,xml});
+		var ctor=typeof(DragEventArgs).GetConstructors(Instance).Single();
+		var drop=(DragEventArgs)ctor.Invoke(new object[]{data,DragDropKeyStates.None,DragDropEffects.Copy,editor,new Point()});
+		drop.RoutedEvent=DragDrop.PreviewDropEvent;
+		var tabs=(ComboBox)Window.FindName("_Documents");
+		int before=tabs.Items.Count;
+		editor.RaiseEvent(drop);
+		Require(drop.Handled && tabs.Items.Count==before+1 && Page()==editor && _Error==null,"TXT and duplicate XML drop");
+		var dropped=(EditorPage)((ComboBoxItem)tabs.Items[before]).Tag;
+		Require(dropped.DocumentPath==text && ((BookmarkElement)Call(Field(dropped,"_BookmarkBox"),"GetBookmark",0)).Title=="Dropped","TXT content");
+		Console.WriteLine("PASS SaveButton XML, PDF import and undo, TXT/XML drop");
+	}
+	static string Rotated() {
+		var path=Path.GetFullPath("crop.pdf");
+		var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(400,600));
+		var writer=PdfWriter.GetInstance(doc,File.Create("base.pdf"));
+		doc.Open();
+		for(int i=0;i<4;i++) {
+			doc.NewPage();
+			writer.DirectContent.Rectangle(90,140,20,20);
+			writer.DirectContent.Fill();
+		}
+		doc.Close();
+		using(var pdf=new PdfReader("base.pdf"))
+		using(var stamp=new PdfStamper(pdf,File.Create(path))) {
+			for(int i=1;i<=4;i++) {
+				pdf.GetPageN(i).Put(PdfName.ROTATE,new PdfNumber((i-1)*90));
+				pdf.GetPageN(i).Put(PdfName.CROPBOX,new PdfRectangle(40,50,360,550));
+			}
+		}
+		return path;
+	}
+	static void Coordinates() {
+		Open(Rotated());
+		int[] xs={60,100,260,400},ys={400,60,100,260};
+		for(int i=0;i<4;i++) {
+			Set(viewer,"CurrentPageNumber",i+1);
+			Pump();
+			var bitmap=(D.Bitmap)Call(viewer,"GetPageImage",i+1);
+			var factor=bitmap.Width/(double)(i%2==0?320:500);
+			Pin(i+1,(int)Math.Round(xs[i]*factor),(int)Math.Round(ys[i]*factor));
+			editor.ExecuteCommand("_BookmarkHere");
+			var form=(WF.Form)Field(editor,"_insertForm");
+			Require(form.Visible,"insert form");
+			Set(form,"Title","Mark"+i);
+			((WF.Button)Field(form,"_OkButton")).PerformClick();
+			editor.FinishEditing();
+			var item=(BookmarkElement)document.Bookmarks[i];
+			using(var page=((MuPDF.Document)Prop(viewer,"Document")).LoadPage(i))
+				Console.WriteLine("page {0}: bound={1} crop={2} rotation={3} dest={4},{5}",i+1,page.Bound,page.CropBox,page.Rotation,item.Left,item.Top);
+		}
+		var saved=Path.GetFullPath("positions.pdf");
+		Save(editor,saved);
+		Open(saved);
+		Require(document.Bookmarks.Count==4,"reopen marks");
+		foreach(BookmarkElement mark in document.Bookmarks) {
+			Require(Math.Abs(mark.Left-100)<1 && Math.Abs(mark.Top-150)<1,"raw PDF XYZ "+mark.OuterXml);
+			var display=Call(viewer,"ToDisplay",mark);
+			Require(Math.Abs((float)Field(display,"PageX")-xs[mark.Page-1])<1 &&
+				Math.Abs((float)Field(display,"PageY")-(mark.Page%2==1?500:320)+ys[mark.Page-1])<1,"inverse display coordinates");
+		}
+		Console.WriteLine("PASS cropped page XYZ, four rotations, save and reopen");
+	}
+	static string Scanned() {
+		var path=Path.GetFullPath("scan.pdf");
+		var doc=new iTextSharp.text.Document(new iTextSharp.text.Rectangle(600,400));
+		var writer=PdfWriter.GetInstance(doc,File.Create(path));
+		doc.Open();
+		using(var bmp=new D.Bitmap(1200,800))
+		using(var g=D.Graphics.FromImage(bmp))
+		using(var font=new D.Font("Microsoft YaHei",56,D.GraphicsUnit.Pixel))
+		using(var bytes=new MemoryStream()) {
+			g.Clear(D.Color.White);
+			g.DrawString("简体中文测试 2026",font,D.Brushes.Black,60,70);
+			g.DrawString("EXAMPLE 789",font,D.Brushes.Black,60,300);
+			bmp.Save(bytes,D.Imaging.ImageFormat.Png);
+			var image=iTextSharp.text.Image.GetInstance(bytes.ToArray());
+			image.SetAbsolutePosition(0,0);
+			image.ScaleAbsolute(600,400);
+			writer.DirectContent.AddImage(image);
+		}
+		doc.NewPage();
+		doc.Add(new iTextSharp.text.Paragraph("NATIVE TEXT"));
+		doc.Close();
+		return path;
+	}
+	static void Recognize() {
+		Open(Scanned());
+		var menu=(MenuItem)Field(editor,"OcrMenu");
+		var rapid=(MenuItem)menu.Items[1];
+		Require(!(bool)Prop(viewer,"CanOcr") && !((MenuItem)menu.Items[3]).IsEnabled,"no MODI");
+		if(!Directory.Exists("OCR")) {
+			Require(!rapid.IsEnabled,"absent component disabled");
+			Console.WriteLine("PASS missing engines disabled");
+			return;
+		}
+		Require(rapid.IsEnabled,"component");
+		rapid.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+		var b=(D.Bitmap)Call(viewer,"GetPageImage",1);
+		var before=Directory.GetDirectories(Path.GetTempPath(),"PDFPatcher-*");
+		int x=b.Width/6,y=b.Height/8;
+		Pin(1,x,y);
+		WF.Clipboard.SetText("before");
+		editor.ExecuteCommand("_OcrPage");
+		Require(editor.IsBusy && (bool)Prop(Field(Window,"_LegacyMainForm"),"IsTaskBusy"),"async recognition");
+		editor.ExecuteCommand("_OcrPage");
+		Pump();
+		Require(editor.IsBusy,"UI active during inference");
+		Until(()=>!editor.IsBusy);
+		var text=WF.Clipboard.GetText();
+		Require(text.Contains("2026") && text.Contains("789") && _Error==null,"whole page");
+		Require(!Directory.GetDirectories(Path.GetTempPath(),"PDFPatcher-*").Except(before).Any(),"session workspace released");
+		var lines=Field(editor,"_lines");
+		editor.ExecuteCommand("_CopyLine");
+		Require(!editor.IsBusy && Field(editor,"_lines")==lines && WF.Clipboard.GetText().Contains("2026") && !WF.Clipboard.GetText().Contains("789"),"line cache");
+		var origin=(D.Point)Call(viewer,"GetVirtualImageOffset",1);
+		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X+x,origin.Y+b.Height*0.4f,20,15));
+		editor.ExecuteCommand("_CopySelection");
+		Require(WF.Clipboard.GetText().Contains("789") && !WF.Clipboard.GetText().Contains("2026"),"selection intersection");
+		Set(viewer,"SelectionRegion",D.RectangleF.Empty);
+		editor.ExecuteCommand("_InsertWithOcrOnly");
+		editor.ExecuteCommand("_BookmarkHere");
+		var form=(WF.Form)Field(editor,"_insertForm");
+		Require(form.Visible && ((string)Prop(form,"Title")).Contains("2026"),"OCR title");
+		form.Hide();
+		editor.ExecuteCommand("_InsertWithOcrOnly");
+		Set(viewer,"CurrentPageNumber",2);
+		Pump();
+		origin=(D.Point)Call(viewer,"GetVirtualImageOffset",2);
+		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X,origin.Y,b.Width,b.Height/2));
+		editor.ExecuteCommand("_CopySelection");
+		Require(!editor.IsBusy && WF.Clipboard.GetText().Contains("NATIVE"),"native priority");
+		Pin(2,10,10);
+		editor.ExecuteCommand("_OcrPage");
+		Require(editor.IsBusy,"new request");
+		Set(viewer,"LiteralZoom","120%");
+		Until(()=>!editor.IsBusy);
+		Require(WF.Clipboard.GetText().Contains("NATIVE") && _Error==null,"stale zoom");
+		Pin(2,20,20);
+		editor.ExecuteCommand("_OcrPage");
+		Require(editor.IsBusy,"switch request");
+		var tabs=(ComboBox)Window.FindName("_Documents");
+		int index=tabs.SelectedIndex;
+		tabs.SelectedIndex=0;
+		Until(()=>!editor.IsBusy);
+		Require(Page()!=editor && WF.Clipboard.GetText().Contains("NATIVE"),"stale document");
+		tabs.SelectedIndex=index;
+		Pump();
+		Pin(2,20,20);
+		editor.ExecuteCommand("_OcrPage");
+		Require(editor.IsBusy,"close request");
+		wait=false;
+		((Button)Window.FindName("_CloseDocument")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		Until(()=>editor.IsDisposed);
+		Require(!editor.IsBusy && _Error==null && WF.Clipboard.GetText().Contains("NATIVE"),"cancel close");
+		Console.WriteLine("PASS real RapidOCR page, line, intersection, bookmark, native priority, cache, zoom, switch, close");
+	}
+	protected static void Integration(Window window) {
+		Window=window;
+		Dialogs.Current=new SaveDocumentTests();
+		Repair();
+		Open(Sample("book.pdf","book",12));
+		// 交互桌面拖放与带离线组件的异步识别分轮执行。
+		if(!Directory.Exists("OCR")) MouseTest();
+		CommandsTest();
+		var original=WF.Clipboard.GetDataObject();
+		var backup=new WF.DataObject();
+		if(original!=null) foreach(var format in original.GetFormats(false)) {
+			Require(new[]{"UnicodeText","Text","Locale","OEMText","Chromium internal source URL"}.Contains(format),"use isolated test clipboard");
+			var value=original.GetData(format,false);
+			if(value!=null) backup.SetData(format,false,value);
+		}
+		try {
+			SearchAndCopy();
+			Recognize();
+		}
+		finally {
+			if(original==null) WF.Clipboard.Clear();
+			else WF.Clipboard.SetDataObject(backup,true,50,100);
+		}
+		FileCommands();
+		Coordinates();
+		Window.Close();
+	}
+}

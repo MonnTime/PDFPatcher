@@ -69,9 +69,12 @@ internal sealed partial class ViewerControl : UserControl, IEditorReader, IDispo
 			menu.Items.Add(item);
 		}
 		Add("在此插入书签", Commands.EditorInsertBookmark);
+		Add("设置页码标签…", "_InsertPageLabel");
+		for (int i = 1; i <= 7; i++) Add($"设为 {i} 级标题样式", "_AutoBookmarkLevel" + i);
 		Add("复制选区", "_CopySelection", SelectionRegion.Contains(PinPoint));
 		Add("保存页面图像", Commands.EditorSavePageImage);
-		Add("识别本页文字", Commands.EditorOcrPage, CanOcr);
+		Add("识别本页文字并复制", Commands.EditorOcrPage, CanOcr || RapidEnabled);
+		Add("复制此处文字", "_CopyLine", RapidEnabled);
 		Add("页面属性", Commands.EditorPageProperties);
 	}
 
@@ -100,7 +103,12 @@ internal sealed partial class ViewerControl : UserControl, IEditorReader, IDispo
 		}
 	}
 
+	internal bool RapidEnabled { get; set; }
+	internal int ContentVersion => _generation;
+	internal D.Size PageImageSize(int page) => PageRect(page).Size;
+
 	void LoadBounds() {
+		_geometryPage = 0;
 		var bounds = new Box[Document.PageCount + 1];
 		_maxWidth = _maxHeight = 0;
 		for (int i = 1; i < bounds.Length; i++) {
@@ -144,12 +152,21 @@ internal sealed partial class ViewerControl : UserControl, IEditorReader, IDispo
 	}
 
 	public void ReplaceFile(Action commit) {
+		CloseFile();
+		try { commit(); }
+		finally { Reopen(); }
+	}
+
+	internal void CloseFile() {
 		VerifyAccess();
+		if (Document == null || Document.IsDisposed) return;
 		Drain();
 		ClearCommandCache();
 		Document.CloseFile();
-		try { commit(); }
-		finally {
+	}
+
+	internal void Reopen() {
+		if (Document != null && Document.IsDisposed) {
 			_arranged = false;
 			try {
 				Document.Reopen();
@@ -164,7 +181,13 @@ internal sealed partial class ViewerControl : UserControl, IEditorReader, IDispo
 		}
 	}
 
-	public PageLabelCollection PageLabels { get; set; }
+	public PageLabelCollection PageLabels {
+		get;
+		set {
+			field = value;
+			if (_page > 0) UpdateStatus();
+		}
+	}
 	public int TotalPageCount => _bounds.Length - 1;
 	bool Valid(int page) => page > 0 && page <= TotalPageCount;
 	public Box GetPageBound(int page) => _bounds[page];
@@ -196,7 +219,10 @@ internal sealed partial class ViewerControl : UserControl, IEditorReader, IDispo
 		PageChanged?.Invoke(page);
 	}
 
-	void UpdateStatus() => Status.Text = $"第 {_page} / {TotalPageCount} 页　{ZoomFactor:P0}";
+	void UpdateStatus() {
+		string label = PageLabels?.Format(_page);
+		Status.Text = $"第 {_page} / {TotalPageCount} 页　{ZoomFactor:P0}" + (string.IsNullOrEmpty(label) ? "" : "　页码：" + label);
+	}
 	public float ZoomFactor => (float)(_scale * 72 / (96 * _dpi));
 	public string LiteralZoom {
 		get;
@@ -363,6 +389,7 @@ internal sealed partial class ViewerControl : UserControl, IEditorReader, IDispo
 		_start = new D.Point(Pixels(p.X), Pixels(p.Y));
 		var pos = TransposeVirtualImageToPagePosition(_start.X, _start.Y);
 		PinPoint = _start;
+		if (e.ChangedButton == MouseButton.Right && !SelectionRegion.Contains(_start)) SelectionRegion = default;
 		if (pos.IsInPage) PageClicked?.Invoke(pos);
 		if (e.ChangedButton != MouseButton.Left) return;
 		if (MouseMode == MouseMode.Selection) {

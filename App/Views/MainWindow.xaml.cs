@@ -268,7 +268,7 @@ namespace PDFPatcher.Views
 		string PageStatus => (ActivePage as IDocumentEditor)?.DocumentPath ?? "就绪";
 
 		void DocumentChanged(object sender, DocumentChangedEventArgs e) {
-			if (sender == ActiveFunction && !HasFileTask) {
+			if (sender == ActivePage && !HasFileTask) {
 				_StatusText.Text = PageStatus;
 			}
 		}
@@ -280,11 +280,12 @@ namespace PDFPatcher.Views
 			var source = ActivePage as IDocumentSource;
 			string path = source is IDocumentEditor { IsBusy: true } ? null : source?.DocumentPath;
 			ActiveFunction?.OnDeselected();
+			(ActivePage as Editor.EditorPage)?.OnDeselected();
 			_ContentHost.Content = page;
 			_ContentHost.UpdateLayout();
 			ActiveFunction?.OnSelected();
 			// 只传递实际存在的单个 PDF，不向批量列表追加，也不替换已有输入。
-			if (ActivePage is IDocumentSource target and not EditorControl && String.IsNullOrEmpty(target.DocumentPath)
+			if (ActivePage is IDocumentSource target and not Editor.EditorPage && String.IsNullOrEmpty(target.DocumentPath)
 				&& File.Exists(path) && path.EndsWith(Constants.FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase)
 				&& !_LegacyMainForm.IsTaskBusy) {
 				if (page is Pages.OcrPage ocr) {
@@ -307,7 +308,7 @@ namespace PDFPatcher.Views
 				}
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is FunctionControl or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
+			_OpenFileButton.IsEnabled = ActivePage is Editor.EditorPage or FunctionControl or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -330,7 +331,7 @@ namespace PDFPatcher.Views
 		void ExecutePageCommand(string command) {
 			if (command == Functions.Editor.EditorCommands.ApplyOptions) {
 				foreach (ComboBoxItem entry in _Documents.Items) {
-					((Controls.LegacyPageHost)entry.Tag).Page.ExecuteCommand(command);
+					((Editor.EditorPage)entry.Tag).ExecuteCommand(command);
 				}
 				return;
 			}
@@ -338,6 +339,9 @@ namespace PDFPatcher.Views
 				return;
 			}
 			switch (command) {
+				case var _ when ActivePage is Editor.EditorPage editor:
+					editor.ExecuteCommand(command);
+					break;
 				case var _ when ActivePage is Pages.MergerPage merger:
 					merger.ExecuteCommand(command);
 					break;
@@ -494,7 +498,7 @@ namespace PDFPatcher.Views
 		string[] IShellBridge.OtherDocumentPaths(IDocumentEditor owner) {
 			var paths = new List<string>();
 			foreach (ComboBoxItem entry in _Documents.Items) {
-				var editor = (EditorControl)((Controls.LegacyPageHost)entry.Tag).Page;
+				var editor = (Editor.EditorPage)entry.Tag;
 				if (editor != owner) {
 					paths.Add(editor.DocumentPath);
 					paths.Add(editor.PdfPath);
@@ -567,7 +571,7 @@ namespace PDFPatcher.Views
 			}
 			string full = System.IO.Path.GetFullPath(path.ToFullPath());
 			foreach (ComboBoxItem entry in _Documents.Items) {
-				var editor = (EditorControl)((Controls.LegacyPageHost)entry.Tag).Page;
+				var editor = (Editor.EditorPage)entry.Tag;
 				if (String.Equals(editor.DocumentPath, full, StringComparison.OrdinalIgnoreCase)) {
 					_Documents.SelectedItem = entry;
 					SelectFunction(Function.Editor);
@@ -595,25 +599,26 @@ namespace PDFPatcher.Views
 			};
 		}
 
-		Controls.LegacyPageHost CurrentHost => (Controls.LegacyPageHost)(_Documents.SelectedItem as ComboBoxItem)?.Tag;
-		EditorControl CurrentEditor => (EditorControl)CurrentHost?.Page;
+		Editor.EditorPage CurrentEditor => (_Documents.SelectedItem as ComboBoxItem)?.Tag as Editor.EditorPage;
 
 		void AddEditor() {
-			var editor = (EditorControl)FunctionControlFactory.Create(Function.Editor);
-			var entry = new ComboBoxItem { Content = "未打开文档", Tag = new Controls.LegacyPageHost(editor) };
+			var editor = new Editor.EditorPage();
+			editor.RecognitionFinished += OpenPendingFiles;
+			var entry = new ComboBoxItem { Content = "未打开文档", Tag = editor };
+			editor.DocumentChanged += DocumentChanged;
 			editor.DocumentChanged += (_, args) => entry.Content = args.Path ?? "未打开文档";
 			_Documents.Items.Add(entry);
 			_Documents.SelectedItem = entry;
 		}
 
 		void Documents_SelectionChanged(object sender, SelectionChangedEventArgs e) {
-			if (CurrentHost != null && _Navigation.SelectedItem is NavigationItem { Function: Function.Editor }) {
+			if (CurrentEditor != null && _Navigation.SelectedItem is NavigationItem { Function: Function.Editor }) {
 				ShowEditor();
 			}
 		}
 
 		void ShowEditor() {
-			ActivatePage(CurrentHost);
+			ActivatePage(CurrentEditor);
 		}
 
 		void CloseDocument_Click(object sender, RoutedEventArgs e) {

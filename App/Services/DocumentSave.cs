@@ -5,6 +5,7 @@ using System.Linq;
 using iTextSharp.text.pdf;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using PDFPatcher.Processor.Imaging;
 
 namespace PDFPatcher.Services;
 
@@ -64,11 +65,22 @@ internal sealed class DocumentSave : IDisposable
 	}
 
 	internal void SaveBookmarks(Action<string> write) {
+		SaveVerified(write, path => PatchDocumentBatch.CheckInfo(path, false));
+	}
+
+	internal void SaveImage(System.Drawing.Bitmap image) {
+		SaveVerified(path => image.SaveAs(path), path => {
+			using var check = System.Drawing.Image.FromFile(path);
+			if (check.Size != image.Size) throw new IOException("保存的页面图像尺寸不一致。");
+		});
+	}
+
+	void SaveVerified(Action<string> write, Action<string> verify) {
 		var path = Path.Combine(Path.GetDirectoryName(Target), ".pdfpatcher-" + Guid.NewGuid().ToString("N") + Path.GetExtension(Target));
 		using (File.Open(path, FileMode.CreateNew, FileAccess.Write)) { }
 		Temporary = path;
 		write(path);
-		PatchDocumentBatch.CheckInfo(path, false);
+		verify(path);
 		Commit();
 	}
 

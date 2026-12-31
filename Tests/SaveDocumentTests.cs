@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using WF = System.Windows.Forms;
 using iTextSharp.text.pdf;
 
@@ -24,7 +25,10 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 	}
 	static object Field(object o, string name) { return o.GetType().GetField(name, Instance).GetValue(o); }
 	static object Prop(object o, string name) { return o.GetType().GetProperty(name, Instance).GetValue(o, null); }
-	static object Page() { return Prop(((ContentControl)Window.FindName("_ContentHost")).Content, "Page"); }
+	static object Page() {
+		var page=((ContentControl)Window.FindName("_ContentHost")).Content;
+		return page is EditorControl ? page : Prop(page,"Page");
+	}
 	static void Until(Func<bool> done) {
 		var timer = Stopwatch.StartNew();
 		do {
@@ -94,15 +98,10 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		return (string)Prop(Prop(Field(e,"_controller"),"Model"),"LastSavedPdfPath");
 	}
 	static void Edit(EditorControl e,string text) {
-		var list=(WF.ListView)Field(e,"_BookmarkBox");
-		list.Focus();
-		list.Items[0].Selected=true;
-		list.FocusedItem=list.Items[0];
-		var col=Prop(list,"BookmarkNameColumn");
-		col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{Prop(list.Items[0],"RowObject"),text});
+		EditTitle(e,text);
 		Require(e.IsDirty,"Dirty");
 	}
-	static void Save(EditorControl e,string target,bool yes=false,bool error=false,bool browse=false,bool inPlace=false,bool cancel=false) {
+	static void Save(EditorControl e,string target,bool yes=false,bool error=false,bool browse=false,bool inPlace=false,bool cancel=false,string command="_SavePDF") {
 		Reply=yes;
 		_Error=Prompt=null;
 		string before=Last(e), initial=null;
@@ -125,7 +124,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 				}
 			};
 			t.Start();
-			e.ExecuteCommand("_SavePDF");
+			e.ExecuteCommand(command);
 		}
 		Require(pending && initial==(before??""),"Default or premature update: "+initial);
 		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -180,7 +179,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		Until(()=>d.IsDirty);
 		Save(d,a,error:true);
 		Require(Prompt==null && Hash(a)==hash,"Editor conflict");
-		Save(d,Path.GetFullPath("D-output.pdf"));
+		Save(d,Path.GetFullPath("D-output.pdf"),command:"_Action");
 		Verify(target,12,"existing");
 		Verify("D-output.pdf",5,"D");
 		d.ExecuteCommand("OpenFile",a);

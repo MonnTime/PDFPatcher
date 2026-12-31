@@ -317,15 +317,12 @@ class AutoBookmarkPageTests : ExtractPageTests, IDialogService {
 		Run("group and config","group.xml");
 		var nav=(ListBox)Shell.FindName("_Navigation");
 		nav.SelectedIndex=8;
-		var host=((ContentControl)Shell.FindName("_ContentHost")).Content;
-		var editor=host.GetType().GetProperty("Page",Instance).GetValue(host,null);
-		var controller=editor.GetType().GetField("_controller",Instance).GetValue(editor);
-		var load=controller.GetType().GetMethod("LoadDocument",Instance);
 		foreach(var file in new[]{"filter.xml","book.txt"}) {
 			var hash=Hash(file);
 			nav.SelectedIndex=8;
-			load.Invoke(controller,new object[]{Path.GetFullPath(file),false});
-			Require((string)editor.GetType().GetProperty("DocumentPath").GetValue(editor,null)==Path.GetFullPath(file),"editor "+file);
+			var body=(ContentControl)Shell.FindName("_ContentHost");
+			((PDFPatcher.Views.Editor.EditorPage)body.Content).ExecuteCommand("OpenFile",Path.GetFullPath(file));
+			Require(((PDFPatcher.Views.Editor.EditorPage)body.Content).DocumentPath==Path.GetFullPath(file),"editor "+file);
 			nav.SelectedIndex=3;
 			Run("open editor "+file,file,"失败",0);
 			Require(Hash(file)==hash,"open file changed");

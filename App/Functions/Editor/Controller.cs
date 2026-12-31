@@ -29,7 +29,7 @@ sealed class Controller
 	}
 	internal bool IsSaving { get; set; }
 	bool _ImportingBookmarks;
-	public bool IsBusy => _loader?.IsBusy == true || IsSaving;
+	public bool IsBusy => Model.IsLoadingDocument || IsSaving;
 
 	public void ExecuteCommand(string command, params string[] parameters) {
 		EditorCommands.Execute(command, this, parameters);
@@ -105,13 +105,20 @@ sealed class Controller
 				var d = v.Document;
 				Model.PdfDocument = v.Document = MuPdfHelper.OpenMuDocument(s);
 				d.TryDispose();
-				if (v.Document.RepairAttempted
-					&& Dialogs.ConfirmYesNo("文档存在错误。如需处理文档，请点击“是”按钮保存文档。\n是否保存修复过的文档？")) {
-					v.Document.Save(s + ".repair", new MuPDF.WriterOptions { Clean = true });
-					Uninitialize(v);
-					File.Replace(s + ".repair", s, s + ".bak");
-					Model.PdfDocument = v.Document = MuPdfHelper.OpenMuDocument(s);
-					Dialogs.ShowInfo("已完成文档的修复工作。旧文档被保存为如下文件：\n" + s + ".bak");
+				if (v.Document.RepairAttempted && Dialogs.ConfirmYesNo("文档存在错误，是否生成修复副本并确认替换原件？\n" + s)) {
+					using var save = DocumentSave.Confirm(View, s, s, true);
+					if (save != null) {
+						save.Generate(path => {
+							using var repair = MuPdfHelper.OpenMuDocument(s);
+							repair.Save(path, new MuPDF.WriterOptions { Clean = true });
+						}, v.Document.PageCount, () => false);
+						var backup = s + "." + Guid.NewGuid().ToString("N") + ".bak";
+						v.ReplaceFile(() => {
+							File.Copy(s, backup, false);
+							save.Commit();
+						});
+						Dialogs.ShowInfo("已完成文档的修复工作。旧文档被保存为如下文件：\n" + backup);
+					}
 				}
 				View.CloseAutoBookmark();
 				View.ReaderEnabled = true;
@@ -128,9 +135,10 @@ sealed class Controller
 	}
 
 	void Uninitialize(IEditorReader v) {
-		v.Document.TryDispose();
+		var previous = v.Document;
 		View.CloseAutoBookmark();
 		Model.PdfDocument = v.Document = null;
+		previous.TryDispose();
 		View.ReaderEnabled = false;
 	}
 
@@ -431,19 +439,26 @@ sealed class Controller
 		}
 		if (Model.PdfDocument != null) {
 			var pn = View.Viewer.CurrentPageNumber;
-			var p = View.Viewer.TransposeClientToPagePosition(0, 0).PageY;
+			var current = View.Viewer.GetCurrentScrollPosition();
+			var p = current.PageY;
 			var pt = View.Viewer.GetPageBound(pn).Y1;
 			if (pt < p) {
 				p = pt;
 			}
-			InsertBookmark(null, pn, p, position);
+			InsertBookmark(null, pn, p, position, current.PageX);
 		}
 		else {
 			InsertBookmark(null, 0, 0, position);
 		}
 	}
 
-	internal void InsertBookmark(string title, int pageNumber, float position, InsertBookmarkPositionType type) {
+	internal void InsertBookmark(string title, int pageNumber, float position, InsertBookmarkPositionType type, float? displayX = null) {
+		float? left = null;
+		if (displayX.HasValue && pageNumber > 0 && View.Viewer is IBookmarkCoordinates coordinates) {
+			var point = coordinates.ToPdf(pageNumber, displayX.Value, position);
+			left = point.X;
+			position = point.Y;
+		}
 		var b = View.Bookmark;
 		var d = Model.Document;
 		int i = b.SelectedIndex;
@@ -471,7 +486,9 @@ sealed class Controller
 				g.SetAttribute(o, Constants.DestinationAttributes.Page, p.ToText());
 				g.SetAttribute(o, Constants.DestinationAttributes.View, Constants.DestinationAttributes.ViewType.XYZ);
 				g.SetAttribute(o, Constants.Coordinates.Top, position.ToText());
+				if (left.HasValue) g.SetAttribute(o, Constants.Coordinates.Left, left.Value.ToText());
 				Model.Undo.AddUndo("替换书签", g);
+				left = null; // 已由撤销组设置，后续只处理新建节点。
 				c = o;
 			}
 			else {
@@ -520,6 +537,11 @@ sealed class Controller
 			}
 		}
 		if (c != null) {
+			if (left.HasValue) {
+				c.SetAttribute(Constants.DestinationAttributes.View, Constants.DestinationAttributes.ViewType.XYZ);
+				c.SetAttribute(Constants.Coordinates.Left, left.Value.ToText());
+				c.SetAttribute(Constants.Coordinates.Top, position.ToText());
+			}
 			if (c.ParentNode.Name == Constants.Bookmark) {
 				b.Expand(c.ParentNode);
 			}

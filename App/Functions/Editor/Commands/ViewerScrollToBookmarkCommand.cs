@@ -21,6 +21,10 @@ sealed class ViewerScrollToBookmarkCommand : IEditorCommand
 		var v = context.View.Viewer;
 		if (context.Model.PdfDocument is not null
 			&& el.Page.IsBetween(1, v.Document.PageCount)) {
+			if (v is IBookmarkCoordinates coordinates) {
+				v.ScrollToPosition(coordinates.ToDisplay(el));
+				return;
+			}
 			var pb = v.GetPageBound(el.Page);
 			v.ScrollToPosition(new PagePosition(el.Page,
 				v.HorizontalFlow ? Math.Min(el.Left, pb.Width) : 0,

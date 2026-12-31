@@ -96,6 +96,12 @@ internal interface IBookmarkView
 	void SelectMarkedItems(Color color);
 }
 
+internal interface IBookmarkCoordinates
+{
+	PointF ToPdf(int page, float x, float y);
+	PagePosition ToDisplay(BookmarkElement item);
+}
+
 internal interface IEditorReader
 {
 	MuPDF.Document Document { get; set; }

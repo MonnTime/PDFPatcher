@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 
 class TaskExclusionTests : SaveDocumentTests {
 	[STAThread]

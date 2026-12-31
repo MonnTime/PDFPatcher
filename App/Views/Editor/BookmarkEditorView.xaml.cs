@@ -44,7 +44,8 @@ internal sealed partial class BookmarkEditorView : UserControl, IBookmarkView
 		public Visibility ArrowVisibility => Children.Count == 0 ? Visibility.Hidden : Visibility.Visible;
 		public FontWeight Weight => (item.TextStyle & D.FontStyle.Bold) != 0 ? FontWeights.Bold : FontWeights.Normal;
 		public FontStyle Style => (item.TextStyle & D.FontStyle.Italic) != 0 ? FontStyles.Italic : FontStyles.Normal;
-		public Brush Background => BrushFor(D.Color.FromArgb(item.MarkerColor), Brushes.Transparent);
+		public Brush Background => BrushFor(D.Color.FromArgb(item.MarkerColor),
+			owner._inView == item ? Brushes.LightGoldenrodYellow : Brushes.Transparent);
 		public Brush Ink => BrushFor(item.ForeColor, owner.Tree.Foreground);
 		static Brush BrushFor(D.Color color, Brush fallback) {
 			if (color.A == 0) return fallback;
@@ -66,6 +67,29 @@ internal sealed partial class BookmarkEditorView : UserControl, IBookmarkView
 	int _batch;
 	bool _reload, _visibilityChanged;
 	internal event Action BookmarkChanged;
+	BookmarkElement _inView;
+	internal void Follow(ViewerControl viewer) {
+		var position = viewer.GetCurrentScrollPosition();
+		BookmarkElement nearest = null;
+		float distance = float.MaxValue;
+		foreach (var item in _visible) {
+			if (item.Page <= 0 || item.Page > position.Page) continue;
+			if (item.Page != position.Page) {
+				if (nearest == null || item.Page > nearest.Page) nearest = item;
+				continue;
+			}
+			var target = viewer.ToDisplay(item);
+			float delta = viewer.HorizontalFlow ? Math.Abs(target.PageX - position.PageX) : Math.Abs(target.PageY - position.PageY);
+			if (delta >= distance) continue;
+			distance = delta;
+			nearest = item;
+		}
+		if (nearest == _inView) return;
+		var old = _inView;
+		_inView = nearest;
+		NotifySelection(old);
+		NotifySelection(nearest);
+	}
 	internal event Action SelectionChanged;
 	internal bool AffectsDescendants => IncludeChildren.IsChecked == true;
 	public BookmarkElement Focused { get; private set; }
@@ -97,6 +121,7 @@ internal sealed partial class BookmarkEditorView : UserControl, IBookmarkView
 	}
 	public void ClearObjects() {
 		CancelCellEdit();
+		_inView = null;
 		_root = null;
 		_rows.Clear();
 		_visible.Clear();
@@ -199,6 +224,7 @@ internal sealed partial class BookmarkEditorView : UserControl, IBookmarkView
 		if (item != null && _rows.TryGetValue(item, out var row)) {
 			row.Notify(nameof(Row.Selected));
 			row.Notify(nameof(Row.Current));
+			row.Notify(nameof(Row.Background));
 		}
 	}
 	void Select(IEnumerable<BookmarkElement> items, BookmarkElement current, bool keepAnchor = false) {

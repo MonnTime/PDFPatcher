@@ -17,10 +17,6 @@ namespace PDFPatcher.Functions
 		/// <returns>旧功能页控件；没有对应旧页面时为 null。</returns>
 		public static FunctionControl Create(Function function) {
 			switch (function) {
-				case Function.Editor:
-					var editor = new EditorControl();
-					editor.DocumentChanged += DocumentChanged;
-					return editor;
 				case Function.Inspector:
 					var inspector = new DocumentInspectorControl();
 					inspector.DocumentChanged += DocumentChanged;

@@ -35,7 +35,9 @@ namespace PDFPatcher.Functions.Editor
 					if (pp.Page == 0) {
 						return;
 					}
-					controller.ProcessBookmarks(new ChangePageCoordinateProcessor(Constants.Coordinates.Top, pp.Page, pp.PageX, pp.PageY));
+					if (controller.View.Viewer is IBookmarkCoordinates coordinates)
+						controller.ProcessBookmarks(new CurrentDestination(pp.Page, coordinates.ToPdf(pp.Page, pp.PageX, pp.PageY)));
+					else controller.ProcessBookmarks(new ChangePageCoordinateProcessor(Constants.Coordinates.Top, pp.Page, pp.PageX, pp.PageY));
 					break;
 				case "_BookmarkAction":
 					b.ShowBookmarkProperties(b.FirstSelected);
@@ -43,6 +45,20 @@ namespace PDFPatcher.Functions.Editor
 				default:
 					controller.ProcessBookmarks(new ChangeZoomRateProcessor(_viewType));
 					break;
+			}
+		}
+
+		sealed class CurrentDestination(int page, System.Drawing.PointF point) : IPdfInfoXmlProcessor
+		{
+			public string Name => "设置当前位置";
+			public IUndoAction Process(System.Xml.XmlElement item) {
+				var changes = new UndoActionGroup();
+				changes.SetAttribute(item, Constants.DestinationAttributes.Action, Constants.ActionType.Goto);
+				changes.SetAttribute(item, Constants.DestinationAttributes.Page, page.ToText());
+				changes.SetAttribute(item, Constants.DestinationAttributes.View, Constants.DestinationAttributes.ViewType.XYZ);
+				changes.SetAttribute(item, Constants.Coordinates.Left, point.X.ToText());
+				changes.SetAttribute(item, Constants.Coordinates.Top, point.Y.ToText());
+				return changes;
 			}
 		}
 

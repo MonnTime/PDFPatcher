@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using PDFPatcher.Model;
 using iTextSharp.text.pdf;
 using WF = System.Windows.Forms;
@@ -235,10 +236,7 @@ partial class SaveDocumentTests {
 		var saved=Hash(xml);
 		controller.GetType().GetMethod("Undo",Instance).Invoke(controller,new object[]{1});
 		Require(editor.IsDirty && first.Title==original,"undo past save");
-		// 使用和 Edit 相同的标题列，先记录关闭行为，再断言修改标记。
-		var list=(System.Windows.Forms.ListView)Field(editor,"_BookmarkBox");
-		var column=Prop(list,"BookmarkNameColumn");
-		column.GetType().GetMethod("PutValue",Instance).Invoke(column,new object[]{first,"Different"});
+		EditTitle(editor,"Different");
 		var dirty=editor.IsDirty;
 		var disk=new PdfInfoXmlDocument();
 		disk.Load(xml);

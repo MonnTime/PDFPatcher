@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
+using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using iTextSharp.text.pdf;
 using WF = System.Windows.Forms;
 
@@ -22,9 +23,10 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 	static object Field(object o, string name) { return o.GetType().GetField(name, Instance).GetValue(o); }
 	static object Prop(object o, string name) { return o.GetType().GetProperty(name, Instance).GetValue(o, null); }
 	static EditorControl Current {
-		get { return (EditorControl)Prop(((ContentControl)Window.FindName("_ContentHost")).Content, "Page"); }
+		get { return (EditorControl)((ContentControl)Window.FindName("_ContentHost")).Content; }
 	}
-	static WF.ListView Tree(EditorControl e) { return (WF.ListView)Field(e, "_BookmarkBox"); }
+	static FrameworkElement Tree(EditorControl e) { return (FrameworkElement)Field(e, "_BookmarkBox"); }
+	static object Item(EditorControl e,int index) { return Tree(e).GetType().GetMethod("GetBookmark").Invoke(Tree(e),new object[]{index}); }
 	static object Model(EditorControl e) { return Prop(Field(e,"_controller"), "Model"); }
 	static void Until(Func<bool> done) {
 		var timer = Stopwatch.StartNew();
@@ -49,17 +51,12 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		Until(() => !e.IsBusy);
 		var viewer = Field(e, "_ViewerBox");
 		Require(e.DocumentPath == file && Prop(Prop(viewer,"Document"),"FilePath").ToString() == file
-			&& (int)Prop(viewer,"TotalPageCount") == pages && Tree(e).Items.Count == count, file);
+			&& (int)Prop(viewer,"TotalPageCount") == pages && (int)Tree(e).GetType().GetMethod("GetItemCount").Invoke(Tree(e),null)==count, file);
 		Console.WriteLine("Checked {0}: {1} pages, {2} bookmarks", Path.GetFileName(file), pages, count);
 		return e;
 	}
 	static void Edit(EditorControl editor, string title) {
-		var list = Tree(editor);
-		list.Focus();
-		list.Items[0].Selected = true;
-		list.FocusedItem = list.Items[0];
-		var col = Prop(list,"BookmarkNameColumn");
-		col.GetType().GetMethod("PutValue", Instance).Invoke(col, new object[] { Prop(list.Items[0],"RowObject"), title });
+		EditTitle(editor,title);
 		Require(editor.IsDirty, "Edit");
 	}
 	static void Save(string name, int pages) {
@@ -118,27 +115,26 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		first.ExecuteCommand("_SelectAll");
 		Require((int)Prop(bookmarks,"SelectionCount")==3,"all bookmarks");
 		first.ExecuteCommand("_SelectNone");
-		Tree(first).Items[1].Selected=true;
-		Tree(first).FocusedItem=Tree(first).Items[1];
+		Tree(first).GetType().GetMethod("SelectObject").Invoke(Tree(first),new[]{Item(first,1)});
 		var selected=Prop(bookmarks,"FirstSelected");
-		Require(selected==Prop(Tree(first).Items[1],"RowObject") && selected==Prop(bookmarks,"Focused"),"focused bookmark");
+		Require(selected==Item(first,1) && selected==Prop(bookmarks,"Focused"),"focused bookmark");
 		first.ExecuteCommand("_BookmarkBoldButton");
-		Require(first.IsDirty && ((WF.ToolStripItem)Field(first,"_UndoButton")).Enabled,"style undo enabled");
-		var panel=(WF.SplitContainer)Field(first,"_MainPanel");
+		Require(first.IsDirty && ((MenuItem)Field(first,"_UndoButton")).IsEnabled,"style undo enabled");
+		var panel=Tree(first);
 		first.ExecuteCommand("_ShowBookmarks");
-		Require(panel.Panel1Collapsed,"collapse A");
+		Require(panel.Visibility==Visibility.Collapsed,"collapse A");
 		var other=Check(1,b,2,0);
-		var otherPanel=(WF.SplitContainer)Field(other,"_MainPanel");
-		var hidden=otherPanel.Panel1Collapsed;
+		var otherPanel=Tree(other);
+		var hidden=otherPanel.Visibility;
 		other.ExecuteCommand("_ShowBookmarks");
-		Require(panel.Panel1Collapsed && otherPanel.Panel1Collapsed!=hidden && !other.IsDirty,"independent panels");
+		Require(panel.Visibility==Visibility.Collapsed && otherPanel.Visibility!=hidden && !other.IsDirty,"independent panels");
 		other.ExecuteCommand("_ApplyOptions");
-		Require(otherPanel.Panel1Collapsed==hidden && panel.Panel1Collapsed,"apply to B");
+		Require(otherPanel.Visibility==hidden && panel.Visibility==Visibility.Collapsed,"apply to B");
 		Check(0,a,12,3);
 		first.ExecuteCommand("_ApplyOptions");
-		Require(!panel.Panel1Collapsed && Prop(bookmarks,"FirstSelected")==selected,"restore A selection");
+		Require(panel.IsVisible && Prop(bookmarks,"FirstSelected")==selected,"restore A selection");
 		controller.GetType().GetMethod("Undo",Instance).Invoke(controller,new object[]{1});
-		Require(!first.IsDirty && !other.IsDirty && !((WF.ToolStripItem)Field(first,"_UndoButton")).Enabled,"undo style in A");
+		Require(!first.IsDirty && !other.IsDirty && !((MenuItem)Field(first,"_UndoButton")).IsEnabled,"undo style in A");
 		first.ExecuteCommand("_SelectNone");
 		Console.WriteLine("PASS selection, style, undo, reader and bookmark options per document");
 		Edit(first,"Edited");
@@ -158,7 +154,7 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		Require((string)Prop(Model(first),"LastSavedPdfPath") == Path.GetFullPath("first.pdf"),"Changed target");
 		Current.ExecuteCommand("OpenFile",Path.GetFullPath("first.pdf"));
 		var copy = Check(2,Path.GetFullPath("first.pdf"),12,3);
-		Require((string)Prop(Prop(Tree(copy).Items[0],"RowObject"),"Title") == "SavedTitle","Title");
+		Require((string)Prop(Item(copy,0),"Title") == "SavedTitle","Title");
 		Edit(copy,"Discard");
 		Discard = true;
 		CloseOne();
@@ -168,7 +164,7 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		Forward(Path.GetFullPath("second.pdf"),Path.GetFullPath("first.pdf"));
 		Check(0,Path.GetFullPath("second.pdf"),2,0);
 		copy = Check(1,Path.GetFullPath("first.pdf"),12,3);
-		Require((string)Prop(Prop(Tree(copy).Items[0],"RowObject"),"Title") == "SavedTitle","Reopen");
+		Require((string)Prop(Item(copy,0),"Title") == "SavedTitle","Reopen");
 		CloseOne();
 		CloseOne();
 		Forward(b,a);

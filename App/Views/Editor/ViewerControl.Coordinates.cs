@@ -9,8 +9,41 @@ using Point = System.Drawing.Point;
 
 namespace PDFPatcher.Views.Editor;
 
-internal sealed partial class ViewerControl
+internal sealed partial class ViewerControl : IBookmarkCoordinates
 {
+	// 阅读器以旋转、裁切后的页面左下角为原点。PDF XYZ 使用未旋转的用户空间。
+	int _geometryPage;
+	(Box Box, int Rotation) _geometry;
+	(Box Box, int Rotation) Geometry(int number) {
+		if (number == _geometryPage) return _geometry;
+		lock (_native) {
+			using var page = Document.LoadPage(number - 1);
+			var box = page.CropBox.Intersect(page.MediaBox);
+			_geometry = (box.IsEmpty ? page.MediaBox : box, (page.Rotation % 360 + 360) % 360);
+			_geometryPage = number;
+			return _geometry;
+		}
+	}
+	public PointF ToPdf(int page, float x, float y) {
+		var (box, rotation) = Geometry(page);
+		var display = GetPageBound(page);
+		float u = Math.Max(0, Math.Min(1, x / display.Width));
+		float v = Math.Max(0, Math.Min(1, y / display.Height));
+		(u, v) = rotation switch { 90 => (1 - v, u), 180 => (1 - u, 1 - v), 270 => (v, 1 - u), _ => (u, v) };
+		return new PointF(box.X0 + box.Width * u, box.Y0 + box.Height * v);
+	}
+	public PagePosition ToDisplay(Model.BookmarkElement item) {
+		var (box, rotation) = Geometry(item.Page);
+		var display = GetPageBound(item.Page);
+		float u = (item.Left - box.X0) / box.Width, v = (item.Top - box.Y0) / box.Height;
+		bool left = float.TryParse(item.GetAttribute(Constants.Coordinates.Left), out _);
+		bool top = float.TryParse(item.GetAttribute(Constants.Coordinates.Top), out _);
+		(u, v) = rotation switch { 90 => (v, 1 - u), 180 => (1 - u, 1 - v), 270 => (1 - v, u), _ => (u, v) };
+		if (rotation is 90 or 270) (left, top) = (top, left);
+		return new PagePosition(item.Page, left ? display.Width * Math.Max(0, Math.Min(1, u)) : 0,
+			top ? display.Height * Math.Max(0, Math.Min(1, v)) : 0, 0, 0, true);
+	}
+
 	Rectangle PageRect(int page) => Rectangle.Round(_layout.GetPageRect(page));
 	public Point GetVirtualImageOffset(int page) => Valid(page) ? PageRect(page).Location : default;
 	public Point PointToImage(Point point) => new(point.X + LeftPixel, point.Y + TopPixel);

@@ -21,6 +21,18 @@ class ExtractPageTests : IDialogService
 	static ExtractPagesPage _Page;
 	protected static object _Runner;
 	protected static string _Error;
+	protected static void EditTitle(PDFPatcher.Views.Editor.EditorPage editor,string title) {
+		var view=(FrameworkElement)editor.FindName("_BookmarkBox");
+		if(!view.IsVisible) editor.ExecuteCommand("_ShowBookmarks");
+		view.UpdateLayout();
+		var type=view.GetType();
+		var item=type.GetMethod("GetBookmark").Invoke(view,new object[]{0});
+		type.GetMethod("BeginEdit").Invoke(view,new[]{item});
+		var row=type.GetField("_editing",Instance).GetValue(view);
+		Require(row!=null,"begin WPF title edit");
+		row.GetType().GetProperty("Draft").SetValue(row,title,null);
+		Require(editor.FinishEditing() && ((PDFPatcher.Model.BookmarkElement)item).Title==title,"commit WPF title");
+	}
 	static int _Reply, _Prompts;
 
 	public void ShowError(string message) { _Error = message; }

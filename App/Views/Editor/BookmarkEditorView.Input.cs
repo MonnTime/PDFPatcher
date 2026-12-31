@@ -128,7 +128,10 @@ internal sealed partial class BookmarkEditorView
 			case "_EditTitle": BeginEdit(Focused); break;
 			case "_EditPage": StartEdit(Focused, true); break;
 			case "_MergeBookmark": _controller.MergeBookmark(GetSelectedElements(true)); break;
-			default: _controller.ExecuteCommand(command); break;
+			default:
+				try { _controller.ExecuteCommand(command); }
+				catch (Exception ex) { Common.Dialogs.ShowError("书签操作失败", ex); }
+				break;
 		}
 	}
 	ContextMenu BuildMenu() {
@@ -291,6 +294,7 @@ internal sealed partial class BookmarkEditorView
 	}
 	sealed record DragItems(BookmarkEditorView Owner, List<BookmarkElement> Items);
 	void RowDragOver(object sender, DragEventArgs e) {
+		if (e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 		e.Handled = true;
 		e.Effects = DragDropEffects.None;
 		if (e.Data.GetData(typeof(DragItems)) is not DragItems drag || _controller == null || _controller.IsBusy) return;
@@ -299,6 +303,7 @@ internal sealed partial class BookmarkEditorView
 		e.Effects = drag.Owner != this || (e.KeyStates & DragDropKeyStates.ControlKey) != 0 ? DragDropEffects.Copy : DragDropEffects.Move;
 	}
 	void RowDrop(object sender, DragEventArgs e) {
+		if (e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 		RowDragOver(sender, e);
 		if (e.Effects == DragDropEffects.None) return;
 		var grid = (Grid)sender;

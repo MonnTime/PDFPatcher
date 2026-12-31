@@ -1,0 +1,60 @@
+<UserControl x:Class="PDFPatcher.Views.Editor.EditorPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:local="clr-namespace:PDFPatcher.Views.Editor"
+	UseLayoutRounding="True" KeyDown="EditorKey" AllowDrop="True"
+	PreviewDragOver="FileDrag" PreviewDrop="FileDrag">
+	<DockPanel Margin="8">
+		<WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6" Button.Click="ToolClick">
+			<Button Content="打开" Tag="_Open"/>
+			<Menu VerticalAlignment="Center">
+				<MenuItem Header="最近文件" SubmenuOpened="RecentOpened"><MenuItem Header="暂无记录"/></MenuItem>
+				<MenuItem Header="文件">
+					<MenuItem Header="导入书签…" Tag="_ImportBookmark" InputGestureText="Ctrl+R" Click="ToolClick"/>
+					<MenuItem Header="保存书签" Tag="_SaveBookmark" InputGestureText="Ctrl+Q" Click="ToolClick"/>
+					<MenuItem Header="另存为 XML 或导出 TXT…" Tag="_SaveAsInfoFile" Click="ToolClick"/>
+					<MenuItem Header="保存 PDF…" Tag="_SavePDF" InputGestureText="Ctrl+S" Click="ToolClick"/>
+					<MenuItem Header="文档属性…" Tag="_Properties" Click="ToolClick"/>
+				</MenuItem>
+				<MenuItem Header="书签" x:Name="BookmarkMenu"/>
+				<MenuItem Header="阅读器" x:Name="ReaderMenu"/>
+				<MenuItem Header="文字识别" x:Name="OcrMenu"/>
+			</Menu>
+			<Button x:Name="SaveButton" Content="保存 PDF…" IsEnabled="False" Tag="_SavePDF"/>
+			<Button Content="查找替换" Tag="_SearchReplace"/>
+			<Menu VerticalAlignment="Center">
+				<MenuItem x:Name="_UndoButton" Header="撤销" IsEnabled="False" SubmenuOpened="UndoOpened">
+					<MenuItem Header="撤销上一步"/>
+				</MenuItem>
+			</Menu>
+			<TextBlock x:Name="State" VerticalAlignment="Center" Margin="8,0"/>
+		</WrapPanel>
+		<Grid>
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition x:Name="BookmarkColumn" Width="2*"/>
+				<ColumnDefinition Width="Auto"/>
+				<ColumnDefinition Width="3*"/>
+			</Grid.ColumnDefinitions>
+			<local:BookmarkEditorView x:Name="_BookmarkBox" Margin="0,0,4,0"/>
+			<GridSplitter Grid.Column="1" x:Name="Splitter" Width="5" HorizontalAlignment="Stretch"
+				ResizeBehavior="PreviousAndNext" ShowsPreview="True"/>
+			<DockPanel Grid.Column="2" Margin="5,0,0,0">
+				<WrapPanel x:Name="ReaderTools" DockPanel.Dock="Top" Button.Click="ToolClick" Margin="0,0,0,4" IsEnabled="False">
+					<Button Content="首页" Tag="_FirstPage"/>
+					<Button Content="上一页" Tag="_PreviousPage"/>
+					<TextBox x:Name="_CurrentPageBox" MinWidth="48" TextAlignment="Center" VerticalContentAlignment="Center"
+						PreviewKeyDown="PageKey" PreviewMouseWheel="PageWheel" ToolTip="输入页码后按 Enter，Home / End 跳到首页或末页"/>
+					<TextBlock x:Name="PageTotal" VerticalAlignment="Center" Margin="4,0"/>
+					<Button Content="下一页" Tag="_NextPage"/>
+					<Button Content="末页" Tag="_LastPage"/>
+					<ComboBox x:Name="Zoom" IsEditable="True" Width="112" PreviewKeyDown="ZoomKey" SelectionChanged="ZoomSelected"/>
+				</WrapPanel>
+				<DockPanel DockPanel.Dock="Bottom" Height="34">
+					<Button x:Name="CancelRecognition" DockPanel.Dock="Right" Content="取消识别" Visibility="Collapsed" Click="CancelRecognitionClick"/>
+					<TextBlock x:Name="Position" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,4,2,0"/>
+				</DockPanel>
+				<local:ViewerControl x:Name="_ViewerBox" IsEnabled="False"/>
+			</DockPanel>
+		</Grid>
+	</DockPanel>
+</UserControl>
