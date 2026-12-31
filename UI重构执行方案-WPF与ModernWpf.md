@@ -4,9 +4,9 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T3.5 进行中。** [模型层限定修复](#inspector-model)已复验通过。用户已批准[双引号文字命令限定修复](#inspector-xml-operator)，先完成两条 XML 导出路径的复验，再继续[方案 B](#inspector-decision)。
+**T3.5 进行中。** [模型层限定修复](#inspector-model)和[双引号文字命令限定修复](#inspector-xml-operator)已复验通过，继续[方案 B](#inspector-decision)的 WPF 探查器迁移。
 
-| 进度快照（截至产品 `6e6e053`） | 结论与证据 |
+| 进度快照（截至产品 `bc2995b`） | 结论与证据 |
 |---|---|
 | 38/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 4 项。剩 T3.5、T4 六项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
 | 10/11 个业务主页面已切换 WPF | 9 个普通页面和逐文档编辑器已接入，探查器仍由 WinForms 托管。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
@@ -1579,7 +1579,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T3.5 结构 XML 复核](#inspector-xml-operator)和[发行缺口](#release-gaps)为准。T3.4 已开发验收，T3.5 模型层限定修复通过，导出器 R05 已获限定授权。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T3.5 结构 XML 复核](#inspector-xml-operator)和[发行缺口](#release-gaps)为准。T3.4 已开发验收，T3.5 两项限定修复已复验，继续 WPF 页面。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1818,7 +1818,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.2 | WPF 阅读器 | 完整验收通过 | 2026-12-31 / `a467112` | 独立窗口三向坐标、150% 位图、旋转与 20 轮释放，主程序 S08 见表后 |
 | T3.3 | WPF 书签树 | 完整验收通过 | 2026-12-31 / `fac2d26` | 撤销保存点 `0596ec3`，独立窗口 608 节点、六轮虚拟化及主程序 S08、S09 见表后 |
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
-| T3.5 | 结构探查器 | 进行中 | 2026-12-31 / 限定修复 `6e6e053`、复验 `44bd649` | 方案 B 已批准，ToUnicode 映射表后置。模型层已复验，结构 XML 漏命令已获限定授权 |
+| T3.5 | 结构探查器 | 进行中 | 2026-12-31 / 限定修复 `6e6e053`、`bc2995b` | 方案 B 已批准，ToUnicode 映射表后置。模型层、结构 XML 均已复验，待 WPF 页面验收 |
 | T4.1 | 密码框与对话框服务 | 待做 | — | 样本 E |
 | T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
 | T4.3 | 浮动面板 | 待做 | — | — |
@@ -2034,6 +2034,11 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - 独立 `ExporterOptions` 开启页面字典与命令，UTF-8 写 `PDF信息` 根、命名空间及文档属性。首轮直接调用 `PdfContentExport.ExportPage` 传 `[1]`；第二轮另启用页面内容，同一根下分别用新导出器调用 `ExportPage` 和 T2.9 共用的 `ExportContents`。两轮 `XmlDocument.Load` 均成功，每组均有 AAA、BBB、DDD、EEE，双引号命令数为 0，缺 CCC。第二轮首次机会异常记录两次 `InvokeOperator` 空引用。未操作 T2.9 界面，临时程序与样本已清理。
 - `App/Processor/PdfContentExport.cs` 的 `ExportProcessor.InvokeOperator` 对 `Tj`、单引号和双引号均取 `operands[0] as PdfString`。双引号前两个操作数为字距参数，字符串在 `operands[2]`，见 `PdfContentStreamParser.cs` 的 `MoveNextLineAndShowTextWithSpacing.Invoke`。`ProcessContent` 捕获异常后继续，XML 可复读仍漏命令。撤回 T2.9 中涉及该命令完整性的结论，保留其他已测范围。T3.5 未通过。
 - **R05 限定提案（`c4004a7` 后已批准，见第 2.1 节）：** 仅改 `App/Processor/PdfContentExport.cs` 的 `ExportProcessor.InvokeOperator` 中选择文字操作数的表达式，双引号取下标 2，`Tj` 和单引号仍取 0。保留间距操作数、原始字节和命令顺序；不改共享解析器、异常策略、其他命令、格式、选项或依赖。以同一样本分别复读两条导出路径的命令顺序、文本及间距参数，独立构建并回归 T2.9 和外壳，复验后再继续页面。
+
+**T3.5 文字命令 R05 复验（2026-12-31，授权 `2c48cd1`，代码 `bc2995b`，通过）**
+
+- 产品仅改 `PdfContentExport.cs` 一行。`Tests/InfoExchangeTests.cs` 的 `CheckTextOperators` 重建上方样本，分别通过 `ExportPage` 和实际 T2.9 页面导出。旧 Release 的 `selected.xml`、`operators.xml` 同缺 CCC。修复后两份 XML 均依次读回 `Tj:AAA`、`':BBB`、`":CCC`、`TJ:DDD`、`Tj:EEE`，双引号命令参数依次为 `1`、`2`、原始字节 `43 43 43`，源摘要不变。恢复 `c4004a7` 撤回的 T2.9 对应结论。共享解析器的异常策略未改；此结果仅限已测命令，尚未通过探查器新页面操作。
+- Debug、Release x86 各 0 错误、8 个既有警告，Release SHA-256 `EDDFABB03E5718E10673E03B54F2CE8203A93A2BFC8C420ECF4F50EE1693D14D`。S01、S02、独立导航 12/12、路径预检 29 例、`InfoExchangeTests`、`StartupTests`、`NavigationTests`、`SaveDocumentTests`、`CloseTests`、`RecentExitTests`、`TaskExclusionTests`、`ConfigurationTests`、`UndoBranchTests`、`EditorDocumentTests` 通过。关窗等待 180 份、取消 22 份可读。
 
 <a id="release-gaps"></a>
 
