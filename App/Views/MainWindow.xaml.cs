@@ -46,8 +46,6 @@ namespace PDFPatcher.Views
 			};
 			_LegacyMainForm.WorkerCreated += OnLegacyWorkerCreated;
 			_LegacyMainForm.GetWorker();
-			FunctionControlFactory.DocumentChanged += DocumentChanged;
-			Closed += (_, _) => FunctionControlFactory.DocumentChanged -= DocumentChanged;
 
 			SetupNavigation();
 			InitializeApplication();
@@ -125,6 +123,7 @@ namespace PDFPatcher.Views
 				return;
 			}
 			ActiveFunction?.OnDeselected();
+			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
 			_ProgressPanel.Visibility = _TotalPanel.Visibility = Visibility.Collapsed;
 			var ws = AppContext.WindowStatus;
 			if (ws != null) {
@@ -237,6 +236,11 @@ namespace PDFPatcher.Views
 					case Function.ExtractPages: page = new Pages.ExtractPagesPage(_Runner); break;
 					case Function.ExtractImages: page = new Pages.ExtractImagePage(_Runner); break;
 					case Function.RenderPages: page = new Pages.RenderImagePage(_Runner); break;
+					case Function.Inspector:
+						var inspector = new Inspector.InspectorPage();
+						inspector.DocumentChanged += DocumentChanged;
+						page = inspector;
+						break;
 				}
 				if (page != null) {
 					_Pages[item.Function] = page;
@@ -281,6 +285,7 @@ namespace PDFPatcher.Views
 			string path = source is IDocumentEditor { IsBusy: true } ? null : source?.DocumentPath;
 			ActiveFunction?.OnDeselected();
 			(ActivePage as Editor.EditorPage)?.OnDeselected();
+			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
 			_ContentHost.Content = page;
 			_ContentHost.UpdateLayout();
 			ActiveFunction?.OnSelected();
@@ -303,12 +308,10 @@ namespace PDFPatcher.Views
 				else if (page is Pages.RenderImagePage render) {
 					render.SetSource(path);
 				}
-				else {
-					ActiveFunction.ExecuteCommand(Commands.OpenFile, path);
-				}
+				else if (page is Inspector.InspectorPage inspector) inspector.ExecuteCommand(Commands.OpenFile, path);
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is Editor.EditorPage or FunctionControl or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
+			_OpenFileButton.IsEnabled = ActivePage is Editor.EditorPage or Inspector.InspectorPage or FunctionControl or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			_LegacyMainForm.NotifyFunctionChanged(ActiveFunction);
 		}
@@ -341,6 +344,9 @@ namespace PDFPatcher.Views
 			switch (command) {
 				case var _ when ActivePage is Editor.EditorPage editor:
 					editor.ExecuteCommand(command);
+					break;
+				case var _ when ActivePage is Inspector.InspectorPage inspector:
+					inspector.ExecuteCommand(command);
 					break;
 				case var _ when ActivePage is Pages.MergerPage merger:
 					merger.ExecuteCommand(command);
@@ -505,9 +511,12 @@ namespace PDFPatcher.Views
 				}
 			}
 			if (_Pages.TryGetValue(Function.Inspector, out var page)
-				&& page is Controls.LegacyPageHost { Page: DocumentInspectorControl inspector } && inspector != owner) {
-				paths.Add(inspector.DocumentPath);
-				paths.Add(inspector.PendingPath);
+				&& page is Inspector.InspectorPage inspector) {
+				if (inspector != owner) {
+					paths.Add(inspector.DocumentPath);
+					paths.Add(inspector.PendingPath);
+				}
+				paths.Add(inspector.RecoveryPath);
 			}
 			paths.RemoveAll(String.IsNullOrEmpty);
 			return paths.ToArray();

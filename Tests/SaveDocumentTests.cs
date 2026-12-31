@@ -11,6 +11,7 @@ using PDFPatcher.Common;
 using PDFPatcher.Functions;
 using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using WF = System.Windows.Forms;
+using PDFPatcher.Views.Inspector;
 using iTextSharp.text.pdf;
 
 partial class SaveDocumentTests : ExtractPageTests, IDialogService
@@ -18,7 +19,9 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 	static Window Window;
 	static bool Reply;
 	static string Prompt;
+	static Func<string,bool> Confirm { get; set; }
 	bool IDialogService.ConfirmYesNo(string message) {
+		if(Confirm!=null)return Confirm(message);
 		Require(Prompt == null,"Repeated prompt");
 		Prompt=message;
 		return Reply;
@@ -27,7 +30,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 	static object Prop(object o, string name) { return o.GetType().GetProperty(name, Instance).GetValue(o, null); }
 	static object Page() {
 		var page=((ContentControl)Window.FindName("_ContentHost")).Content;
-		return page is EditorControl ? page : Prop(page,"Page");
+		return page;
 	}
 	static void Until(Func<bool> done) {
 		var timer = Stopwatch.StartNew();
@@ -50,20 +53,23 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		GetClassName(h,b,100);
 		return b.ToString();
 	}
-	static void Choose(string path, Action open) {
+	static void Choose(string path, Action open) { ChooseFiles(new[]{path},open); }
+	static void ChooseFiles(string[] paths,Action open) {
 		int ticks=0;
-		bool filled=false;
+		int filled=0;
+		IntPtr last=IntPtr.Zero;
 		using(var t = new WF.Timer { Interval=200 }) {
 			t.Tick += delegate {
 				if (++ticks>60) Environment.Exit(2);
 				EnumThreadWindows(GetCurrentThreadId(),delegate(IntPtr h,IntPtr p) {
 					if(Class(h)!="#32770" || !IsWindowVisible(h)) return true;
-					if (!filled && GetDlgItem(h,1)!=IntPtr.Zero) EnumChildWindows(h,delegate(IntPtr c,IntPtr data) {
+					if (filled<paths.Length && h!=last && GetDlgItem(h,1)!=IntPtr.Zero) EnumChildWindows(h,delegate(IntPtr c,IntPtr data) {
 						if(Class(c)!="Edit" || !IsWindowVisible(c)) return true;
-						SendMessage(c,12,IntPtr.Zero,path);
+						var path=paths[filled++];
+						last=h;
+						if(path!=null)SendMessage(c,12,IntPtr.Zero,path);
 						Console.WriteLine("Filled "+path);
-						filled=true;
-						PostMessage(GetDlgItem(h,1),0xf5,p,p);
+						PostMessage(GetDlgItem(h,path==null?2:1),0xf5,p,p);
 						return false;
 					},p);
 					return true;
@@ -72,17 +78,19 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 			t.Start();
 			open();
 		}
-		Require(filled,"File dialog");
+		Require(filled==paths.Length,"File dialog");
 	}
 	static object Child(object node,string key) {
 		return ((System.Collections.IEnumerable)Prop(node,"Children")).Cast<object>().First(o=>(string)Prop(o,"Name")==key);
 	}
-	static void EditInspector(DocumentInspectorControl page) {
-		var author=Child(Child(Prop(Field(page,"_pdf"),"Trailer"),"Info"),"Author");
-		var col=Field(page,"_ValueColumn");
-		col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{author,"Edited"});
+	static void Put(InspectorPage page,object node,string value) {
+		page.GetType().GetMethod("UpdateValue",Instance).Invoke(page,new[]{node,value});
 	}
-	static void InspectSave(DocumentInspectorControl page,string path,bool yes,bool error) {
+	static void EditInspector(InspectorPage page) {
+		var author=Child(Child(Prop(Field(page,"_pdf"),"Trailer"),"Info"),"Author");
+		Put(page,author,"Edited");
+	}
+	static void InspectSave(InspectorPage page,string path,bool yes,bool error) {
 		Reply=yes;
 		Prompt=_Error=null;
 		Choose(path,()=>page.GetType().GetMethod("SaveDocument",Instance).Invoke(page,null));
@@ -192,7 +200,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		var saved=Hash(a);
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=10;
 		Until(()=>true);
-		InspectSave((DocumentInspectorControl)Page(),a,true,true);
+		InspectSave((InspectorPage)Page(),a,true,true);
 		Require(Prompt==null && Hash(a)==saved,"Inspector overwrote open editor");
 		Console.WriteLine("PASS editor saves");
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
@@ -255,7 +263,7 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		string a=Sample("A.pdf","A",12), hash=Hash(a);
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=10;
 		Until(()=>true);
-		var page=(DocumentInspectorControl)Page();
+		var page=(InspectorPage)Page();
 		page.ExecuteCommand("OpenFile",a);
 		Until(()=>!page.IsBusy);
 		EditInspector(page);

@@ -125,6 +125,15 @@ partial class SaveDocumentTests {
 						rows.GetItem(1,0).Current.Name==originalName,"Reorder");
 					Console.WriteLine("PASS Explorer -> list "+index+" and mouse reorder");
 				}
+				((SelectionItemPattern)nav[10].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+				Thread.Sleep(400);
+				var tree=ById(root,"_Tree").Single();
+				((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+				DragMouse(explorer,Inside(other,36),app,Inside(tree,60));
+				WaitRelease(p,()=>ById(root,"_StatusText").Any(x=>x.Current.Name==second),"Inspector path");
+				Require(tree.FindAll(TreeScope.Children,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TreeItem)).Count==3
+					&& ((SelectionItemPattern)nav[10].GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected,"Inspector drop");
+				Console.WriteLine("PASS Explorer -> inspector");
 				Require(p.CloseMainWindow() && p.WaitForExit(10000) && p.ExitCode==0 && Hash(file)==hash,"Exit");
 			}
 			finally {

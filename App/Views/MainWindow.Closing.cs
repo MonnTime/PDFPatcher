@@ -23,7 +23,7 @@ public partial class MainWindow
 
 	bool IShellBridge.IsTaskBusy => HasFileTask
 		|| _Documents.Items.Cast<ComboBoxItem>().Any(i => i.Tag is Editor.EditorPage { IsBusy: true })
-		|| _Pages.Values.Any(p => p is LegacyPageHost { Page: DocumentInspectorControl { IsBusy: true } });
+		|| _Pages.Values.Any(p => p is Inspector.InspectorPage { IsBusy: true });
 
 	async Task WaitForWork(IDocumentEditor[] documents) {
 		// BackgroundWorker 在进入完成回调之前就会清除 IsBusy。等提交、清理和界面通知都已返回。
@@ -88,7 +88,8 @@ public partial class MainWindow
 			await Dispatcher.Yield(DispatcherPriority.Normal);
 			var editors = _Documents.Items.Cast<ComboBoxItem>().Select(i => (Editor.EditorPage)i.Tag).ToArray();
 			var hosts = _Pages.Values.OfType<LegacyPageHost>().ToArray();
-			var documents = editors.Cast<IDocumentEditor>().Concat(hosts.Select(h => h.Page).OfType<IDocumentEditor>()).ToArray();
+			var inspectors = _Pages.Values.OfType<Inspector.InspectorPage>().ToArray();
+			var documents = editors.Cast<IDocumentEditor>().Concat(inspectors).ToArray();
 			if (!await FinishWork(documents)) {
 				return;
 			}
@@ -110,6 +111,7 @@ public partial class MainWindow
 			_ReadyToExit = true;
 			Closed += (_, _) => {
 				foreach (var editor in editors) editor.Dispose();
+				foreach (var inspector in inspectors) inspector.Dispose();
 				foreach (var host in hosts) {
 					host.Dispose();
 				}

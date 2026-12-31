@@ -3,39 +3,28 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Windows.Automation;
 
 class RecentExitTests : ExtractPageTests {
-	delegate bool Callback(IntPtr h,IntPtr p);
-	[DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h,Callback callback,IntPtr data);
-	[DllImport("user32.dll")] static extern int GetClassName(IntPtr h,StringBuilder name,int size);
-	[DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int message,IntPtr w,IntPtr l);
 	[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int message,IntPtr w,IntPtr l);
 	[DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h,ref System.Drawing.Point point);
 	[DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point point);
 	[DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h,out int pid);
 
-	static int Rows(Process process) {
-		int count=-1;
-		EnumChildWindows(process.MainWindowHandle,delegate(IntPtr h,IntPtr unused) {
-			var name=new StringBuilder(256);
-			GetClassName(h,name,256);
-			if(name.ToString().IndexOf("syslistview32",StringComparison.OrdinalIgnoreCase)>=0)
-				count=Math.Max(count,(int)SendMessage(h,0x1004,IntPtr.Zero,IntPtr.Zero));
-			return true;
-		},IntPtr.Zero);
-		return count;
+	static int Rows(AutomationElement root,int page) {
+		if(page!=10)return Find(root,ControlType.DataItem).Length;
+		var tree=Find(root,ControlType.Tree).Single(t=>t.Current.AutomationId=="_Tree");
+		return tree.FindAll(TreeScope.Children,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TreeItem)).Count;
 	}
 	static AutomationElement[] Find(AutomationElement root,ControlType type) {
 		return root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,type))
 			.Cast<AutomationElement>().ToArray();
 	}
-	static void Click(Process process,AutomationElement owner,AutomationElement item,bool arrow) {
+	static void Click(Process process,AutomationElement item) {
 		var rect=item.Current.BoundingRectangle;
-		var point=new System.Drawing.Point((int)(rect.Right-(arrow?5:rect.Width/2)),(int)(rect.Top+rect.Height/2));
-		var handle=arrow?(IntPtr)owner.Current.NativeWindowHandle:WindowFromPoint(point);
+		var point=new System.Drawing.Point((int)(rect.Left+rect.Width/2),(int)(rect.Top+rect.Height/2));
+		var handle=WindowFromPoint(point);
 		int pid;
 		GetWindowThreadProcessId(handle,out pid);
 		Require(pid==process.Id && ScreenToClient(handle,ref point),"Wrong window");
@@ -46,7 +35,6 @@ class RecentExitTests : ExtractPageTests {
 	}
 	static void RunCase(string mode,string input) {
 		int page=mode=="merge"?1:mode=="info"?9:mode=="inspect"?10:0;
-		string label=page==10?"打开":"添加文件";
 		File.WriteAllText("AppConfig.json","{\"保存程序设置\":true,\"最近使用的文档\":{\"源文件\":[\""+input.Replace("\\","\\\\")+"\"]}}");
 		int lastRecord;
 		using(var log=new EventLog("Application")) {
@@ -60,19 +48,16 @@ class RecentExitTests : ExtractPageTests {
 				var root=AutomationElement.FromHandle(p.MainWindowHandle);
 				((SelectionItemPattern)Find(root,ControlType.ListItem)[page].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 				Thread.Sleep(550);
-				bool patch=page==0 || page==1 || page==9;
-				int before=patch?Find(root,ControlType.DataItem).Length:Rows(p);
+				int before=Rows(root,page);
 				if(mode!="plain") {
-					var bar=patch?root:Find(root,ControlType.ToolBar).First(b=>Find(b,ControlType.Button).Any(x=>x.Current.Name.StartsWith(label)));
-					var add=Find(bar,ControlType.Button).First(x=>patch?x.Current.AutomationId=="_Recent":x.Current.Name.StartsWith(label));
-					if(patch)((InvokePattern)add.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-					else Click(p,bar,add,true);
+					var add=Find(root,ControlType.Button).First(x=>x.Current.AutomationId=="_Recent");
+					((InvokePattern)add.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 					Thread.Sleep(500);
 					var windows=AutomationElement.RootElement.FindAll(TreeScope.Children,
 						new PropertyCondition(AutomationElement.ProcessIdProperty,p.Id));
 					var menu=windows.Cast<AutomationElement>().SelectMany(w=>Find(w,ControlType.MenuItem))
 						.First(x=>x.Current.Name.EndsWith("A.pdf"));
-					if(mode=="dismiss" && patch) {
+					if(mode=="dismiss") {
 						menu.SetFocus();
 						var r=menu.Current.BoundingRectangle;
 						var popup=WindowFromPoint(new System.Drawing.Point((int)(r.Left+5),(int)(r.Top+5)));
@@ -82,8 +67,7 @@ class RecentExitTests : ExtractPageTests {
 						PostMessage(popup,0x100,(IntPtr)27,IntPtr.Zero);
 						PostMessage(popup,0x101,(IntPtr)27,IntPtr.Zero);
 					}
-					else if(mode=="dismiss") Click(p,bar,add,true);
-					else if(mode=="click") Click(p,null,menu,false);
+					else if(mode=="click") Click(p,menu);
 					else ((InvokePattern)menu.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
 					Thread.Sleep(1000);
 					try {
@@ -91,8 +75,8 @@ class RecentExitTests : ExtractPageTests {
 					}
 					catch(ElementNotAvailableException) { /* 已销毁的弹出菜单 */ }
 				}
-				int after=patch?Find(root,ControlType.DataItem).Length:Rows(p);
-				Require(before==0 && (page==10?after>0:after==(mode=="plain" || mode=="dismiss"?0:1)),"Rows "+before+" -> "+after);
+				int after=Rows(root,page);
+				Require(before==0 && after==(page==10?3:mode=="plain" || mode=="dismiss"?0:1),"Rows "+before+" -> "+after);
 				Require(p.WaitForInputIdle(5000) && p.CloseMainWindow() && p.WaitForExit(20000),"Normal close");
 				using(var log=new EventLog("Application")) {
 					var entries=log.Entries;

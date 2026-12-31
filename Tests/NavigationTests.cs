@@ -9,6 +9,7 @@ using PDFPatcher.Functions;
 using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using PDFPatcher.Views.Controls;
 using WF=System.Windows.Forms;
+using PDFPatcher.Views.Inspector;
 
 class NavigationTests : SaveDocumentTests {
 	[STAThread]
@@ -111,13 +112,13 @@ partial class SaveDocumentTests {
 		nav.SelectedIndex=11;
 		Require(!open.IsEnabled && !reset.IsEnabled && main.AcceptButton==null,"Placeholder");
 		nav.SelectedIndex=10;
-		var inspector=(DocumentInspectorControl)Page();
+		var inspector=(InspectorPage)Page();
 		Choose(a,()=>Click(open));
 		Until(()=>!inspector.IsBusy);
-		Require(status.Text==a && ((WF.ListView)Field(inspector,"_ObjectDetailBox")).Items.Count==3,"Inspector roots");
+		Require(status.Text==a && ((TreeView)inspector.FindName("_Tree")).Items.Count==3,"Inspector roots");
 		nav.SelectedIndex=4;
 		Require(source.Text==b,"Preserve extraction");
-		Console.WriteLine("PASS default button, legacy open and S10");
+		Console.WriteLine("PASS default button, inspector open and S10");
 		nav.SelectedIndex=8;
 		Choose(b,()=>Click(open));
 		var second=(EditorControl)Page();
@@ -143,7 +144,7 @@ partial class SaveDocumentTests {
 			for(int i=0;i<12;i++) {
 				changes.Clear();
 				var previous=body.Content;
-				var old=previous.GetType().Name=="LegacyPageHost"?(FunctionControl)Page():null;
+				var old=previous as InspectorPage;
 				if(old!=null) old.Deselected+=leave;
 				var previousEditor=previous as EditorControl;
 				if(previousEditor!=null) previousEditor.Deselected+=leave;
@@ -247,7 +248,7 @@ partial class SaveDocumentTests {
 		}
 		nav.SelectedIndex=8;
 		grid.UnselectAll();
-		main.GetType().GetMethod("SetPageStatus",Instance).Invoke(main,new object[]{inspector,"hidden"});
+		Window.GetType().GetMethod("DocumentChanged",Instance).Invoke(Window,new object[]{inspector,null});
 		Require(status.Text==a,"Hidden statistics");
 		Console.WriteLine("PASS Enter, Ctrl+D, Ctrl+S and hidden status");
 		Window.Close();

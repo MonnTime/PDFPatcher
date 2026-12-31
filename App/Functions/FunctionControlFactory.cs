@@ -1,7 +1,4 @@
-﻿using System;
-using PDFPatcher.Functions.Editor;
-
-namespace PDFPatcher.Functions
+﻿namespace PDFPatcher.Functions
 {
 	/// <summary>
 	/// 旧 WinForms 功能页的创建工厂。过渡期由 WPF 外壳调用。
@@ -9,21 +6,9 @@ namespace PDFPatcher.Functions
 	/// </summary>
 	internal static class FunctionControlFactory
 	{
-		/// <summary>编辑器类页面中的文档路径变化时触发。</summary>
-		public static event EventHandler<DocumentChangedEventArgs> DocumentChanged;
-
 		/// <summary>创建指定的旧 WinForms 功能页。没有旧页面的功能返回 null。</summary>
 		/// <param name="function">功能枚举值。</param>
 		/// <returns>旧功能页控件；没有对应旧页面时为 null。</returns>
-		public static FunctionControl Create(Function function) {
-			switch (function) {
-				case Function.Inspector:
-					var inspector = new DocumentInspectorControl();
-					inspector.DocumentChanged += DocumentChanged;
-					return inspector;
-				// FrontPage、About、Options 以及各类 *Options 对话框没有旧页面，由 WPF 外壳直接处理
-				default: return null;
-			}
-		}
+		public static FunctionControl Create(Function function) => null;
 	}
 }

@@ -9,6 +9,7 @@ using PDFPatcher.Common;
 using PDFPatcher.Functions;
 using EditorControl = PDFPatcher.Views.Editor.EditorPage;
 using WF = System.Windows.Forms;
+using PDFPatcher.Views.Inspector;
 using iTextSharp.text.pdf;
 
 class CloseTests : SaveDocumentTests {
@@ -63,17 +64,18 @@ partial class SaveDocumentTests {
 		}
 		Require(hit,type);
 	}
-	static void Add(DocumentInspectorControl page,object info) {
-		var method=page.GetType().GetMethod("AddChildNode",Instance);
-		var kind=Enum.Parse(method.GetParameters()[1].ParameterType,"String");
-		FormInput("AddPdfObjectForm",delegate(WF.Form f) {
-			((WF.Control)Field(f,"_ObjectNameBox")).Text="Subject";
-			((WF.Control)Field(f,"_TextValueBox")).Text="Added";
-			((WF.Button)Field(f,"_OkButton")).PerformClick();
-		},()=>method.Invoke(page,new object[]{info,kind}));
+	static void Add(InspectorPage page,object info) {
+		Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+			var f=Window.OwnedWindows.Cast<Window>().Single(w=>w.IsVisible);
+			((TextBox)f.FindName("_Name")).Text="Subject";
+			((TextBox)f.FindName("_Value")).Text="Added";
+			((Button)f.FindName("_Accept")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			if(f.IsVisible)f.Close();
+		}));
+		page.GetType().GetMethod("AddChildNode",Instance).Invoke(page,new[]{info});
 	}
 	static ListBox Navigation { get { return (ListBox)Window.FindName("_Navigation"); } }
-	static void OpenInspector(DocumentInspectorControl p,string path) {
+	static void OpenInspector(InspectorPage p,string path) {
 		p.ExecuteCommand("OpenFile",path);
 		Until(()=>!p.IsBusy);
 	}
@@ -96,16 +98,16 @@ partial class SaveDocumentTests {
 		var hash=Hash(source);
 		Navigation.SelectedIndex=10;
 		Until(()=>true);
-		var p=(DocumentInspectorControl)Page();
+		var p=(InspectorPage)Page();
 		OpenInspector(p,source);
 		var roots=(Array)Field(Field(p,"_pdf"),"_rootObjects");
 		var firstPage=Child(roots.GetValue(1),"第1页");
-		var col=Field(p,"_ValueColumn");
-		Action<object,string> put=(n,v)=>col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{n,v});
+		Action<object,string> put=(n,v)=>Put(p,n,v);
 		Action<object> remove=n=>p.GetType().GetMethod("DeleteNode",Instance).Invoke(p,new[]{n});
 		var rotate=Child(firstPage,"Rotate");
 		put(rotate,"90");
-		put(rotate,"bad");
+		try { put(rotate,"bad"); throw new Exception("Accepted invalid value"); }
+		catch(System.Reflection.TargetInvocationException ex) { Require(ex.InnerException is FormatException,"Invalid number"); }
 		Require(!p.IsDirty && (string)Prop(rotate,"LiteralValue")=="90","Unchanged rotate");
 		put(rotate,"180");
 		Require(p.IsDirty && (string)Prop(rotate,"LiteralValue")=="180","Page rotate did not persist");
@@ -145,12 +147,11 @@ partial class SaveDocumentTests {
 		var b=Sample("B.pdf","B",2);
 		Navigation.SelectedIndex=10;
 		Until(()=>true);
-		var p=(DocumentInspectorControl)Page();
+		var p=(InspectorPage)Page();
 		OpenInspector(p,a);
 		var hash=Hash(a);
 		var info=Child(Prop(Field(p,"_pdf"),"Trailer"),"Info");
-		var col=Field(p,"_ValueColumn");
-		col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{Child(info,"Author"),"A"});
+		Put(p,Child(info,"Author"),"A");
 		Require(!p.IsDirty,"Unchanged");
 		EditInspector(p);
 		Require(p.IsDirty,"Edit");
