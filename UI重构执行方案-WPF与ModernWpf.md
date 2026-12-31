@@ -4,13 +4,14 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T4.2 开发验收通过。** [输入、搜索与条件窗口](#bookmark-input)已完成本机验证。下一项 T4.3：编辑器浮动面板。
+**T4.3 受阻：待真实跨屏 DPI 验证或单独评审。** [四个编辑器浮窗](#editor-tools)已迁移，单屏 150% 和本机回归通过。维持 41/52，未进入 T4.4。
 
-| 进度快照（截至产品 `d5481fb`） | 结论与证据 |
+| 进度快照（截至产品 `9ca4d36`） | 结论与证据 |
 |---|---|
 | 41/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 已完成 2 项。剩 T4 四项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
 | 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
 | 上一项 T4.2 开发验收通过 | `d5481fb`，见[八个窗口的入口及验证](#bookmark-input)。T4.1 [四个密码入口](#password-release)复验仍通过。 |
+| 当前 T4.3 受阻 | `9ca4d36`，四个窗口实拖、定位、键盘、焦点、撤销、重开和文档隔离通过。仅一块屏幕，未验证跨屏缩放。 |
 | 稳定版发布暂缓 | T2.6 仅开发验收通过，[V01～V06](#release-gaps) 全部开放。RapidOCR 公开分发 D 另审。最终包、签名与合并、双系统、DPI、许可和回退见[发行验收](#release-checks)。 |
 
 **阅读顺序：** [接手与验证](#start) → [阶段复核](#gates) → [范围](#scope)与[红线](#limits) → [探查器回归](#inspector-scope) → [T4 对话框与清理](#dialogs) → [T5 与发行](#finish)。查问题时按 [S01～S14](#smoke)、[F01～F16](#fix-results) 和第 10 节定位。第 3、4 节折叠的原始示例仅供追溯，不得据此重建分支或覆盖现有实现。
@@ -1585,7 +1586,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.2 验收记录](#bookmark-input)和[发行缺口](#release-gaps)为准。下一项 T4.3 迁移自动书签浮窗时，将自定义模式的 HWND 所有者改为新浮窗。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.3 实测及待评审项](#editor-tools)和[发行缺口](#release-gaps)为准。自定义模式已由 WPF 自动书签浮窗拥有。按第 7.1 节，真实跨屏 DPI 补验通过或取得单独延期批准后方可推进。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1827,7 +1828,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.5 | 结构探查器 | 开发验收通过 | 2026-12-31 / `e670810` | 方案 B，XML 服务 `55aff46`、模型层 `6e6e053`、文字命令 `bc2995b`，ToUnicode 映射表后置 |
 | T4.1 | 密码框与对话框服务 | 开发验收通过 | 2026-12-31 / `244623c`、`37006cd`、`f3c2fe3` | WPF 密码框、通用提示、缓存/重试/取消及 MuPDF 资源释放通过；四入口专项与相关回归通过 |
 | T4.2 | 输入、搜索与条件窗口 | 开发验收通过 | 2026-12-31 / `d5481fb` | [八个入口](#bookmark-input)、输入边界、搜索撤销、A/B 隔离、规则与字体替换复验 |
-| T4.3 | 浮动面板 | 待做 | — | — |
+| T4.3 | 浮动面板 | 受阻 | 2026-12-31 / `9ca4d36` | [四窗迁移、实拖及回归](#editor-tools)通过；真实跨屏 DPI 缺第二屏，未批准延期 |
 | T4.4 | 其余窗口与控件 | 待做 | — | 核对自定义工具栏及全部旧命令 |
 | T4.5 | 清理前依赖与兼容性评审 | 待做 | — | 附清单及红线例外确认记录 |
 | T4.6 | 清理 WinForms | 待做 | — | 须先通过 T4.5 |
@@ -2106,6 +2107,24 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 
 - Debug、Release x86 均 0 错误、8 个既有警告。Release SHA-256 `76A8B29B7323E82D7016A482F619B6878A9B1ABF2A37F042420365995DBC9B04`。S01、S02、独立导航 12/12 正常退出、路径预检 29 例通过。`Tests/RunPageTests.ps1` 15 套通过：`EditorPageTests`、`NavigationTests`、`AutoBookmarkPageTests`、`PatcherPageTests`、`StartupTests`、`BookmarkTreeTests`、`EditorDocumentTests`、`UndoBranchTests`、`SaveDocumentTests`、`CloseTests`、`ConfigurationTests`、`PasswordTests`、`MergeDocumentTests`、`TaskExclusionTests`、`RecentExitTests`。关窗等待 180 份、取消 18 份可读。密码取消四入口即时独占重开通过。
 - 测试初轮反射误读样式字段，另一次真实鼠标用例检测到 `DirectUIHWND` 遮挡，失败退出时出现 MuPDF 终结器访问异常。修正字段读取并在测试失败时停止渲染、释放当前编辑器，未放宽遮挡检查；正常重跑真实拖动、双击、滚轮及全部编辑器专项通过。未单独复现修改后的失败退出路径。未覆盖所有输入组合或跨屏 DPI，无新增延期。旧自动书签面板本体留至 T4.3。
+
+<a id="editor-tools"></a>
+
+**T4.3 编辑器浮动面板（2026-12-31，`9ca4d36`，受阻）**
+
+`EditorPage.Dialogs.cs` 的四个入口均使用编辑器所在主窗口拥有的非模态 `EditorToolWindow`，由各自编辑器持有。加载、离页、保存 PDF、关闭和释放时关闭工具窗，清空引用。写入前核对可见性、忙碌状态、书签文档与 PDF 实例。旧窗体保留到 T4.6。未改处理算法、配置、依赖或第三方 DLL。
+
+| 旧窗口 → 新窗口 | 入口、行为及本机验证 |
+|---|---|
+| `AutoBookmarkForm` → `AutoBookmarkWindow` | `ShowAutoBookmark` 按光标偏移定位，失焦保留；关闭再从页面文字采集一级样式。由浮窗拥有自定义模式和颜色选择；实测颜色取消、正则错误/确认/取消/清空。三级、粗体和 `.*` 区分大小写写入样式 XML，删除再加载回显；损坏列表和取消保留原条件。还原一级后生成 12 条，撤销恢复 3 条。切 A/B 后强制触发旧生成和插入按钮，两份 XML 不变。 |
+| `InsertBookmarkForm` → `InsertBookmarkWindow` | `ShowInsertBookmark` 按选区或点击位置定位。保留七种位置、双击确认和标题推断。实测原生文字全选，空标题留窗，Esc 隐藏并撤掉定位标记，焦点返回编辑器；失焦隐藏，复开 Enter 插入 3→4，撤销回到 3。裁剪页 0/90/180/270° 的 XYZ 坐标均为 100,150，保存重开通过。离线 OCR 轮确认识别标题进入浮窗。 |
+| `InsertPageLabelForm` → `PageLabelWindow` | `ShowPageLabel` 固定目标页，按光标偏移定位。起始页号 1.5 拒绝，失焦关闭，旧按钮无效。复开取消不置脏；`Old-1` 改为 `New-I`，删除最后一项后复读无 PageLabels。另验新增、区间、撤销、XML 与 PDF 重开、原位拒绝、占用和重试。 |
+| `PagePropertyForm` → `PagePropertyWindow` | `ShowPageProperties` 按阅读器坐标定位，每次新建以隔离页面缓存。实测宽 595、字体列表、内容指令含 `PAGE`、资源页；失焦关闭。再开临时图片 PDF，取消嵌套保存框后浮窗保留，导出 1×1 PNG 复读通过、源哈希不变。带窗关闭文档后窗口与引用均清理。 |
+
+- **真实单屏：** 测试进程报告 `screens=1`，144 DPI（150%），工作区 3840×2100 设备像素。页面属性、标签、自动书签、插入书签四窗从空白处真实鼠标拖动，横向位移分别 +75、−75、−75、+75，纵向分别 +65、−65、−65、+65 像素。插入锚点 (1828,431) → 外框左上 (1848,12)。键盘经 HWND 发送按键消息。另用负坐标工作区及按 100/125/150/200% 换算的窗口尺寸检查边界计算，仅属模拟。
+- **构建与回归：** Debug、Release x86 均 0 错误、8 个既有警告；Release SHA-256 `3647370F2BB72BA0C9841A8D1DCBE5E5DF3B7EE7F3FFB5543F68C23EDA491245`。S01、S02、独立导航 12/12 退出码 0、路径预检 29/29 通过。`Tests/RunPageTests.ps1` 共 16 套通过：`EditorPageTests`（无组件和本地锁定归档离线 RapidOCR 各一轮）、`UndoBranchTests`、`CloseTests`、`StartupTests`、`NavigationTests`、`ReaderTests`、`InspectorTests`、`BookmarkTreeTests`、`EditorDocumentTests`、`SaveDocumentTests`、`ConfigurationTests`、`PasswordTests`、`TaskExclusionTests`、`RecentExitTests`、`MergeDocumentTests`、`AutoBookmarkPageTests`。等待 180 份、取消 15 份可读；密码取消四入口即时独占重开。
+- **失败及复验：** 首轮按键等待超时，测试退出时 MuPDF 终结器访问异常再次出现。测试改为清理所有已打开的编辑器；后续焦点断言和桌面 `DirectUIHWND` 遮挡导致的失败均正常报错退出，未再出现终结器异常。修正主动关闭时焦点返回；保留命中窗口检查，实拖轮完整重跑通过。未逐项实测所有插入模式、样式行拖排和颜色确认。`AutoBookmarkWindow` 的 `ColorDialog`、`IWin32Window`，`EditorToolWindow` 的 `Screen` 和编辑器光标位置仍交 T4.5 复核。
+- **待单独评审：** 本机无第二屏，无法确认真实 DPI 切换后的窗口大小、锚点、焦点和命中。建议仅延期此项至具备不同缩放的双屏环境，保留为发行前必测；未获批准，不沿用 T2.6 延期。补验时在两屏分别打开四窗并来回拖动，核对工作区边界、文字和按钮、选区锚点、Esc/Enter、切换及关闭文档，记录各屏 DPI 与结果。当前不计入已通过任务。
 
 <a id="release-gaps"></a>
 
