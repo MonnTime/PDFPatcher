@@ -4,16 +4,16 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T3.5 进行中。** [模型层限定修复](#inspector-model)和[双引号文字命令限定修复](#inspector-xml-operator)已复验通过，继续[方案 B](#inspector-decision)的 WPF 探查器迁移。
+**T3.5 按方案 B 开发验收通过。** [探查器验收记录](#inspector-result)含两项限定修复和结构 XML 验证。下一项是 [T4.1 密码框与对话框服务](#dialogs)。
 
-| 进度快照（截至产品 `55aff46`） | 结论与证据 |
+| 进度快照（截至产品 `e670810`） | 结论与证据 |
 |---|---|
-| 38/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 4 项。剩 T3.5、T4 六项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
-| 10/11 个业务主页面已切换 WPF | 9 个普通页面和逐文档编辑器已接入，探查器仍由 WinForms 托管。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
-| 上一项 T3.4 开发验收通过 | 代码 `5f64e9e`、验收 `db68115`；[24 组命令与验证边界](T3.1-编辑器命令清单.md)。探查器前置实测记录 `6fec6fa`，批准及暂停记录 `8e5a9b4`。 |
+| 39/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项。剩 T4 六项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
+| 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
+| 上一项 T3.5 开发验收通过 | 页面 `e670810`，XML 服务 `55aff46`，限定修复 `6e6e053`、`bc2995b`。编辑器参见[24 组命令与验证边界](T3.1-编辑器命令清单.md)。 |
 | 稳定版发布暂缓 | T2.6 仅开发验收通过，[V01～V06](#release-gaps) 全部开放。RapidOCR 公开分发 D 另审。最终包、签名与合并、双系统、DPI、许可和回退见[发行验收](#release-checks)。 |
 
-**阅读顺序：** [接手与验证](#start) → [阶段复核](#gates) → [范围](#scope)与[红线](#limits) → [下一项 T3.5](#inspector-scope) → [T4 对话框与清理](#dialogs) → [T5 与发行](#finish)。查问题时按 [S01～S14](#smoke)、[F01～F16](#fix-results) 和第 10 节定位。第 3、4 节折叠的原始示例仅供追溯，不得据此重建分支或覆盖现有实现。
+**阅读顺序：** [接手与验证](#start) → [阶段复核](#gates) → [范围](#scope)与[红线](#limits) → [探查器回归](#inspector-scope) → [T4 对话框与清理](#dialogs) → [T5 与发行](#finish)。查问题时按 [S01～S14](#smoke)、[F01～F16](#fix-results) 和第 10 节定位。第 3、4 节折叠的原始示例仅供追溯，不得据此重建分支或覆盖现有实现。
 
 ---
 
@@ -546,13 +546,13 @@ namespace PDFPatcher.Common
 
 <a id="shell-state"></a>
 
-### 4.1 当前调用关系（`5f64e9e`，下列路径相对 `App/`）
+### 4.1 当前调用关系（`e670810`，下列路径相对 `App/`）
 
 | 入口 | 现有实现与后续检查 |
 |---|---|
 | 启动和转发 | `App.xaml.cs` 的 `OnStartup` 解析参数并区分首实例与转发。`Views/MainWindow.xaml.cs` 的 `OpenStartupFiles` 默认选编辑器；`OpenFiles`、`WndProc`、窗口拖放复用文档打开路径。保留 `Mutex`、标题前缀、`WM_COPYDATA`、最小化恢复与激活。 |
-| 页面与文档 | `Navigation_SelectionChanged` 通过 `_Pages` 缓存普通页，编辑器按文档创建，`_Documents` 的条目持有 `EditorPage`。`Functions/FunctionControlFactory.cs` 仅创建探查器，由 `Views/Controls/LegacyPageHost.cs` 托管。`ActivatePage` 仅向空源框或空探查器传递有效单份 PDF，不向批量列表追加，不覆盖已有输入。 |
-| 命令与路径 | `ExecutePageCommand`、`SelectFunction` 和 `Services/ShellBridge.cs` 连接页面、设置、任务与可见外壳。`OtherDocumentPaths` 同时收集其他编辑器的 `DocumentPath`、`PdfPath` 和探查器的 `DocumentPath`、`PendingPath`。隐藏文档与当前文档同等保护。 |
+| 页面与文档 | `Navigation_SelectionChanged` 通过 `_Pages` 缓存普通页和 `InspectorPage`，编辑器按文档创建，`_Documents` 的条目持有 `EditorPage`。旧工厂已无创建分支，相关旧文件留至 T4.6。`ActivatePage` 仅向空源框或空探查器传递有效单份 PDF，不向批量列表追加，不覆盖已有输入。 |
+| 命令与路径 | `ExecutePageCommand`、`SelectFunction` 和 `Services/ShellBridge.cs` 连接页面、设置、任务与可见外壳。`OtherDocumentPaths` 同时收集其他编辑器的 `DocumentPath`、`PdfPath` 和探查器的 `DocumentPath`、`PendingPath`；恢复副本 `RecoveryPath` 对探查器自身也保护。隐藏文档与当前文档同等保护。 |
 | 忙碌与退出 | `Services/ShellServices.cs` 的 `OperationRunner` 与隐藏 `MainForm` 的 `WorkerCreated` 共用 `Tracker` 和取消状态。`Views/MainWindow.Closing.cs` 还核对文件添加、文档加载、编辑器识别和保存；关窗等回调结束再处理修改、停止渲染、释放。单看后台线程的 `IsBusy` 不足以判断可退出。 |
 | 仍需迁出 | `MainWindow_Closing` 把几何信息同步给隐藏窗体，`AppContext.Save` 仍依赖 `new WindowStatus(MainForm)`。`Views/Editor/EditorPage.Dialogs.cs` 仍接旧弹窗、剪贴板、工作线程和全屏命令。T3.5 移除最后一个托管业务页后仍须完成 T4.5、T4.6。 |
 
@@ -1363,7 +1363,7 @@ WPF 没有内置的"树形表格"控件。按以下方案实现，**不要引入
 
 ### T3.5 迁移文档结构探查器
 
-**方案 B（已批准）：** 迁移旧版有效功能，新增按树选择导出结构 XML。依据及开工状态见[第 11.4 节决定](#inspector-decision)。本节是后续实施和验收要求，未产生新页面或实测结果。
+**方案 B（已接入）：** 迁移旧版有效功能，新增按树选择导出结构 XML。见[范围决定](#inspector-decision)和[开发验收](#inspector-result)。
 
 **范围边界：** 不保留无输出的 ToUnicode 映射表菜单；ToUnicode 流仍可按普通流查看、导出。语义解析和映射表导出留待独立评估，不增加本轮任务。本次不做结构 XML 导入或回写、字体修复、对象撤销系统，也不新增第三方依赖或持久化设置。只调用已有处理接口；若需改 `Model/`、`Options/` 或触及 R05，先停下并按第 1.2、2.1 节单独评审。本次 B 与 RapidOCR 的 B 授权相互独立。
 
@@ -1386,7 +1386,7 @@ WPF 没有内置的"树形表格"控件。按以下方案实现，**不要引入
 3. **生成单个 UTF-8 XML。** 沿用 `Constants.PdfInfo`（`PDF信息`）、`xmlns:pdf="pdf:ContentXml"` 及 `DocInfoExporter.WriteDocumentInfoAttributes` 的文档属性，根的“页数”为全书页数。按选择在根下调用 [PdfContentExport](App/Processor/PdfContentExport.cs) 的 `ExportTrailer`（含文档编录）及 `ExportPage`（页面、页码、资源编号、页面字典和命令）。独立设置 `ExtractPageDictionary`、`ExportContentOperators` 和 UTF-8；`GetWriterSettings()` 默认取全局编码且关闭字符检查，不可直接照搬。不得改变 T2.9 配置、生成附属图片或数据流文件。提示 XML 可能包含路径、隐藏内容和关联资源，仅供结构分析。
 4. **保护输出。** XML、图片、二进制和十六进制文件均走最终路径预检，保护源、恢复副本及所有打开和待加载文档。已有普通目标单独确认，拒绝即停止。同卷独占暂存，关闭写入后按格式复读，提交前复核目标和授权，新建用 `File.Move`、覆盖用 `File.Replace`。取消或失败保留原件和已有目标，仅清理本次临时文件；提交成功后才报告成功。
 
-#### 专项验收（待实施后执行）
+#### 专项验收与回归判据
 
 | 场景 | 样本与判据 |
 |---|---|
@@ -1399,7 +1399,7 @@ WPF 没有内置的"树形表格"控件。按以下方案实现，**不要引入
 
 **前置验证：** 页面直属属性未写入、数组删除后再次编辑错位均已复现。[模型层限定提案](#inspector-model)已批准，修复后用同一样本复验。
 
-按第 0.3 节独立构建并复跑 S01、S02、S10 和上述专项。适配 `NavigationTests`、`SaveDocumentTests`、`CloseTests` 对旧宿主和控件的依赖；`RecentExitTests` 的 `inspect` 分支仍按原生列表窗口计数，须改验新树根节点和独立进程正常退出。保留原断言语义，连同 `UndoBranchTests` 的隐藏退出场景复测。相关回归包括 F01、F06～F12、F14、T2.9 与编辑器保存、关闭。核对 `RunPageTests.ps1` 的共享测试源码，新增探查器专项入口后再登记实际命令和结果。验收通过并登记后方可进入 T4.1。
+按第 0.3 节独立构建并复跑 S01、S02、S10 和上述专项。`NavigationTests`、`SaveDocumentTests`、`CloseTests` 已适配新页面；`RecentExitTests` 的 `inspect` 分支通过 UI Automation 核对 WPF 树根节点和独立进程正常退出。连同 `InspectorTests` 和 `UndoBranchTests` 的隐藏退出场景复测。相关回归包括 F01、F06～F12、F14、T2.9 与编辑器保存、关闭。
 
 ---
 
@@ -1580,7 +1580,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T3.5 结构 XML 复核](#inspector-xml-operator)和[发行缺口](#release-gaps)为准。T3.4 已开发验收，T3.5 两项限定修复已复验，继续 WPF 页面。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T3.5 开发验收](#inspector-result)和[发行缺口](#release-gaps)为准。下一项 T4.1。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1819,7 +1819,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.2 | WPF 阅读器 | 完整验收通过 | 2026-12-31 / `a467112` | 独立窗口三向坐标、150% 位图、旋转与 20 轮释放，主程序 S08 见表后 |
 | T3.3 | WPF 书签树 | 完整验收通过 | 2026-12-31 / `fac2d26` | 撤销保存点 `0596ec3`，独立窗口 608 节点、六轮虚拟化及主程序 S08、S09 见表后 |
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
-| T3.5 | 结构探查器 | 进行中 | 2026-12-31 / 限定修复 `6e6e053`、`bc2995b`，XML 服务 `55aff46` | 方案 B 已批准，ToUnicode 映射表后置。模型层、结构 XML 均已复验，待 WPF 页面验收 |
+| T3.5 | 结构探查器 | 开发验收通过 | 2026-12-31 / `e670810` | 方案 B，XML 服务 `55aff46`、模型层 `6e6e053`、文字命令 `bc2995b`，ToUnicode 映射表后置 |
 | T4.1 | 密码框与对话框服务 | 待做 | — | 样本 E |
 | T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
 | T4.3 | 浮动面板 | 待做 | — | — |
@@ -2047,6 +2047,16 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 InspectorTests` 通过。以实际探查器加载的模型调用服务，12 页分别验首末页、倒序选 12/5/1、单独 Trailer、混选；301 页全选、302 页末组与末页选中只输出 301/302。复读根、命名空间、中文及特殊字符路径、页数、资源、页面字典和文字命令；拒绝空选、混入隐藏根、覆盖源、源版本不符、提交前选择变化。拒绝覆盖和锁定时旧目标保留，重试覆盖成功。全局 GB18030 和两种附属输出设置不变，未创建附属目录。尚需在 WPF 页面验证编辑、保存与实际重载。
 - Debug、Release x86 各 0 错误、8 个既有警告。Release SHA-256 `D62CC9C3119CDD40B537D96F577FBD360BA8137853821BDC1D4D2C94A7210D6A`。S01、S02、`StartupTests`、`NavigationTests`、`SaveDocumentTests`、`CloseTests`、`InfoExchangeTests`、独立导航 12/12、路径预检 29 例通过。
 
+<a id="inspector-result"></a>
+
+**T3.5 WPF 结构探查器（2026-12-31，`e670810`，开发验收通过）**
+
+- 导航 10 直接接入 `Views/Inspector/InspectorPage`，旧工厂不再创建业务页。树按需加载，勾选多项与焦点分离，取消及反选清空时拒绝导出。表格初测单向绑定不能进入编辑，改用单独的编辑模板后，实际修改 Author 为 `Changed & Checked`。保存框取消、锁定原件、恢复副本复读和禁止覆盖该副本、另存重载并导出 Trailer 均通过。XML 复读新作者、无附加页面，旧输入摘要不变，重试成功后清理恢复文件。
+- `InspectorTests` 复跑 `55aff46` 的选页场景，补测无效末组、复读失败、勾选与反选、必需 MediaBox、插入六种对象、修改四种标量和间接字典与数组。`CloseTests` 复跑 `6e6e053` 案例、取消换文档、放弃和隐藏保存。损坏文件打开失败保留当前文档；加载中核对原路径与待加载路径、转发其他文件、隐藏文档冲突，500 页加载中关窗等待后文件可独占打开。
+- 两份样本各含页面流、Form 和图片，逐个核对原始与解码二进制、十六进制，图像解码按 `GetCompressedBuffer()`；PNG 复读 1×1、RGB `(11,80,200)`。打开实际窗口，切换 936、1252、UTF-8 和十六进制，重新排版并滚动到末行。17 行与 21013 行两次页面流窗口操作至关闭分别为 60、355 ms，进程私有内存变化 +3063808、−2064384 字节，句柄 −8、0。大样本原流文字超过 512 KiB，末行有着色片段且首行容器已回收。仅为单次观测；格式化、保存和 XML 导出同步执行，极大文件可能影响响应。
+- Debug、Release x86 各 0 错误、8 个既有警告。Release SHA-256 `A5E9A49E09AD2057BD30D05331387EE81A0392962A0CE654DA1D87736520688C`。S01、S02、S10、独立导航 12/12、路径预检 29 例、资源管理器真实拖入通过。最近文件独立进程树根 0→3、退出码 0、新增故障事件 0。等待 180 份、取消 6 份可读。
+- 16 套通过：`InspectorTests`、`StartupTests`、`NavigationTests`、`EditorDocumentTests`、`SaveDocumentTests`、`UndoBranchTests`、`CloseTests`、`RecentExitTests`、`TaskExclusionTests`、`ConfigurationTests`、`InfoExchangeTests`、`ExplorerDropTests`、`EditorPageTests`、`PatcherPageTests`、`AutoBookmarkPageTests`、`MergeDocumentTests`。未覆盖所有特殊 PDF、跨屏和长时资源变化；初次测试断言失败后强制关闭宿主时出现 MuPDF 终结器访问异常，测试异常分支改为先释放文档，正常退出路径通过。旧文件留至 T4.6，ToUnicode 映射表后置。未关闭 V01～V06。
+
 <a id="release-gaps"></a>
 
 ### 11.5 尚待验证与发行决定
@@ -2106,7 +2116,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | 实际鼠标操作 | F11、F16 已实测部分窗口与页面拖入；T3.4 补测资源管理器、列表调序、书签拖动、双击及滚轮。曾遇剪贴板占用，见 11.4 节 | T5.5 覆盖剩余页面并按最终交互复测 |
 | DPI 与窗口恢复 | 已配置 `PerMonitorV2`，T3.2 有 150% 阅读器位图及坐标证据。100%、200%、跨屏及最终包全界面未完成 | 按系统记录 100%、150%、200%、显示器组合和窗口还原结果 |
 | OCR | WPF 批量识别、独立 XML 写回、RapidOCR 编辑器联动已有本机证据；MODI 正向与共存、真实断网、空间耗尽等仍缺 | 逐项关闭 V01～V06，保留同包标识、环境与实际结果 |
-| 旧依赖与功能等效 | 探查器、部分自有弹窗与隐藏主窗体尚存；全屏仅有命令调用证据 | T4.5 评审、T4.6 清理前后对照、T5.7 后全量复核 |
+| 旧依赖与功能等效 | 所有业务主页面已切换；部分自有弹窗、旧源码与隐藏主窗体尚存；全屏仅有命令调用证据 | T4.5 评审、T4.6 清理前后对照、T5.7 后全量复核 |
 | 正式发行包 | 缺 `App/wmjordan.snk`、`CopyReleasedFiles.js`；签名、合并和复制未验证 | 8.1 节的提交号、文件清单、包哈希与构建记录 |
 | Windows 10 22H2 x64 | 已有开发机验证和 F16 历史复验；干净普通用户和最终包未测 | 系统版本、依赖、包哈希、逐项结果和遗留问题 |
 | Windows 11 x64 | 仅确认框架兼容依据，未实测 | 系统版本、依赖、包哈希、逐项结果和遗留问题 |
