@@ -77,6 +77,69 @@ partial class SaveDocumentTests {
 		p.ExecuteCommand("OpenFile",path);
 		Until(()=>!p.IsBusy);
 	}
+	static void InspectPageObjects() {
+		var source=Path.GetFullPath("objects.pdf");
+		var dest=Path.GetFullPath("objects-out.pdf");
+		var direct=new PdfName("ProbeArray");
+		var indirect=new PdfName("OtherArray");
+		var alias=new PdfName("Alias");
+		using(var pdf=new PdfReader(Sample("object-source.pdf","A",12)))
+		using(var stamp=new PdfStamper(pdf,File.Create(source))) {
+			var first=pdf.GetPageN(1);
+			first.Put(PdfName.ROTATE,new PdfNumber(90));
+			first.Put(direct,new PdfArray(new int[]{10,20,30}));
+			var r=stamp.Writer.AddToBody(new PdfArray(new int[]{1,2,3,4})).IndirectReference;
+			first.Put(indirect,r);
+			first.Put(alias,r);
+			first.Put(new PdfName("RemoveRef"),r);
+		}
+		var hash=Hash(source);
+		Navigation.SelectedIndex=10;
+		Until(()=>true);
+		var p=(DocumentInspectorControl)Page();
+		OpenInspector(p,source);
+		var roots=(Array)Field(Field(p,"_pdf"),"_rootObjects");
+		var firstPage=Child(roots.GetValue(1),"第1页");
+		var col=Field(p,"_ValueColumn");
+		Action<object,string> put=(n,v)=>col.GetType().GetMethod("PutValue",Instance).Invoke(col,new object[]{n,v});
+		Action<object> remove=n=>p.GetType().GetMethod("DeleteNode",Instance).Invoke(p,new[]{n});
+		var rotate=Child(firstPage,"Rotate");
+		put(rotate,"90");
+		put(rotate,"bad");
+		Require(!p.IsDirty && (string)Prop(rotate,"LiteralValue")=="90","Unchanged rotate");
+		put(rotate,"180");
+		Require(p.IsDirty && (string)Prop(rotate,"LiteralValue")=="180","Page rotate did not persist");
+		Plan((bool?)null);
+		Stay();
+		Require(Questions.Single().Contains(source) && p.IsDirty,"Rotate close cancel");
+		var array=Child(firstPage,"ProbeArray");
+		var removed=Child(array,"1");
+		remove(removed);
+		put(removed,"99");
+		Require((string)Prop(removed,"LiteralValue")=="10","Detached item changed");
+		put(Child(array,"1"),"25");
+		var shared=Child(firstPage,"OtherArray");
+		var stale=Child(Child(firstPage,"Alias"),"2");
+		remove(Child(shared,"2"));
+		put(stale,"77");
+		Require((string)Prop(stale,"LiteralValue")=="2","Stale alias changed");
+		remove(Child(shared,"3"));
+		put(Child(shared,"2"),"33");
+		remove(Child(firstPage,"RemoveRef"));
+		EditInspector(p);
+		InspectSave(p,dest,true,false);
+		Require(!p.IsDirty && Hash(source)==hash,"Objects save");
+		Verify(dest,12,"Edited");
+		using(var pdf=new PdfReader(dest)) {
+			var first=pdf.GetPageN(1);
+			Require(first.GetAsNumber(PdfName.ROTATE).IntValue==180,"Saved rotate");
+			Require(first.Get(new PdfName("RemoveRef"))==null,"Remove indirect reference");
+			Require(first.GetAsArray(direct).ToString()=="[25, 30]","Direct array");
+			Require(first.GetAsArray(indirect).ToString()=="[1, 33]" && first.Get(indirect) is PdfIndirectReference
+				&& first.Get(indirect).ToString()==first.Get(alias).ToString(),"Shared array");
+		}
+		Console.WriteLine("PASS page rotate, close cancel, first/middle/last deletion, stale nodes, direct/shared arrays and independent reread");
+	}
 	static void InspectChanges() {
 		var a=Sample("A.pdf","A",12);
 		var b=Sample("B.pdf","B",2);
@@ -285,6 +348,7 @@ partial class SaveDocumentTests {
 			try {
 				Dialogs.Current=new SaveDocumentTests();
 				Window=app.MainWindow;
+				InspectPageObjects();
 				InspectChanges();
 				CloseScenarios();
 			}

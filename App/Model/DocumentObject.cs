@@ -127,26 +127,30 @@ public sealed class DocumentObject : IHierarchicalObject<DocumentObject>
 	}
 
 	internal bool RemoveChildByName(string name) {
-		if (!HasChildren) {
+		if (_Children == null || Value == null) {
 			return false;
 		}
 		for (int i = _Children.Count - 1; i >= 0; i--) {
 			if (_Children[i].Name == name) {
+				var array = Value.UnderlyingObject as PdfArray;
+				if (array != null) {
+					if (array.Count != _Children.Count || name != (i + 1).ToText() || array[i] != _Children[i].Value) {
+						return false;
+					}
+					array.RemoveAt(i);
+				}
+				else if (Value.UnderlyingObject is not PdfDictionary dictionary
+					|| !dictionary.ContainsKey(name) || dictionary.GetValue(name) != _Children[i].Value
+					|| !dictionary.Remove(name)) {
+					return false;
+				}
 				if (_Children is Array) {
 					_Children = new List<DocumentObject>(_Children);
 				}
 				_Children.RemoveAt(i);
-				var po = Value;
-				if (po is not null) {
-					po = po.UnderlyingObject;
-					switch (po.TypeKind) {
-						case Kind.Array:
-							((PdfArray)po).RemoveAt(i);
-							break;
-						case Kind.Dictionary:
-						case Kind.Stream:
-							((PdfDictionary)po).Remove(name);
-							break;
+				if (array != null) {
+					for (; i < _Children.Count; i++) {
+						_Children[i].Name = (i + 1).ToText();
 					}
 				}
 				return true;
@@ -166,55 +170,60 @@ public sealed class DocumentObject : IHierarchicalObject<DocumentObject>
 	}
 
 	internal bool UpdateDocumentObject(object value) {
-		if (Value is not PdfObject po) {
+		if (Value is not PdfObject po || Parent?._Children == null) {
 			return false;
 		}
+		int index = Parent._Children.IndexOf(this);
+		if (index < 0) {
+			return false;
+		}
+		PdfObject replacement;
 		switch (po.TypeKind) {
 			case Kind.String:
-				var s = value as string;
-				if (s == ((PdfString)po).Value) {
+				if (value is not string s || s == ((PdfString)po).Value) {
 					return false;
 				}
-				Value = new PdfString(s);
+				replacement = new PdfString(s);
 				break;
 			case Kind.Integer:
 			case Kind.Float:
-				if (((string)value).TryParse(out float v)) {
+				if (value is string text && text.TryParse(out float v) && !Single.IsNaN(v) && !Single.IsInfinity(v)) {
 					if (po is PdfInteger integer && integer.Value == v || po is PdfFloat real && real.Value == v) {
 						return false;
 					}
-					Value = new PdfFloat(v);
+					replacement = po is PdfInteger && Int32.TryParse(text, out var number) ? new PdfInteger(number) : new PdfFloat(v);
 					break;
 				}
 				return false;
 			case Kind.Name:
-				if (Value is PdfName n && n.Name != (string)value) {
-					Value = new PdfName((string)value);
+				if (value is string name && ((PdfName)po).Name != name) {
+					replacement = new PdfName(name);
 					break;
 				}
 				return false;
 			case Kind.Boolean:
-				if (((PdfBoolean)po).Value == (bool)value) {
+				if (value is not bool flag || ((PdfBoolean)po).Value == flag) {
 					return false;
 				}
-				Value = ((bool)value) ? PdfBoolean.True : PdfBoolean.False;
+				replacement = flag ? PdfBoolean.True : PdfBoolean.False;
 				break;
 			default:
 				return false;
 		}
-		if (Parent != null) {
-			if ((Parent.ExtensiveObject ?? Parent.Value) is PdfDictionary pd) {
-				pd[new PdfName(Name)] = Value;
-				_Children = null;
-				return true;
-			}
-			if ((Parent.ExtensiveObject ?? Parent.Value) is PdfArray pa) {
-				pa[Int32.Parse(Name) - 1] = Value;
-				_Children = null;
-				return true;
-			}
+		// 页面节点的 ExtensiveObject 是页索引；从实际 PDF 容器核对节点仍然有效。
+		switch (Parent.Value?.UnderlyingObject) {
+			case PdfDictionary pd when pd.GetValue(Name) == po:
+				pd[new PdfName(Name)] = replacement;
+				break;
+			case PdfArray pa when pa.Count == Parent._Children.Count && Name == (index + 1).ToText() && pa[index] == po:
+				pa[index] = replacement;
+				break;
+			default:
+				return false;
 		}
-		return false;
+		Value = replacement;
+		_Children = null;
+		return true;
 	}
 
 	internal int IndexOfChild(DocumentObject child, bool sameName = false) {
