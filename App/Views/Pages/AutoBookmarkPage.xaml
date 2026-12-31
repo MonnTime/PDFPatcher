@@ -3,15 +3,15 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:ui="http://schemas.modernwpf.com/2019"
 	xmlns:controls="clr-namespace:PDFPatcher.Views.Controls"
-	FontSize="14" AllowDrop="True" PreviewDragOver="DragFiles" PreviewDrop="DropFiles">
-	<DockPanel Margin="0,4,0,12">
-		<Button DockPanel.Dock="Bottom" x:Name="_Generate" Margin="0,10,0,0" HorizontalAlignment="Right"
+	FontSize="14" MinWidth="560" MinHeight="380" AllowDrop="True" PreviewDragOver="DragFiles" PreviewDrop="DropFiles">
+	<DockPanel>
+		<Button DockPanel.Dock="Bottom" x:Name="_Generate" Margin="0,12,0,0" HorizontalAlignment="Right"
 			Content="生成书签(_S)" IsDefault="True" Click="Generate_Click" Style="{StaticResource AccentButtonStyle}" />
 		<DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
 			<Label Content="源 _PDF 文件：" Width="116" Target="{Binding ElementName=_Source}" />
 			<controls:FilePickerBox x:Name="_Source" Multiselect="True" />
 		</DockPanel>
-		<DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+		<DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
 			<Label Content="P_DF 信息文件：" Width="116" Target="{Binding ElementName=_Target}" />
 			<Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="浏览…" Click="Browse_Click" />
 			<ComboBox x:Name="_Target" IsEditable="True" IsTextSearchEnabled="False" DropDownOpened="History_Opened"

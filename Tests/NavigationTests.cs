@@ -63,6 +63,77 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_SearchReplace");
 		return Window.OwnedWindows.Cast<Window>().Single(f=>f.GetType().Name=="BookmarkSearchDialog" && f.IsVisible);
 	}
+	static void LayoutChecks(ListBox nav,ContentControl body) {
+		var outer=(ScrollViewer)Window.FindName("_PageScroll");
+		var status=(TextBlock)Window.FindName("_StatusText");
+		var cancel=(Button)Window.FindName("_CancelButton");
+		var log=(Button)Window.FindName("_LogToggleButton");
+		var panel=(FrameworkElement)Window.FindName("_LogPanel");
+		var path=System.IO.Path.GetFullPath(new string('档',120)+" 中文路径.pdf");
+		Action layout=()=>Window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(Window.UpdateLayout));
+		Window.Activate();
+		Window.WindowState=WindowState.Normal;
+		Window.Width=Window.MinWidth;
+		Window.Height=Window.MinHeight;
+		if(!panel.IsVisible) Click(log);
+		layout();
+		status.Text=path;
+		cancel.Visibility=Visibility.Visible;
+		foreach(string name in new[]{"_ProgressPanel","_TotalPanel"}) ((FrameworkElement)Window.FindName(name)).Visibility=Visibility.Visible;
+		layout();
+		Require(status.ActualWidth>0 && path.Equals(status.ToolTip) && status.ActualWidth<Window.ActualWidth/2,"long path "+status.ActualWidth);
+		foreach(var b in new[]{cancel,log}) {
+			var p=b.TranslatePoint(new Point(),Window);
+			Require(b.ActualWidth>0 && p.X>0 && p.X+b.ActualWidth<=Window.ActualWidth,"status button "+b.Name);
+		}
+		cancel.Visibility=Visibility.Collapsed;
+		foreach(string name in new[]{"_ProgressPanel","_TotalPanel"}) ((FrameworkElement)Window.FindName(name)).Visibility=Visibility.Collapsed;
+		foreach(bool max in new[]{false,true}) {
+			if(max) Window.WindowState=WindowState.Maximized;
+			layout();
+			for(int i=0;i<12;i++) {
+				nav.SelectedIndex=i;
+				layout();
+				var page=(FrameworkElement)body.Content;
+				string label=page.GetType().Name+" "+max+" "+page.RenderSize+" viewport="+outer.ViewportWidth+","+outer.ViewportHeight;
+				Require(outer.ViewportHeight>40 && outer.ViewportWidth>400 && page.ActualWidth>=page.MinWidth-1 && page.ActualHeight>=page.MinHeight-1,label);
+				if(i!=11) {
+					Require(((Control)page).FontSize==14 && Math.Abs(page.ActualHeight-Math.Max(outer.ViewportHeight,page.MinHeight))<2,label);
+					var grid=page.FindName("_Files") as DataGrid;
+					if(grid!=null) Require(grid.ActualHeight>=60,label+" list "+grid.ActualHeight);
+				}
+				if(max) Require(outer.ScrollableHeight<1 && outer.ScrollableWidth<1,label+" extra scroll");
+				else {
+					outer.ScrollToBottom();
+					outer.ScrollToRightEnd();
+					layout();
+					Require(Math.Abs(outer.VerticalOffset-outer.ScrollableHeight)<1 && Math.Abs(outer.HorizontalOffset-outer.ScrollableWidth)<1,label+" end");
+					if(i==1) {
+						var action=(Button)page.FindName("_Apply");
+						outer.ScrollToHome();
+						layout();
+						Require(action.TranslatePoint(new Point(),outer).Y>outer.ViewportHeight && action.Focus(),"focus off-screen button");
+						layout();
+						var pos=action.TranslatePoint(new Point(),outer);
+						Require(pos.X>=-1 && pos.Y>=-1 && pos.X+action.ActualWidth<=outer.ViewportWidth+1 && pos.Y+action.ActualHeight<=outer.ViewportHeight+1,"focus position "+pos);
+						Require(action.IsKeyboardFocused && action.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous)),"focus traversal");
+					}
+					if(i==4) {
+						var picker=(FilePickerBox)page.FindName("_Target");
+						var text=picker.Text;
+						picker.Text=path;
+						var box=(ComboBox)picker.FindName("_PathBox");
+						box.FontSize=21;
+						layout();
+						Require(box.Text==path && box.ActualWidth>80 && box.ActualWidth<picker.ActualWidth && box.ActualHeight>=21,"scaled path");
+						box.ClearValue(Control.FontSizeProperty);
+						picker.Text=text;
+					}
+				}
+			}
+			Console.WriteLine("PASS layout 12/12 "+Window.WindowState+" "+Window.RenderSize+" DPI="+System.Windows.Media.VisualTreeHelper.GetDpi(Window).PixelsPerInchX);
+		}
+	}
 	protected static void TestNavigation(Window window) {
 		Window=window;
 		Dialogs.Current=new SaveDocumentTests();
@@ -277,6 +348,7 @@ partial class SaveDocumentTests {
 		Window.GetType().GetMethod("DocumentChanged",Instance).Invoke(Window,new object[]{inspector,null});
 		Require(status.Text==a,"Hidden statistics");
 		Console.WriteLine("PASS Enter, Ctrl+D, Ctrl+S and hidden status");
+		LayoutChecks(nav,body);
 		Window.Close();
 	}
 }

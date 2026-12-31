@@ -5,9 +5,14 @@
         xmlns:controls="clr-namespace:PDFPatcher.Views.Controls"
         ui:WindowHelper.UseModernWindowStyle="True"
         Title="PDF 补丁丁" Height="720" Width="1180"
-        MinHeight="480" MinWidth="820"
+        MinHeight="480" MinWidth="820" FontSize="14"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
+	<Window.Resources>
+		<DataTemplate x:Key="SectionHeader">
+			<TextBlock Text="{Binding}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+		</DataTemplate>
+	</Window.Resources>
 	<Grid Background="Transparent">
 		<Grid.ColumnDefinitions>
 			<ColumnDefinition Width="200" />
@@ -43,7 +48,7 @@
 		</ListBox>
 
 		<!-- 顶部：当前页面名称与通用操作 -->
-		<DockPanel Grid.Column="1" Grid.Row="0" Margin="16,12,16,8">
+		<DockPanel Grid.Column="1" Grid.Row="0" Margin="16,16,16,12">
 			<StackPanel x:Name="_PageActions" DockPanel.Dock="Right" Orientation="Horizontal">
 				<Button x:Name="_Settings" Content="设置 ▾" Padding="12,4" Margin="0,0,8,0" Click="Settings_Click">
 					<Button.ContextMenu>
@@ -62,21 +67,27 @@
 				<Button x:Name="_OpenFileButton" Content="打开文件" Padding="12,4" Margin="0,0,8,0" Click="OpenFileButton_Click" />
 				<Button x:Name="_ResetPageButton" Content="重置本页设置" Padding="12,4" Click="ResetPageButton_Click" />
 			</StackPanel>
-			<TextBlock x:Name="_HeaderTitle" Text="主页" VerticalAlignment="Center"
+			<TextBlock x:Name="_HeaderTitle" Text="主页" VerticalAlignment="Center" TextWrapping="Wrap"
 			           Style="{StaticResource SubtitleTextBlockStyle}" />
 		</DockPanel>
 
 		<!-- 当前功能页 -->
-		<DockPanel Grid.Column="1" Grid.Row="1" Margin="16,0,16,0">
+		<DockPanel Grid.Column="1" Grid.Row="1" Margin="16,0,16,16">
 			<ScrollViewer x:Name="_ToolbarHost" DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto"
-				VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+				VerticalScrollBarVisibility="Disabled" Margin="0,0,0,12">
 				<StackPanel x:Name="_GeneralToolbar" Orientation="Horizontal"/>
 			</ScrollViewer>
-			<DockPanel DockPanel.Dock="Top" x:Name="_EditorBar" Visibility="Collapsed" Margin="0,0,0,8">
+			<DockPanel DockPanel.Dock="Top" x:Name="_EditorBar" Visibility="Collapsed" Margin="0,0,0,12">
 				<Button DockPanel.Dock="Right" x:Name="_CloseDocument" Content="关闭当前文档" Margin="8,0,0,0" Click="CloseDocument_Click"/>
 				<ComboBox x:Name="_Documents" AutomationProperties.Name="已打开的文档" SelectionChanged="Documents_SelectionChanged"/>
 			</DockPanel>
-			<ContentControl x:Name="_ContentHost"/>
+			<!-- 只在可用区域不足时滚动整页，列表和阅读器始终按有限视口布局。 -->
+			<ScrollViewer x:Name="_PageScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
+				<ContentControl x:Name="_ContentHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+					Width="{Binding ViewportWidth, ElementName=_PageScroll}" Height="{Binding ViewportHeight, ElementName=_PageScroll}"
+					MinWidth="{Binding Content.MinWidth, RelativeSource={RelativeSource Self}, FallbackValue=0}"
+					MinHeight="{Binding Content.MinHeight, RelativeSource={RelativeSource Self}, FallbackValue=0}"/>
+			</ScrollViewer>
 		</DockPanel>
 
 		<!-- 底部日志面板：高度在 0 与 160 之间切换 -->
@@ -86,28 +97,32 @@
 
 		<!-- 底部状态栏 -->
 		<StatusBar Grid.Column="1" Grid.Row="3">
-			<StatusBarItem>
-				<TextBlock x:Name="_StatusText" Text="就绪" />
+			<StatusBar.ItemsPanel>
+				<ItemsPanelTemplate><DockPanel/></ItemsPanelTemplate>
+			</StatusBar.ItemsPanel>
+			<StatusBarItem DockPanel.Dock="Right">
+				<Button x:Name="_LogToggleButton" Content="日志" Padding="10,2" Click="LogToggleButton_Click" />
 			</StatusBarItem>
-			<StatusBarItem>
-				<StackPanel x:Name="_ProgressPanel" Orientation="Horizontal" Visibility="Collapsed">
-					<TextBlock Text="当前 " />
-					<ProgressBar x:Name="_Progress" Width="70" Height="6" VerticalAlignment="Center" />
-					<TextBlock x:Name="_CurrentCount" Margin="4,0" />
-				</StackPanel>
+			<StatusBarItem DockPanel.Dock="Right">
+				<Button x:Name="_CancelButton" Content="取消" Padding="10,2" Visibility="Collapsed" Click="CancelButton_Click" />
 			</StatusBarItem>
-			<StatusBarItem>
+			<StatusBarItem DockPanel.Dock="Right">
 				<StackPanel x:Name="_TotalPanel" Orientation="Horizontal" Visibility="Collapsed" ToolTip="整批进度：成功和跳过的项数 / 计划项数">
 					<TextBlock Text="整批 " />
 					<ProgressBar x:Name="_TotalProgress" Width="70" Height="6" VerticalAlignment="Center" />
 					<TextBlock x:Name="_TotalCount" Margin="4,0" />
 				</StackPanel>
 			</StatusBarItem>
-			<StatusBarItem>
-				<Button x:Name="_CancelButton" Content="取消" Padding="10,2" Visibility="Collapsed" Click="CancelButton_Click" />
+			<StatusBarItem DockPanel.Dock="Right">
+				<StackPanel x:Name="_ProgressPanel" Orientation="Horizontal" Visibility="Collapsed">
+					<TextBlock Text="当前 " />
+					<ProgressBar x:Name="_Progress" Width="70" Height="6" VerticalAlignment="Center" />
+					<TextBlock x:Name="_CurrentCount" Margin="4,0" />
+				</StackPanel>
 			</StatusBarItem>
-			<StatusBarItem>
-				<Button x:Name="_LogToggleButton" Content="日志" Padding="10,2" Click="LogToggleButton_Click" />
+			<StatusBarItem HorizontalContentAlignment="Stretch">
+				<TextBlock x:Name="_StatusText" Text="就绪" TextTrimming="CharacterEllipsis"
+					ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
 			</StatusBarItem>
 		</StatusBar>
 	</Grid>

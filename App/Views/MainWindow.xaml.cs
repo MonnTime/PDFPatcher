@@ -265,6 +265,7 @@ namespace PDFPatcher.Views
 			(ActivePage as Editor.EditorPage)?.OnDeselected();
 			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
 			_ContentHost.Content = page;
+			_PageScroll.ScrollToHome();
 			_ContentHost.UpdateLayout();
 			// 只传递实际存在的单个 PDF，不向批量列表追加，也不替换已有输入。
 			if (ActivePage is IDocumentSource target and not Editor.EditorPage && String.IsNullOrEmpty(target.DocumentPath)
