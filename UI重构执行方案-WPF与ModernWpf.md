@@ -4,13 +4,13 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T4.1 开发验收通过。** [加密 PDF 书签读取](#encrypted-bookmark)、WPF 密码框、通用提示及批准的 MuPDF 未返回文档释放修复均已完成。相关回归通过，继续 T4.2。
+**T4.2 开发验收通过。** [输入、搜索与条件窗口](#bookmark-input)已完成本机验证。下一项 T4.3：编辑器浮动面板。
 
-| 进度快照（截至产品 `f3c2fe3`） | 结论与证据 |
+| 进度快照（截至产品 `d5481fb`） | 结论与证据 |
 |---|---|
-| 40/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 已完成 1 项。剩 T4 五项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
+| 41/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 已完成 2 项。剩 T4 四项、T5 七项。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
 | 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。旧弹窗、隐藏主窗体和部分服务仍依赖 WinForms，见[当前调用关系](#shell-state)。 |
-| 上一项 T4.1 开发验收通过 | 密码框及通用提示 `37006cd`，书签读取 `244623c`，取消后释放 `f3c2fe3`。见[四入口复验](#password-release)。 |
+| 上一项 T4.2 开发验收通过 | `d5481fb`，见[八个窗口的入口及验证](#bookmark-input)。T4.1 [四个密码入口](#password-release)复验仍通过。 |
 | 稳定版发布暂缓 | T2.6 仅开发验收通过，[V01～V06](#release-gaps) 全部开放。RapidOCR 公开分发 D 另审。最终包、签名与合并、双系统、DPI、许可和回退见[发行验收](#release-checks)。 |
 
 **阅读顺序：** [接手与验证](#start) → [阶段复核](#gates) → [范围](#scope)与[红线](#limits) → [探查器回归](#inspector-scope) → [T4 对话框与清理](#dialogs) → [T5 与发行](#finish)。查问题时按 [S01～S14](#smoke)、[F01～F16](#fix-results) 和第 10 节定位。第 3、4 节折叠的原始示例仅供追溯，不得据此重建分支或覆盖现有实现。
@@ -1585,7 +1585,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.1 密码框与资源释放复验](#password-release)和[发行缺口](#release-gaps)为准。T4.1 已通过开发验收，下一项为 T4.2。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[T4.2 验收记录](#bookmark-input)和[发行缺口](#release-gaps)为准。下一项 T4.3 迁移自动书签浮窗时，将自定义模式的 HWND 所有者改为新浮窗。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1826,7 +1826,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T3.4 | 编辑器主页面 | 开发验收通过 | 2026-12-31 / `5f64e9e` | 标签修复 `8dc7711`，主窗口联动、离线识别、保存与关闭见本节末 |
 | T3.5 | 结构探查器 | 开发验收通过 | 2026-12-31 / `e670810` | 方案 B，XML 服务 `55aff46`、模型层 `6e6e053`、文字命令 `bc2995b`，ToUnicode 映射表后置 |
 | T4.1 | 密码框与对话框服务 | 开发验收通过 | 2026-12-31 / `244623c`、`37006cd`、`f3c2fe3` | WPF 密码框、通用提示、缓存/重试/取消及 MuPDF 资源释放通过；四入口专项与相关回归通过 |
-| T4.2 | 输入、搜索与条件窗口 | 待做 | — | — |
+| T4.2 | 输入、搜索与条件窗口 | 开发验收通过 | 2026-12-31 / `d5481fb` | [八个入口](#bookmark-input)、输入边界、搜索撤销、A/B 隔离、规则与字体替换复验 |
 | T4.3 | 浮动面板 | 待做 | — | — |
 | T4.4 | 其余窗口与控件 | 待做 | — | 核对自定义工具栏及全部旧命令 |
 | T4.5 | 清理前依赖与兼容性评审 | 待做 | — | 附清单及红线例外确认记录 |
@@ -2086,6 +2086,26 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - **R05 修复：** 用户取消密码或验证过程中发生异常时，`OpenMuDocument` 通过已有的 `TryDispose` 释放已创建但尚未返回的 `Document`，并保留原异常；成功返回仍由调用方释放。未修改密码判断、编码、缓存、异常语义、其他入口或依赖。实测取消路径，未注入底层释放异常。
 - **旧版对照：** 用 `git archive` 独立导出 `244623c`，仅用本机已缓存包还原，Release x86 摘要 `A7012E376E8D780BAB7597446145A3D643B641E3BB2DE2B57228F7F18FD7EFFA`。在临时副本的旧 `PasswordTests` 取消导入后、再次打开之前加入相同的独占读取，首次同报 `0x80070020`，仅在对照宿主中执行 `GC.Collect()` 和 `GC.WaitForPendingFinalizers()` 后成功。临时源码和样本已清理，产品及正式回归均不强制回收。
 - Debug、Release x86 各 0 错误、8 个既有警告。Release SHA-256 `74AE4B45EE8C73CBC24BE2F454656E277E9E6CC5D51C8E1351871F94A89909EC`。密码专项在 editor、extract、render、inspect 四个独立进程通过；四入口取消后即时独占重开均通过。21 套相关回归、Release 导航 12/12、路径预检 29 例通过。四入口覆盖真实 WPF 密码框、错误重试、缓存、取消、书签导入、转换、探查器关窗、Shift 覆盖和配置/日志隐私检查。环境字体测试仍输出既有字体警告，不影响退出码。
+
+<a id="bookmark-input"></a>
+
+**T4.2 输入、搜索与条件窗口（2026-12-31，`d5481fb`，开发验收通过）**
+
+`EditorPage.Dialogs.cs` 的三个输入入口共用 `BookmarkInputDialog`，由编辑器所在主窗口拥有；每次新建，关闭或取消返回空值。测试打开临时 12 页 PDF，选中指向第 5 页的书签，核对关闭无变化、复开、确认及撤销后的 XML。旧窗体文件保留至 T4.6。
+
+| 旧窗口 | 新入口、所有者及实测 |
+|---|---|
+| `ZoomRateEntryForm` | `ChooseZoom`，输入 1.5 后比例为 1.5，支持“保持不变”；空值与 NaN 留窗。拒绝负数及非有限值，零沿用原处理语义。 |
+| `NewCoordinateEntryForm` | `ChooseCoordinates`，上下左右、相对/绝对/比例。实测上坐标绝对值 ±1000，空值和 1000.01 被拒；只接受最多两位有效小数。 |
+| `ShiftPageNumberEntryForm` | `ChoosePageShift`，两入口分别默认不取/取后续页。±299999 可确认，+299999 后为 300004；目标小于 1 沿用原处理器跳过。空值、−300000 被拒。 |
+| `CustomPatternForm` | `AutoBookmarkForm` 自定义菜单使用自身 HWND 拥有 `BookmarkInputDialog`。无效 `[` 留窗；确认 `.*` 与大小写后写入选中样式，改写后关窗不变，复开回显，清空后确认移除模式。 |
+| `SearchBookmarkForm` | `ShowSearch` → 主窗拥有的非模态 `BookmarkSearchDialog`，同文档复用。空查询、非法正则和 XPath 显示错误；XPath 仅查找。实测全文与大小写、下一个、选中范围、全部替换、历史和单步撤销。离页关闭并清空引用，复开切 A/B 后强制触发旧按钮，两份 XML 不变。树专项另验 11 项替换及撤销。 |
+| `EditAdjustmentForm` | `AutoBookmarkPage` → 主窗拥有的 `BookmarkRuleDialog`，编辑副本。无条件拒绝，取消不写回，复开添加字体、尺寸、位置、页码、文本五种条件，组合筛选与空坐标区间用例通过。 |
+| `FontFilterForm` | 同页导入 → 主窗拥有的 `BookmarkFontsDialog`。未选留窗，选后关闭不新增，复开验证全名加字号、去前缀与系列名不带字号；非法 XML 拒绝。 |
+| `FontCharSubstitutionForm` | `PatcherOptionsDialog` 保留简繁及三种全半角转换列，新增由选项窗拥有的 `FontCharactersDialog`。甲乙丙/ABC 选后两字联动 BC，确认再开可见；替换行清空后选区不越界，取消保留 ABC，外层取消不写配置。 |
+
+- Debug、Release x86 均 0 错误、8 个既有警告。Release SHA-256 `76A8B29B7323E82D7016A482F619B6878A9B1ABF2A37F042420365995DBC9B04`。S01、S02、独立导航 12/12 正常退出、路径预检 29 例通过。`Tests/RunPageTests.ps1` 15 套通过：`EditorPageTests`、`NavigationTests`、`AutoBookmarkPageTests`、`PatcherPageTests`、`StartupTests`、`BookmarkTreeTests`、`EditorDocumentTests`、`UndoBranchTests`、`SaveDocumentTests`、`CloseTests`、`ConfigurationTests`、`PasswordTests`、`MergeDocumentTests`、`TaskExclusionTests`、`RecentExitTests`。关窗等待 180 份、取消 18 份可读。密码取消四入口即时独占重开通过。
+- 测试初轮反射误读样式字段，另一次真实鼠标用例检测到 `DirectUIHWND` 遮挡，失败退出时出现 MuPDF 终结器访问异常。修正字段读取并在测试失败时停止渲染、释放当前编辑器，未放宽遮挡检查；正常重跑真实拖动、双击、滚轮及全部编辑器专项通过。未单独复现修改后的失败退出路径。未覆盖所有输入组合或跨屏 DPI，无新增延期。旧自动书签面板本体留至 T4.3。
 
 <a id="release-gaps"></a>
 
