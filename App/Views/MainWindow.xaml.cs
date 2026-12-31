@@ -325,11 +325,12 @@ namespace PDFPatcher.Views
 				ToggleFullScreen();
 				return true;
 			}
-			if (modifiers != ModifierKeys.Control || !_OpenFileButton.IsEnabled) return false;
-			if (key == Key.F4 && ActivePage is Editor.EditorPage editor) {
-				RequestClose(editor);
+			if (modifiers != ModifierKeys.Control) return false;
+			if (key == Key.F4 && ActivePage != null) {
+				ExecutePageCommand(Commands.Close);
 				return true;
 			}
+			if (!_OpenFileButton.IsEnabled) return false;
 			var command = key switch {
 				Key.D => Commands.Open,
 				Key.S => Commands.Action,
@@ -343,6 +344,10 @@ namespace PDFPatcher.Views
 		}
 
 		void ExecutePageCommand(string command) {
+			if (command == Commands.Close && ActivePage != null) {
+				RequestClose(ActivePage);
+				return;
+			}
 			if (command == Functions.Editor.EditorCommands.ApplyOptions) {
 				foreach (ComboBoxItem entry in _Documents.Items) {
 					((Editor.EditorPage)entry.Tag).ExecuteCommand(command);

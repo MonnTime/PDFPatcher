@@ -54,6 +54,8 @@
 							<Separator/>
 							<MenuItem Header="加载程序配置…" Tag="_RestoreOptions"/>
 							<MenuItem Header="保存程序配置…" Tag="_SaveOptions"/>
+							<Separator/>
+							<MenuItem Header="关闭当前功能" Tag="_Close" InputGestureText="Ctrl+F4"/>
 						</ContextMenu>
 					</Button.ContextMenu>
 				</Button>

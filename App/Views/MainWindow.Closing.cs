@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PDFPatcher.Functions;
 using PDFPatcher.Services;
+using PDFPatcher.ViewModels;
 using PDFPatcher.Views.Controls;
 
 namespace PDFPatcher.Views;
@@ -76,7 +77,7 @@ public partial class MainWindow
 	}
 
 	// single 为 null 时退出整个程序；单文档关闭也须等待正在使用它的后台任务。
-	async void RequestClose(Editor.EditorPage single) {
+	async void RequestClose(object single) {
 		if (_Closing) {
 			return;
 		}
@@ -98,13 +99,23 @@ public partial class MainWindow
 					return;
 				}
 			}
-			if (single != null) {
-				if (CurrentEditor != single) {
+			if (single is Editor.EditorPage current) {
+				if (CurrentEditor != current) {
 					return;
 				}
-				await StopRendering(single);
+				await StopRendering(current);
 				RemoveCurrentEditor();
-				single.Dispose();
+				current.Dispose();
+				return;
+			}
+			if (single != null) {
+				if (ActivePage != single || _Navigation.SelectedItem is not NavigationItem item) return;
+				if (single is not IDocumentEditor && item.Function != Function.About
+					&& !Common.Dialogs.ConfirmYesNo($"关闭“{item.Title}”并放弃本页尚未提交的输入和列表？")) return;
+				_Navigation.SelectedItem = _Navigation.Items.Cast<NavigationItem>().Single(n => n.Function == Function.Editor);
+				_Pages.Remove(item.Function);
+				if (single is Inspector.InspectorPage inspector) inspector.DocumentChanged -= DocumentChanged;
+				(single as IDisposable)?.Dispose();
 				return;
 			}
 			await Task.WhenAll(editors.Select(StopRendering));

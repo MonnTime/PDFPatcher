@@ -21,7 +21,9 @@ class InspectorTests : SaveDocumentTests {
 
 partial class SaveDocumentTests {
 	static bool Waiting;
+	static bool? CloseAnswer;
 	bool? IDialogService.ConfirmYesNoCancel(string message) {
+		if(message.Contains("结构探查器")) return CloseAnswer;
 		Require(message.Contains("任务尚未结束"),message);
 		Waiting=true;
 		return true;
@@ -393,6 +395,39 @@ partial class SaveDocumentTests {
 		}
 		Require(!page.IsDirty && Hash(file)==hash,"source unchanged");
 	}
+	static InspectorPage CloseInspector(InspectorPage page) {
+		var nav=(ListBox)Window.FindName("_Navigation");
+		var path=page.DocumentPath;
+		var hash=Hash(path);
+		var author=Child(Child(Prop(Field(page,"_pdf"),"Trailer"),"Info"),"Author");
+		page.GetType().GetMethod("UpdateValue",Instance).Invoke(page,new object[]{author,"pending"});
+		Action close=delegate {
+			Require((bool)Window.GetType().GetMethod("HandlePageKey",Instance).Invoke(Window,new object[]{
+				System.Windows.Input.Key.F4,System.Windows.Input.ModifierKeys.Control}),"Ctrl+F4");
+			Until(()=>!(bool)Field(Window,"_Closing"));
+		};
+		close();
+		Require(Page()==page && page.IsDirty,"cancel close");
+		CloseAnswer=false;
+		close();
+		Require(Page()!=page && Hash(path)==hash,"discard close");
+		using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)) {}
+		nav.SelectedIndex=7;
+		var rename=Page();
+		Confirm=message=>false;
+		close();
+		Require(Page()==rename,"cancel ordinary close");
+		Confirm=message=>true;
+		close();
+		Confirm=null;
+		nav.SelectedIndex=7;
+		Require(Page()!=rename,"recreate ordinary page");
+		nav.SelectedIndex=10;
+		var reopened=(InspectorPage)Page();
+		Require(reopened!=page,"recreate inspector");
+		Until(()=>!reopened.IsBusy);
+		return reopened;
+	}
 	protected static int RunInspector() {
 		var app=new App();
 		app.InitializeComponent();
@@ -413,6 +448,7 @@ partial class SaveDocumentTests {
 				InspectStreams(page,4);
 				InspectStreams(page,21000);
 				InspectLifecycle(page);
+				page=CloseInspector(page);
 				Require(settings.Encoding=="GB18030" && settings.ExtractImages && settings.ExportBinaryStream
 					&& !Directory.GetDirectories(".").Except(dirs).Any(),"global settings and sidecars");
 				Console.WriteLine("PASS XML protection and options");
