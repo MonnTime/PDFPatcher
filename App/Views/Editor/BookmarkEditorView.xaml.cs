@@ -161,8 +161,10 @@ internal sealed partial class BookmarkEditorView : UserControl, IBookmarkView
 	public void FireBookmarkChanged() => BookmarkChanged?.Invoke();
 	public void ActivateEditor() => Window.GetWindow(this)?.Activate();
 	public void ShowBookmarkProperties(BookmarkElement item) {
-		if (item != null && Functions.ActionEditorForm.Edit(item) is { Count: > 0 } changes) {
-			_controller.Model.Undo.AddUndo("更改书签动作属性", changes);
+		if (item == null) return;
+		var dialog = new Dialogs.ActionEditorDialog(item) { Owner = Window.GetWindow(this) };
+		if (dialog.ShowDialog() == true && dialog.Changes.Count > 0) {
+			_controller.Model.Undo.AddUndo("更改书签动作属性", dialog.Changes);
 			RefreshObject(item);
 			FireBookmarkChanged();
 		}

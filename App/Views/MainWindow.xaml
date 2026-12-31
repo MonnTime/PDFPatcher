@@ -45,6 +45,18 @@
 		<!-- 顶部：当前页面名称与通用操作 -->
 		<DockPanel Grid.Column="1" Grid.Row="0" Margin="16,12,16,8">
 			<StackPanel x:Name="_PageActions" DockPanel.Dock="Right" Orientation="Horizontal">
+				<Button x:Name="_Settings" Content="设置 ▾" Padding="12,4" Margin="0,0,8,0" Click="Settings_Click">
+					<Button.ContextMenu>
+						<ContextMenu MenuItem.Click="Setting_Click">
+							<MenuItem Header="程序配置…" Tag="_AppOptions"/>
+							<MenuItem Header="自定义工具栏…" Tag="_CustomizeToolbar"/>
+							<MenuItem x:Name="_ShowToolbar" Header="显示主工具栏" IsCheckable="True" Tag="_ShowGeneralToolbar"/>
+							<Separator/>
+							<MenuItem Header="加载程序配置…" Tag="_RestoreOptions"/>
+							<MenuItem Header="保存程序配置…" Tag="_SaveOptions"/>
+						</ContextMenu>
+					</Button.ContextMenu>
+				</Button>
 				<Button x:Name="_OpenFileButton" Content="打开文件" Padding="12,4" Margin="0,0,8,0" Click="OpenFileButton_Click" />
 				<Button x:Name="_ResetPageButton" Content="重置本页设置" Padding="12,4" Click="ResetPageButton_Click" />
 			</StackPanel>
@@ -54,6 +66,10 @@
 
 		<!-- 内容区：WPF 页面或旧页面 -->
 		<DockPanel Grid.Column="1" Grid.Row="1" Margin="16,0,16,0">
+			<ScrollViewer x:Name="_ToolbarHost" DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto"
+				VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+				<StackPanel x:Name="_GeneralToolbar" Orientation="Horizontal"/>
+			</ScrollViewer>
 			<DockPanel DockPanel.Dock="Top" x:Name="_EditorBar" Visibility="Collapsed" Margin="0,0,0,8">
 				<Button DockPanel.Dock="Right" x:Name="_CloseDocument" Content="关闭当前文档" Margin="8,0,0,0" Click="CloseDocument_Click"/>
 				<ComboBox x:Name="_Documents" AutomationProperties.Name="已打开的文档" SelectionChanged="Documents_SelectionChanged"/>

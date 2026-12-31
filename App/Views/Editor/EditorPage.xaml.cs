@@ -150,6 +150,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 	}
 	void IEditView.ApplyBookmarkFont(string name, float size) {
 		if (!string.IsNullOrWhiteSpace(name)) _BookmarkBox.Tree.FontFamily = new FontFamily(name);
+		else _BookmarkBox.Tree.ClearValue(Control.FontFamilyProperty);
 		_BookmarkBox.Tree.FontSize = (size == 0 ? WF.Control.DefaultFont.Size : Math.Max(7, Math.Min(72, size))) * 96d / 72;
 	}
 
@@ -162,6 +163,10 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable, WF
 				((IEditView)this).BookmarksVisible = true;
 			if (TryRecognize(command)) return;
 			switch (command) {
+				case EditorCommands.ApplyOptions:
+					_ViewerBox.ApplyOptions(AppContext.Reader);
+					_controller.ExecuteCommand(command);
+					break;
 				case "_AutoBookmark" when _ViewerBox.Document == null: break;
 				case "_Undo": case "_InsertBookmark": case "_MergeBookmark": _BookmarkBox.Run(command); break;
 				case "_AutoBookmark": _controller.ShowAutoBookmarkForm(); break;

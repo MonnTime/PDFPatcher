@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -53,6 +54,19 @@ partial class SaveDocumentTests {
 		Paths("blocked","multiR");
 		Require(Hash("B.pdf")==hash && Hash("C.pdf")==hash,"Source changed");
 		var settings = Settings();
+		var toolbar=(Map)settings["工具栏设置"];
+		var buttons=((System.Collections.IEnumerable)toolbar["Buttons"]).Cast<Map>().ToArray();
+		Require(buttons.Length==12,"default toolbar");
+		((Map)buttons[0])["ID"]="BookmarkEditor";
+		toolbar["Buttons"]=buttons.Take(2).ToArray();
+		File.WriteAllText(Config,Json.Serialize(settings));
+		StartConfig("toolbar");
+		StartConfig("toolbarRestart");
+		settings=Settings();
+		toolbar=(Map)settings["工具栏设置"];
+		buttons=((System.Collections.IEnumerable)toolbar["Buttons"]).Cast<Map>().ToArray();
+		Require(buttons.Length==12 && (string)((Map)buttons[0])["ID"]=="Patcher" && (string)((Map)buttons[1])["ID"]=="Editor"
+			&& (string)((Map)buttons[0])["按钮名称"]=="自定文字" && !(bool)((Map)buttons[1])["显示按钮"],"toolbar JSON");
 		var recent = Json.Serialize(settings["最近使用的文档"]);
 		Require(recent.Contains("B.pdf"),"Missing history");
 		settings["检查更新间隔"] = 37;
@@ -91,6 +105,129 @@ partial class SaveDocumentTests {
 			Require((bool)Settings()["保存程序设置"], "Recovery");
 		}
 		Console.WriteLine("PASS configuration");
+	}
+	static void SettingsCommand(string command) {
+		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{command});
+	}
+	static void ConfigClick(Window w,string name) {
+		((Button)w.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+	}
+	static void ConfigDialog(Action show,Action<Window> edit) {
+		bool seen=false;
+		Exception error=null;
+		Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+			var w=Window.OwnedWindows.Cast<Window>().Single();
+			seen=true;
+			try { edit(w); }
+			catch(Exception ex){error=ex;}
+			finally { if(w.IsVisible)w.Close(); }
+		}));
+		show();
+		if(error!=null)throw error;
+		Require(seen,"settings dialog");
+	}
+	static void Toolbar(bool restart) {
+		var bar=(StackPanel)Window.FindName("_GeneralToolbar");
+		var host=(ScrollViewer)Window.FindName("_ToolbarHost");
+		if(restart) {
+			Require(!host.IsVisible && bar.Children.Count==1,"hidden restart");
+			SettingsCommand("_ShowGeneralToolbar");
+			var b=(Button)bar.Children[0];
+			Require(host.IsVisible && b.Tag.ToString()=="Patcher" && System.Windows.Automation.AutomationProperties.GetName(b)=="自定文字"
+				&& ((StackPanel)b.Content).Children.Count==1,"toolbar display");
+			ConfigClick(Window,"_Settings");
+			var menu=((Button)Window.FindName("_Settings")).ContextMenu;
+			Require(menu.IsOpen,"settings menu");
+			menu.IsOpen=false;
+			b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			Require(Page().GetType().Name=="PatcherPage","toolbar command");
+			Console.WriteLine("PASS toolbar restart, visibility, text and command");
+			return;
+		}
+		Require(bar.Children.Count==2 && ((Button)bar.Children[0]).Tag.ToString()=="Editor","legacy ID");
+		Action customize=()=>SettingsCommand("_CustomizeToolbar");
+		ConfigDialog(customize,w=>ConfigClick(w,"_Reset"));
+		Require(bar.Children.Count==2,"toolbar cancel");
+		ConfigDialog(customize,delegate(Window w) {
+			var grid=(DataGrid)w.FindName("_Items");
+			Require(grid.Items.Count==12,"missing buttons");
+			grid.SelectedIndex=1;
+			ConfigClick(w,"_Up");
+			var option=(PDFPatcher.ToolbarOptions.ButtonOption)Prop(grid.Items[0],"Option");
+			Require(option.ID=="Patcher","move");
+			option.DisplayName="自定文字";
+			option.ShowText=false;
+			((PDFPatcher.ToolbarOptions.ButtonOption)Prop(grid.Items[1],"Option")).Visible=false;
+			((CheckBox)w.FindName("_Show")).IsChecked=false;
+			ConfigClick(w,"_OkButton");
+		});
+		Require(!host.IsVisible && bar.Children.Count==1,"toolbar applied");
+		var path=Path.GetFullPath("export.json");
+		Choose(path,()=>SettingsCommand("_SaveOptions"));
+		Require(File.Exists(path) && !Json.Deserialize<Map>(File.ReadAllText(path)).ContainsKey("最近使用的文档"),"export "+_Error);
+		SettingsCommand("_ShowGeneralToolbar");
+		Choose(path,()=>SettingsCommand("_RestoreOptions"));
+		Require(!host.IsVisible && _Error==null,"import "+_Error);
+		Action app=()=>SettingsCommand("_AppOptions");
+		ConfigDialog(app,delegate(Window w) {
+			((RadioButton)w.FindName("_LoadPartialFileBox")).IsChecked=true;
+			((ComboBox)w.FindName("_FontNameEncodingBox")).SelectedIndex=1;
+			ConfigClick(w,"_OkButton");
+		});
+		ConfigDialog(app,w=>ConfigClick(w,"_Reset"));
+		ConfigDialog(app,delegate(Window w) {
+			Require(((RadioButton)w.FindName("_LoadPartialFileBox")).IsChecked==true
+				&& ((ComboBox)w.FindName("_FontNameEncodingBox")).SelectedIndex==1,"app options cancel");
+			ConfigClick(w,"_Reset");
+			ConfigClick(w,"_OkButton");
+		});
+		var type=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.Views.Dialogs.UpdateDialog");
+		foreach(var index in new[]{0,1,2,3,-1}) {
+			var w=(Window)Activator.CreateInstance(type,true);
+			w.Owner=Window;
+			var result=type.GetMethod("SetResult",Instance);
+			result.Invoke(w,new object[]{"离线","file:///unused"});
+			Require(!((Button)w.FindName("_DownloadButton")).IsEnabled,"local URL");
+			result.Invoke(w,new object[]{"发现新版本","https://example.invalid/"});
+			Require(((Button)w.FindName("_DownloadButton")).IsEnabled,"web URL");
+			ConfigDialog(()=>w.ShowDialog(),delegate(Window dialog) {
+				((ComboBox)dialog.FindName("_Interval")).SelectedIndex=Math.Max(0,index);
+				if(index>=0)ConfigClick(dialog,"_OkButton");
+			});
+			var context=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext");
+			Require((int)context.GetProperty("CheckUpdateInterval").GetValue(null,null)==(index<0?int.MaxValue:new[]{7,14,30,int.MaxValue}[index]),"interval");
+		}
+		Console.WriteLine("PASS legacy toolbar, JSON export/import, app reset/cancel and offline update dialog");
+	}
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint command);
+	static void Folders() {
+		var folder=Directory.CreateDirectory("folder-choice").FullName;
+		var owner=new System.Windows.Interop.WindowInteropHelper(Window).Handle;
+		foreach(int page in new[]{5,6}) {
+			var view=SwitchImage(page);
+			var target=(ComboBox)view.FindName("_Target");
+			var previous=target.Text;
+			foreach(bool accept in new[]{false,true}) {
+				target.Text=Path.Combine(folder,"file.pdf");
+				bool owned=false;
+				int ticks=0;
+				using(var timer=new System.Windows.Forms.Timer{Interval=250}) {
+					timer.Tick+=delegate {
+						EnumThreadWindows(GetCurrentThreadId(),delegate(IntPtr h,IntPtr p) {
+							if(Class(h)!="#32770" || !IsWindowVisible(h))return true;
+							owned=GetWindow(h,4)==owner;
+							PostMessage(h,0x111,(IntPtr)(accept && ++ticks<5?1:2),p);
+							return false;
+						},IntPtr.Zero);
+					};
+					timer.Start();
+					view.GetType().GetMethod("Browse_Click",Instance).Invoke(view,new object[]{null,null});
+				}
+				Require(owned && target.Text==(accept?folder:Path.Combine(folder,"file.pdf")),"folder "+page+" "+accept+" "+target.Text);
+			}
+			target.Text=previous;
+		}
+		Console.WriteLine("PASS folder owner, cancel and confirm for extract/render");
 	}
 	static FrameworkElement SwitchImage(int index) {
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=index;
@@ -139,6 +276,7 @@ partial class SaveDocumentTests {
 			try {
 				Window=app.MainWindow;
 				switch(mode) {
+					case "toolbar": case "toolbarRestart": Toolbar(mode=="toolbarRestart"); break;
 					case "broken": Require(_Error!=null && _Error.Contains(".bak"),"Missing warning"); break;
 					case "locked": Require(_Error!=null && _Error.Contains("不会覆盖"),"Missing lock warning"); break;
 					case "disabled": case "readonly": Window.Left=200; break;
@@ -153,7 +291,7 @@ partial class SaveDocumentTests {
 						if(mode=="normal") Require(Window.Left==64 && Window.Top==48 && Window.Width==1100 && Window.Height==720,"Geometry");
 						else Require(Window.WindowState==WindowState.Maximized,"Maximized");
 						break;
-					case "restart": Restored("blocked","multiR"); break;
+					case "restart": Restored("blocked","multiR"); Folders(); break;
 					default:
 						if(mode=="multi") Restored("singleE","singleR");
 						if(mode=="cancel") Restored("multiE","multiR");

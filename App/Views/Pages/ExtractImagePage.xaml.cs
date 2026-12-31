@@ -80,7 +80,7 @@ public partial class ExtractImagePage : UserControl, IResettableControl, IDocume
 		if (FileHelper.IsPathValid(path)) {
 			dialog.SelectedPath = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
 		}
-		if (dialog.ShowDialog() == Forms.DialogResult.OK) {
+		if (dialog.ShowDialog(new Dialogs.NativeDialogOwner(Window.GetWindow(this))) == Forms.DialogResult.OK) {
 			_Target.Text = dialog.SelectedPath;
 		}
 	}

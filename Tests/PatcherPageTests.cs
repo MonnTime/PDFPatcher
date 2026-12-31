@@ -94,6 +94,15 @@ class PatcherPageTests : ExtractPageTests, IDialogService {
 		settings.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
 			var fonts=Application.Current.Windows.Cast<Window>().Single(w=>w.Title=="列出文档字体");
 			try {
+				Require(fonts.Owner==settings,"font owner");
+				bool nested=false;
+				fonts.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+					var app=fonts.OwnedWindows.Cast<Window>().Single();
+					nested=app.GetType().Name=="AppOptionsDialog";
+					app.Close();
+				}));
+				Click(fonts.FindName("_Config"));
+				Require(nested && fonts.IsVisible,"font config owner and cancel");
 				((TextBox)fonts.FindName("_Range")).Text="1-3";
 				var scan=(Button)fonts.FindName("_Scan");
 				Click(scan);

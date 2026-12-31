@@ -1,0 +1,113 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using PDFPatcher.Functions;
+using PDFPatcher.Services;
+using PDFPatcher.ViewModels;
+
+namespace PDFPatcher.Views;
+
+public partial class MainWindow
+{
+	WindowState? _beforeFullScreen;
+	void ToggleFullScreen() {
+		if (_beforeFullScreen is WindowState previous) {
+			_beforeFullScreen = null;
+			WindowState = WindowState.Normal;
+			WindowStyle = WindowStyle.SingleBorderWindow;
+			WindowState = previous;
+		}
+		else {
+			_beforeFullScreen = WindowState;
+			WindowState = WindowState.Normal;
+			WindowStyle = WindowStyle.None;
+			WindowState = WindowState.Maximized;
+		}
+		RefreshToolbar();
+	}
+
+	void RefreshToolbar() {
+		var toolbar = AppContext.Toolbar;
+		toolbar.Buttons.RemoveAll(b => b == null);
+		toolbar.RemoveInvalidButtons();
+		_ShowToolbar.IsChecked = toolbar.ShowGeneralToolbar;
+		_ToolbarHost.Visibility = toolbar.ShowGeneralToolbar && _beforeFullScreen == null ? Visibility.Visible : Visibility.Collapsed;
+		_GeneralToolbar.Children.Clear();
+		foreach (var option in toolbar.Buttons.Where(b => b.Visible)) {
+			var tool = option.GetToolkit();
+			var function = (Function)Enum.Parse(typeof(Function), tool.Identifier);
+			var nav = _Navigation.Items.Cast<NavigationItem>().FirstOrDefault(n => n.Function == function);
+			var content = new StackPanel { Orientation = Orientation.Horizontal };
+			content.Children.Add(new ModernWpf.Controls.FontIcon { Glyph = nav?.IconGlyph ?? "\uE713", FontSize = 16 });
+			var name = option.DisplayName ?? tool.Name;
+			if (option.ShowText) content.Children.Add(new TextBlock { Text = name, Margin = new Thickness(6, 0, 0, 0) });
+			var button = new Button {
+				Tag = function, Content = content, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 4, 0),
+				ToolTip = name + "：" + (function == Function.Ocr ? "识别扫描 PDF 文档中的文字" : tool.Description)
+			};
+			AutomationProperties.SetName(button, name);
+			button.Click += (_, _) => SelectFunction(function);
+			_GeneralToolbar.Children.Add(button);
+		}
+	}
+
+	void Settings_Click(object sender, RoutedEventArgs e) {
+		_Settings.ContextMenu.PlacementTarget = _Settings;
+		_Settings.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+		_Settings.ContextMenu.IsOpen = true;
+	}
+
+	void Setting_Click(object sender, RoutedEventArgs e) {
+		if (e.OriginalSource is MenuItem { Tag: string command }) ExecutePageCommand(command);
+		_ShowToolbar.IsChecked = AppContext.Toolbar.ShowGeneralToolbar;
+	}
+
+	void SettingsCommand(string command) {
+		try {
+			switch (command) {
+				case Commands.AppOptions:
+					new Dialogs.AppOptionsDialog { Owner = this }.ShowDialog();
+					break;
+				case Commands.ShowGeneralToolbar:
+					AppContext.Toolbar.ShowGeneralToolbar = !AppContext.Toolbar.ShowGeneralToolbar;
+					RefreshToolbar();
+					break;
+				case Commands.CustomizeToolbar:
+				case "_CustomizeToolbarCommand":
+					if (new Dialogs.ToolbarDialog { Owner = this }.ShowDialog() == true) RefreshToolbar();
+					break;
+				case Commands.RestoreOptions:
+					var open = new OpenFileDialog { Filter = Constants.FileExtensions.JsonFilter, Title = "加载程序配置" };
+					if (open.ShowDialog(this) != true) return;
+					if (!AppContext.Load(open.FileName)) {
+						Common.Dialogs.ShowError("无法加载指定的配置文件。");
+						return;
+					}
+					RefreshToolbar();
+					foreach (var page in _Pages.Values.OfType<IResettableControl>()) page.Reload();
+					ExecutePageCommand(Functions.Editor.EditorCommands.ApplyOptions);
+					break;
+				case Commands.SaveOptions:
+					var save = new SaveFileDialog {
+						Filter = Constants.FileExtensions.JsonFilter, FileName = Constants.AppName + "配置文件.json",
+						DefaultExt = ".json", Title = "保存程序配置", OverwritePrompt = false
+					};
+					if (save.ShowDialog(this) != true) return;
+					if (!save.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+						throw new ArgumentException("程序配置须保存为 JSON 文件。");
+					using (var output = DocumentSave.Confirm(null, typeof(MainWindow).Assembly.Location, save.FileName, false)) {
+						output?.SaveVerified(path => AppContext.Save(path, false, false), path => {
+							if (PowerJson.Json.Parse(File.ReadAllText(path)) is not System.Collections.Generic.IDictionary<string, object> data
+								|| !data.ContainsKey("保存程序设置")) throw new IOException("无法复读导出的程序配置。");
+						});
+					}
+					break;
+			}
+		}
+		catch (Exception ex) { Common.Dialogs.ShowError("处理程序配置时出错", ex); }
+	}
+}

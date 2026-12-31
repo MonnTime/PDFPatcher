@@ -54,8 +54,15 @@ partial class SaveDocumentTests {
 			try {
 				WaitRelease(process,()=>process.MainWindowHandle!=IntPtr.Zero && process.MainWindowTitle.Contains("PDF 补丁丁"),"Startup");
 				process.WaitForInputIdle(5000);
-				var root=AutomationElement.FromHandle(process.MainWindowHandle);
-				WaitRelease(process,()=>ById(root,"_Navigation").Length==1,"Navigation");
+				AutomationElement root=null;
+				WaitRelease(process,delegate {
+					if(process.MainWindowHandle==IntPtr.Zero) return false;
+					try {
+						root=AutomationElement.FromHandle(process.MainWindowHandle);
+						return ById(root,"_Navigation").Length==1;
+					}
+					catch(ElementNotAvailableException) { return false; }
+				},"Navigation");
 				var items=ById(root,"_Navigation")[0].FindAll(TreeScope.Descendants,
 					new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ListItem));
 				using(var forward=Process.Start(Path.GetFullPath("PDFPatcher.exe"),"\""+input+"\"")) {

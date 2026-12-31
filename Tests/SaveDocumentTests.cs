@@ -116,17 +116,17 @@ partial class SaveDocumentTests : ExtractPageTests, IDialogService
 		bool pending=false,started=false;
 		using(var t=new WF.Timer { Interval=70 }) {
 			t.Tick+=delegate {
-				foreach(WF.Form form in WF.Application.OpenForms) {
-					if(form.GetType().Name!="SavePdfForm") continue;
+				foreach(Window form in Window.OwnedWindows) {
+					if(form.GetType().Name!="SavePdfDialog") continue;
 					t.Stop();
-					var box=(WF.Control)Field(form,"_TargetFileBox");
+					var box=(PDFPatcher.Views.Controls.FilePickerBox)form.FindName("_TargetFileBox");
 					initial=box.Text;
-					((WF.CheckBox)Field(form,"_OverwriteBox")).Checked=inPlace;
-					if(browse) Choose(target,()=>box.GetType().GetMethod("BrowseTargetFile").Invoke(box,null));
+					((CheckBox)form.FindName("_OverwriteBox")).IsChecked=inPlace;
+					if(browse) Choose(target,()=>box.BrowseFile());
 					else box.Text=target;
-					((WF.Button)Field(form,"_OkButton")).PerformClick();
-					started=!form.Visible;
-					if(form.Visible) form.Close();
+					((Button)form.FindName("_OkButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+					started=!form.IsVisible;
+					if(form.IsVisible) form.Close();
 					pending=Last(e)==before && e.IsDirty;
 					return;
 				}

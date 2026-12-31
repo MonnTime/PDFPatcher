@@ -16,7 +16,7 @@ using PDFPatcher.Views.Dialogs;
 
 namespace PDFPatcher.Views.Editor;
 
-// T4 迁移前的窗体适配。隐藏文档保存时也由主窗口提供 HWND。
+// 隐藏文档保存时也由主窗口拥有保存框。
 public sealed partial class EditorPage
 {
 	IntPtr IWin32Window.Handle => new WindowInteropHelper(System.Windows.Application.Current.MainWindow).Handle;
@@ -30,7 +30,7 @@ public sealed partial class EditorPage
 
 	bool IEditView.HasShell => AppContext.MainForm.ShellBridge != null;
 	void IEditView.OpenInShell(string path) => AppContext.MainForm.OpenFileWithEditor(path);
-	void IEditView.ToggleFullScreen() => AppContext.MainForm.FullScreen = !AppContext.MainForm.FullScreen;
+	void IEditView.ToggleFullScreen() => AppContext.MainForm.ExecuteCommand(Commands.FullScreenDisplay);
 	BackgroundWorker IEditView.PrepareSaveWorker() {
 		AppContext.MainForm.ResetWorker();
 		return AppContext.MainForm.GetWorker();
@@ -61,8 +61,10 @@ public sealed partial class EditorPage
 		if (IsBusy || AppContext.MainForm.IsTaskBusy) return null;
 		CloseTools();
 		var model = _controller.Model;
-		using var form = new SavePdfForm(this, model.GetPdfFilePath(), model.LastSavedPdfPath, model.Document);
-		if (form.ShowDialog(this) != DialogResult.OK) return null;
+		var form = new SavePdfDialog(this, model.GetPdfFilePath(), model.LastSavedPdfPath, model.Document) {
+			Owner = System.Windows.Application.Current.MainWindow
+		};
+		if (form.ShowDialog() != true) return null;
 		source = form.SourceFilePath;
 		bookmarks = form.Bookmarks;
 		return form.Save;
@@ -86,13 +88,13 @@ public sealed partial class EditorPage
 		return dialog.ShowDialog() == true ? dialog.Shift : null;
 	}
 	void IEditView.ShowReaderOptions() {
-		using var form = new ReaderOptionForm();
-		form.ShowDialog(this);
-		AppContext.MainForm.ExecuteCommand(EditorCommands.ApplyOptions);
+		if (new ReaderOptionsDialog { Owner = System.Windows.Window.GetWindow(this) }.ShowDialog() == true)
+			AppContext.MainForm.ExecuteCommand(EditorCommands.ApplyOptions);
 	}
 	void IEditView.ShowDocumentProperties() {
-		using var form = new DocumentInfoForm { Document = _controller.Model.PdfDocument, InfoDocument = _controller.Model.Document };
-		form.ShowDialog(this);
+		var model = _controller.Model;
+		var dialog = new DocumentInfoDialog(model) { Owner = System.Windows.Window.GetWindow(this) };
+		if (dialog.ShowDialog() == true && dialog.Changes != null) model.Undo.AddUndo("更改文档属性", dialog.Changes);
 	}
 	Point ScreenPoint(Point point) {
 		var origin = _ViewerBox.Viewport.PointToScreen(default);

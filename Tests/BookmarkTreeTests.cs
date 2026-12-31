@@ -294,12 +294,12 @@ class BookmarkTreeTests : ExtractPageTests {
 		Select(roots[30]);
 		using(var timer=new WF.Timer{Interval=100}) {
 			timer.Tick+=delegate {
-				foreach(WF.Form f in WF.Application.OpenForms) {
-					if(f.GetType().Name!="ActionEditorForm") continue;
+				foreach(Window f in window.OwnedWindows) {
+					if(f.GetType().Name!="ActionEditorDialog") continue;
 					timer.Stop();
-					((WF.Control)f.GetType().GetField("_TitleBox",Instance).GetValue(f)).Text="Action edit";
-					((WF.Button)f.GetType().GetField("_OkButton",Instance).GetValue(f)).PerformClick();
-					if(f.Visible) f.Close();
+					((TextBox)f.FindName("_TitleBox")).Text="Action edit";
+					((Button)f.FindName("_OkButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+					if(f.IsVisible) f.Close();
 					return;
 				}
 			};

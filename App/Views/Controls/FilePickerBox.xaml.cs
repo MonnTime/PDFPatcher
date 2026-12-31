@@ -46,6 +46,13 @@ namespace PDFPatcher.Views.Controls
 
 		public FilePickerBox() {
 			InitializeComponent();
+			// 页面已有专用的拖放逻辑时，由页面优先处理。
+			Loaded += (_, _) => {
+				if (AllowDrop) return;
+				AllowDrop = true;
+				PreviewDragOver += FileDrag;
+				PreviewDrop += FileDrag;
+			};
 			foreach (var macro in new[] {
 				Macros.TitleProperty, Macros.AuthorProperty, Macros.SubjectProperty, Macros.KeywordsProperty,
 				Macros.PageCount, Macros.PathName, Macros.FileName, Macros.FolderName
@@ -54,6 +61,20 @@ namespace PDFPatcher.Views.Controls
 				item.Click += (s, e) => InsertMacro(macro);
 				_MacroMenu.Items.Add(item);
 			}
+		}
+
+		void FileDrag(object sender, DragEventArgs e) {
+			if (!e.Data.GetDataPresent(DataFormats.FileDrop) || FileFilter != Constants.FileExtensions.PdfFilter) return;
+			var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+			e.Handled = true;
+			e.Effects = DragDropEffects.None;
+			if (!IsEnabled || AppContext.MainForm?.IsTaskBusy == true || (e.AllowedEffects & DragDropEffects.Copy) == 0
+				|| paths == null || paths.Length == 0 || (IsTarget || !Multiselect) && paths.Length != 1
+				|| paths.Any(p => !p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || !File.Exists(p))) return;
+			e.Effects = DragDropEffects.Copy;
+			if (e.RoutedEvent != PreviewDropEvent) return;
+			SelectFiles(paths);
+			if (!IsTarget) BrowseSelectedFiles?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>由功能页在执行前调用，不记录尚未确认的输入或多选提示文字。</summary>

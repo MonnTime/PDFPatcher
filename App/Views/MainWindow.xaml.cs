@@ -49,6 +49,7 @@ namespace PDFPatcher.Views
 
 			SetupNavigation();
 			InitializeApplication();
+			RefreshToolbar();
 			_BeforeMinimize = WindowState;
 			StateChanged += (_, _) => {
 				if (WindowState != WindowState.Minimized) {
@@ -124,6 +125,7 @@ namespace PDFPatcher.Views
 			}
 			ActiveFunction?.OnDeselected();
 			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
+			if (_beforeFullScreen != null) ToggleFullScreen();
 			_ProgressPanel.Visibility = _TotalPanel.Visibility = Visibility.Collapsed;
 			var ws = AppContext.WindowStatus;
 			if (ws != null) {
@@ -326,8 +328,24 @@ namespace PDFPatcher.Views
 		}
 
 		bool HandlePageKey(Key key, ModifierKeys modifiers) {
-			if (modifiers != ModifierKeys.Control || key is not (Key.D or Key.S) || !_OpenFileButton.IsEnabled) return false;
-			ExecutePageCommand(key == Key.D ? Commands.Open : Commands.Action);
+			if (modifiers == ModifierKeys.None && (key == Key.F11 || key == Key.Escape && _beforeFullScreen != null)) {
+				ToggleFullScreen();
+				return true;
+			}
+			if (modifiers != ModifierKeys.Control || !_OpenFileButton.IsEnabled) return false;
+			if (key == Key.F4 && ActivePage is Editor.EditorPage editor) {
+				RequestClose(editor);
+				return true;
+			}
+			var command = key switch {
+				Key.D => Commands.Open,
+				Key.S => Commands.Action,
+				Key.G when ActivePage is Pages.PatcherPage or Pages.InfoExchangePage or Pages.MergerPage => Commands.Options,
+				Key.Q when ActivePage is Pages.InfoExchangePage or Pages.OcrPage => Commands.SaveBookmark,
+				_ => null
+			};
+			if (command == null) return false;
+			ExecutePageCommand(command);
 			return true;
 		}
 
@@ -342,6 +360,17 @@ namespace PDFPatcher.Views
 				return;
 			}
 			switch (command) {
+				case Commands.FullScreenDisplay:
+					ToggleFullScreen();
+					break;
+				case Commands.AppOptions:
+				case Commands.CustomizeToolbar:
+				case "_CustomizeToolbarCommand":
+				case Commands.ShowGeneralToolbar:
+				case Commands.RestoreOptions:
+				case Commands.SaveOptions:
+					SettingsCommand(command);
+					break;
 				case var _ when ActivePage is Editor.EditorPage editor:
 					editor.ExecuteCommand(command);
 					break;
@@ -462,7 +491,7 @@ namespace PDFPatcher.Views
 		}
 
 		void SetActionsEnabled(bool enabled) {
-			_PageActions.IsEnabled = _EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = enabled;
+			_ToolbarHost.IsEnabled = _PageActions.IsEnabled = _EditorBar.IsEnabled = _Navigation.IsEnabled = _ContentHost.IsEnabled = enabled;
 			if (enabled && _PendingOpens.Count > 0) {
 				Dispatcher.BeginInvoke(new Action(OpenPendingFiles), System.Windows.Threading.DispatcherPriority.Background);
 			}
@@ -530,6 +559,10 @@ namespace PDFPatcher.Views
 		/// <param name="function">目标功能。</param>
 		void SelectFunction(Function function) {
 			if (_Closing || HasFileTask) {
+				return;
+			}
+			if (function is Function.Options or Function.CustomizeToolbar) {
+				ExecutePageCommand(function == Function.Options ? Commands.AppOptions : Commands.CustomizeToolbar);
 				return;
 			}
 			if (function == Function.InfoFileOptions) {

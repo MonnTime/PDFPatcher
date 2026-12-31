@@ -58,7 +58,11 @@ public partial class DocumentFontsDialog : Window
 		finally { _Config.IsEnabled = _Scan.IsEnabled = _Add.IsEnabled = _Source.IsEnabled = _Range.IsEnabled = true; }
 	}
 
-	void Config_Click(object sender, RoutedEventArgs e) => AppContext.MainForm.SelectFunctionList(Function.Options);
+	void Config_Click(object sender, RoutedEventArgs e) {
+		var encoding = AppContext.Encodings.FontNameEncodingName;
+		if (new AppOptionsDialog { Owner = this }.ShowDialog() == true && encoding != AppContext.Encodings.FontNameEncodingName)
+			_List.ItemsSource = null;
+	}
 
 	void Select_Click(object sender, RoutedEventArgs e) {
 		if (_List.SelectedItems.Count == _List.Items.Count) _List.UnselectAll();

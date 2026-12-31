@@ -46,16 +46,16 @@ partial class SaveDocumentTests {
 		Until(()=>!(bool)Field(Window,"_Closing"));
 		Require(Window.IsVisible && ((UIElement)Window.Content).IsEnabled && Answers.Count==0,"Stay");
 	}
-	static void FormInput(string type,Action<WF.Form> fill,Action show) {
+	static void FormInput(string type,Action<Window> fill,Action show) {
 		bool hit=false;
 		using(var t=new WF.Timer {Interval=80}) {
 			t.Tick+=delegate {
-				foreach(WF.Form f in WF.Application.OpenForms) {
+				foreach(Window f in Window.OwnedWindows) {
 					if(f.GetType().Name!=type) continue;
 					t.Stop();
 					hit=true;
 					fill(f);
-					if(f.Visible) f.Close();
+					if(f.IsVisible) f.Close();
 					return;
 				}
 			};
@@ -200,21 +200,20 @@ partial class SaveDocumentTests {
 	static void SaveOnClose(string target, bool single) {
 		Plan(true);
 		Reply=true;
-		FormInput("SavePdfForm",delegate(WF.Form f) {
+		FormInput("SavePdfDialog",delegate(Window f) {
 			if(target==null) return;
-			((WF.CheckBox)Field(f,"_OverwriteBox")).Checked=false;
-			((WF.Control)Field(f,"_TargetFileBox")).Text=target;
-			((WF.Button)Field(f,"_OkButton")).PerformClick();
+			FillSave(f,target);
 		},()=>Stay(single));
+	}
+	static void FillSave(Window f,string target) {
+		((CheckBox)f.FindName("_OverwriteBox")).IsChecked=false;
+		((PDFPatcher.Views.Controls.FilePickerBox)f.FindName("_TargetFileBox")).Text=target;
+		((Button)f.FindName("_OkButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 	}
 	static void CloseWhileSaving(EditorControl e) {
 		Plan(false);
 		var target=Path.GetFullPath("cancel-save.pdf");
-		FormInput("SavePdfForm",delegate(WF.Form f) {
-			((WF.CheckBox)Field(f,"_OverwriteBox")).Checked=false;
-			((WF.Control)Field(f,"_TargetFileBox")).Text=target;
-			((WF.Button)Field(f,"_OkButton")).PerformClick();
-		},()=>e.ExecuteCommand("_SavePDF"));
+		FormInput("SavePdfDialog",f=>FillSave(f,target),()=>e.ExecuteCommand("_SavePDF"));
 		Require(e.IsBusy,"Save not running");
 		Stay();
 		Require(Questions.Single().Contains("任务") && e.IsDirty && !e.IsBusy && !File.Exists(target)

@@ -165,12 +165,12 @@ public partial class InspectorPage : UserControl, IDocumentEditor, IDisposable
 	void IDocumentEditor.CloseDocument() => _pdf?.Document.CloseFile();
 	void IDocumentEditor.Reopen() => _pdf?.Document.Reopen();
 
-	string ChooseTarget(string title, string name, string filter) {
+	string ChooseTarget(string title, string name, string filter, Window owner = null) {
 		var dialog = new SaveFileDialog {
 			Title = title, FileName = name, Filter = filter, AddExtension = true, OverwritePrompt = false,
 			DefaultExt = Path.GetExtension(name), InitialDirectory = Path.GetDirectoryName(DocumentPath)
 		};
-		return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
+		return dialog.ShowDialog(owner ?? Window.GetWindow(this)) == true ? dialog.FileName : null;
 	}
 
 	bool SaveDocument() {

@@ -93,7 +93,7 @@ public partial class InspectorPage
 			Button("缩小", () => Zoom(0.8));
 			Button("保存图片…", () => {
 				try {
-					var path = ChooseTarget("保存图片文件", "导出图片.png", Constants.FileExtensions.ImageFilter);
+					var path = ChooseTarget("保存图片文件", "导出图片.png", Constants.FileExtensions.ImageFilter, Window.GetWindow(buttons));
 					if (path == null) return;
 					using var save = DocumentSave.Confirm(this, DocumentPath, path, false);
 					save?.SaveImage(bitmap);

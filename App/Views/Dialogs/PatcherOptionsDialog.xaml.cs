@@ -42,7 +42,15 @@ public partial class PatcherOptionsDialog : Window
 
 	internal PatcherOptionsDialog(string source) : this(source, false) { }
 
-	PatcherOptionsDialog(string source, bool merge) {
+	internal static PatcherOptions EditSaveOptions(Window owner, string source, PatcherOptions options) {
+		var dialog = new PatcherOptionsDialog(source, false, options) { Owner = owner, Title = "保存 PDF 选项" };
+		dialog._Tabs.Items.Remove(dialog._MetadataTab);
+		return dialog.ShowDialog() == true ? dialog.Options : options;
+	}
+
+	PatcherOptionsDialog(string source, bool merge) : this(source, merge, null) { }
+
+	PatcherOptionsDialog(string source, bool merge, PatcherOptions editor) {
 		_Source = source;
 		InitializeComponent();
 		_Margins = [_Top, _Bottom, _Left, _Right];
@@ -92,7 +100,7 @@ public partial class PatcherOptionsDialog : Window
 				box.ContextMenu.Items.Add(insert);
 			}
 		}
-		LoadOptions(PatcherViewModel.Copy(AppContext.Patcher));
+		LoadOptions(PatcherViewModel.Copy(editor ?? AppContext.Patcher));
 	}
 
 	void LoadMerger(MergerOptions m) {

@@ -376,7 +376,8 @@ public partial class MainForm : Form
 
 	internal void ExecuteCommand(string commandName) {
 		if (ShellBridge != null && commandName is Commands.Open or Commands.ResetOptions or Commands.Action
-			or Functions.Editor.EditorCommands.ApplyOptions) {
+			or Commands.AppOptions or Commands.CustomizeToolbar or "_CustomizeToolbarCommand" or Commands.ShowGeneralToolbar
+			or Commands.RestoreOptions or Commands.SaveOptions or Commands.FullScreenDisplay or Functions.Editor.EditorCommands.ApplyOptions) {
 			ShellBridge.ExecutePageCommand(commandName);
 			return;
 		}
@@ -511,7 +512,7 @@ public partial class MainForm : Form
 	}
 
 	internal FunctionControl SelectFunctionList(Function func) {
-		if (ShellBridge != null && func != Function.Options) {
+		if (ShellBridge != null) {
 			ShellBridge.NavigateTo(func);
 			return null;
 		}

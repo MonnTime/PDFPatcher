@@ -65,13 +65,14 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		bool shown = false;
 		using (var timer = new WF.Timer { Interval = 50 }) {
 			timer.Tick += delegate {
-				foreach (WF.Form form in WF.Application.OpenForms) {
-					if (form.GetType().Name != "SavePdfForm") continue;
+				foreach (Window form in Window.OwnedWindows) {
+					if (form.GetType().Name != "SavePdfDialog") continue;
 					timer.Stop();
-					shown = ((WF.Control)Field(form,"_SourceFileBox")).Text == e.DocumentPath;
-					((WF.CheckBox)Field(form,"_OverwriteBox")).Checked = false;
-					((WF.Control)Field(form,"_TargetFileBox")).Text = dest;
-					((WF.Button)Field(form,"_OkButton")).PerformClick();
+					shown = ((PDFPatcher.Views.Controls.FilePickerBox)form.FindName("_SourceFileBox")).Text == e.DocumentPath;
+					((CheckBox)form.FindName("_OverwriteBox")).IsChecked = false;
+					((PDFPatcher.Views.Controls.FilePickerBox)form.FindName("_TargetFileBox")).Text = dest;
+					((Button)form.FindName("_OkButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+					if(form.IsVisible) form.Close();
 					return;
 				}
 			};

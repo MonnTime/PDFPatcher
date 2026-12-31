@@ -80,7 +80,7 @@ partial class SaveDocumentTests {
 		bool seen=false;
 		using(var timer=new WF.Timer{Interval=100}) {
 			timer.Tick+=delegate {
-				foreach(WF.Form f in WF.Application.OpenForms) if(f.GetType().Name==name) {
+				foreach(Window f in Window.OwnedWindows) if(f.GetType().Name==name) {
 					timer.Stop();
 					seen=true;
 					f.Close();
@@ -95,11 +95,11 @@ partial class SaveDocumentTests {
 	static void Press(Window w,string name) {
 		((Button)w.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 	}
-	static void Input(Action run,Action<Window> check) {
+	static void Input(Action run,Action<Window> check,string name="BookmarkInputDialog") {
 		Exception error=null;
 		bool seen=false;
 		Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
-			var w=Application.Current.Windows.Cast<Window>().SingleOrDefault(x=>x.GetType().Name=="BookmarkInputDialog");
+			var w=Application.Current.Windows.Cast<Window>().SingleOrDefault(x=>x.GetType().Name==name);
 			if(w==null)return;
 			seen=true;
 			try { check(w); }
@@ -108,7 +108,77 @@ partial class SaveDocumentTests {
 		}));
 		run();
 		if(error!=null)throw error;
-		Require(seen,"WPF input");
+		Require(seen,"WPF input "+name+" "+_Error);
+	}
+	static void PropertyTests() {
+		var before=document.OuterXml;
+		var item=(System.Xml.XmlElement)document.Bookmarks[1];
+		// 撤销删除的属性时，XmlElement.SetAttribute 会将它追加到末尾。
+		Func<string[]> attributes=()=>item.Attributes.Cast<System.Xml.XmlAttribute>().Select(a=>a.OuterXml).OrderBy(a=>a).ToArray();
+		var initial=attributes();
+		var surrounding=before.Replace(item.OuterXml,"<selected/>");
+		foreach(var choice in new[]{"适合区域","命名位置","打开外部PDF文档","打开网址","启动程序","执行脚本","无"}) {
+			Call(tree,"SelectObject",item);
+			Input(()=>editor.ExecuteCommand("_BookmarkAction"),delegate(Window w) {
+				Require(w.Owner==Window,"action owner");
+				var action=(ComboBox)w.FindName("_ActionBox");
+				action.SelectedItem=choice=="适合区域" || choice=="命名位置"?"转到页面":choice;
+				((TextBox)w.FindName("_TitleBox")).Text="动作测试";
+				if(choice=="适合区域") {
+					((ComboBox)w.FindName("_ZoomRateBox")).Text=choice;
+					((TextBox)w.FindName("_PageBox")).Text="1.2";
+					Press(w,"_OkButton");
+					Require(w.IsVisible && document.OuterXml==before,"invalid page");
+					((TextBox)w.FindName("_PageBox")).Text="4";
+					((TextBox)w.FindName("_LeftBox")).Text="20";
+					((TextBox)w.FindName("_TopBox")).Text="100";
+					((TextBox)w.FindName("_WidthBox")).Text="30";
+					((TextBox)w.FindName("_HeightBox")).Text="40";
+				}
+				else if(choice=="命名位置") {
+					((RadioButton)w.FindName("_GotoNamedDestBox")).IsChecked=true;
+					((TextBox)w.FindName("_NamedBox")).Text="chapter";
+				}
+				else if(choice=="执行脚本") ((TextBox)w.FindName("_ScriptContentBox")).Text="/* sample */";
+				else ((TextBox)w.FindName("_PathBox")).Text="sample";
+				Press(w,"_OkButton");
+				Require(!w.IsVisible,"accepted "+choice);
+			},"ActionEditorDialog");
+			Require(editor.IsDirty && item.GetAttribute("文本")=="动作测试","dirty "+choice);
+			if(choice=="适合区域")Require(item.GetAttribute("右")=="50" && item.GetAttribute("下")=="60","rectangle");
+			else if(choice=="命名位置")Require(!item.HasAttribute("页码") && item.GetAttribute("命名位置")=="chapter","named");
+			else if(choice=="无")Require(!item.HasAttribute("动作") && !item.HasAttribute("页码"),"no action");
+			else Require(item.GetAttribute("动作")==choice && item.HasAttribute(choice=="执行脚本"?"脚本内容":"路径"),choice);
+			editor.ExecuteCommand("_Undo");
+			before=document.OuterXml;
+			Require(!editor.IsDirty && initial.SequenceEqual(attributes()) && before.Replace(item.OuterXml,"<selected/>")==surrounding,"action undo "+choice);
+		}
+		foreach(bool accept in new[]{false,true,false}) {
+			Input(()=>editor.ExecuteCommand("_Properties"),delegate(Window w) {
+				Require(w.Owner==Window && ((TextBox)w.FindName("_FilePathBox")).Text==editor.DocumentPath,"info owner");
+				var fields=(System.Collections.Generic.Dictionary<string,TextBox>)Field(w,"_boxes");
+				if(editor.IsDirty)Require(fields["标题"].Text=="新标题","reopen title");
+				fields["标题"].Text="新标题";
+				fields["作者"].Text="新作者";
+				if(accept)Press(w,"_OkButton");
+			},"DocumentInfoDialog");
+			if(accept)Require(editor.IsDirty && document.InfoNode.Author=="新作者","metadata dirty");
+			else if(!editor.IsDirty)Require(document.OuterXml==before,"metadata cancel");
+		}
+		editor.ExecuteCommand("_Undo");
+		Require(document.OuterXml==before && !editor.IsDirty,"metadata undo");
+		var context=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext");
+		var original=context.GetProperty("Editor").GetValue(null,null);
+		Input(()=>editor.ExecuteCommand("_SavePDF"),delegate(Window save) {
+			Input(()=>Press(save,"_Options"),delegate(Window options) {
+				Require(options.Owner==save && !((TabControl)options.FindName("_Tabs")).Items.Contains(options.FindName("_MetadataTab")),"nested save");
+				((PDFPatcher.PatcherOptions)options.DataContext).RemoveBookmarks=true;
+				Press(options,"_Accept");
+			},"PatcherOptionsDialog");
+			Input(()=>Press(save,"_Options"),w=>Require(((PDFPatcher.PatcherOptions)w.DataContext).RemoveBookmarks,"draft"),"PatcherOptionsDialog");
+		},"SavePdfDialog");
+		Require(original==context.GetProperty("Editor").GetValue(null,null) && !((PDFPatcher.PatcherOptions)original).RemoveBookmarks,"save options cancelled");
+		Console.WriteLine("PASS action types, rectangle, named, metadata undo, nested save draft and cancel");
 	}
 	static void InputTests() {
 		var before=document.OuterXml;
@@ -149,9 +219,10 @@ partial class SaveDocumentTests {
 	}
 	static void CommandsTest() {
 		Call(tree,"SelectObject",document.Bookmarks[1]);
-		Dismiss("_BookmarkAction","ActionEditorForm");
+		Dismiss("_BookmarkAction","ActionEditorDialog");
 		InputTests();
-		Dismiss("_Properties","DocumentInfoForm");
+		Dismiss("_Properties","DocumentInfoDialog");
+		PropertyTests();
 		Pin(1,60,60);
 		editor.ExecuteCommand("_PageProperties");
 		var properties=(Window)Field(editor,"_pageForm");
@@ -232,11 +303,17 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_ClearBookmarkMarks");
 		Require(!(bool)Prop(tree,"HasMarker") && Prompt!=null,"clear marks");
 		Prompt=null;
+		var state=Window.WindowState;
+		bool full=false;
 		foreach(var name in new[]{"_NextPage","_PreviousPage","_LastPage","_FirstPage","_ScrollHorizontal","_ScrollHorizontalLeftToRight","_ScrollVertical",
 			"_GrayColorSpace","_TrueColorSpace","_InvertColor","_MoveMode","_SelectionMode","_FullPageScroll","_ShowTextBorders","_DarkMode","_GreenMode","_ShowAnnotations","_FullScreen","_FullScreen"}) {
 			editor.ExecuteCommand(name);
 			Pump();
 			Require(_Error==null,"viewer "+name);
+			if(name=="_FullScreen") {
+				full=!full;
+				Require(Window.WindowState==(full?WindowState.Maximized:state) && (Window.WindowStyle==WindowStyle.None)==full,"visible fullscreen");
+			}
 		}
 		Set(viewer,"LiteralZoom","100%");
 		Pump();
@@ -260,7 +337,8 @@ partial class SaveDocumentTests {
 		Require(auto.IsVisible && styles.Items.Count>0,"auto style");
 		styles.SelectedIndex=0;
 		var style=Prop(styles.SelectedItem,"Style");
-		ColorCancel(auto,styles.SelectedItem);
+		ColorTest(auto,styles.SelectedItem,false);
+		ColorTest(auto,styles.SelectedItem,true);
 		var menu=(MenuItem)auto.FindName("_SetPatternMenu");
 		var custom=menu.Items.OfType<MenuItem>().Single(i=>Object.Equals(i.Tag,"CustomPattern"));
 		Action pattern=()=>custom.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -339,23 +417,32 @@ partial class SaveDocumentTests {
 	[StructLayout(LayoutKind.Sequential)]
 	struct Bounds { public int Left,Top,Right,Bottom; }
 	[DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint command);
-	static void ColorCancel(Window auto,object row) {
+	static void ColorTest(Window auto,object row,bool accept) {
 		var owner=new System.Windows.Interop.WindowInteropHelper(auto).Handle;
 		var old=Prop(Prop(row,"Bookmark"),"ForeColor");
 		bool owned=false;
+		int ticks=0;
 		using(var timer=new WF.Timer { Interval=150 }) {
 			timer.Tick+=delegate {
 				EnumThreadWindows(GetCurrentThreadId(),delegate(IntPtr h,IntPtr p) {
 					if(Class(h)!="#32770" || !IsWindowVisible(h))return true;
 					owned=GetWindow(h,4)==owner;
-					PostMessage(h,0x10,p,p);
+					if(accept && ++ticks<4) {
+						SendMessage(GetDlgItem(h,706),12,p,"25");
+						SendMessage(GetDlgItem(h,707),12,p,"75");
+						SendMessage(GetDlgItem(h,708),12,p,"125");
+						PostMessage(h,0x111,(IntPtr)1,p);
+					}
+					else PostMessage(h,0x10,p,p);
 					return false;
 				},IntPtr.Zero);
 			};
 			timer.Start();
 			Call(auto,"PickColor",new Button { DataContext=row },null);
 		}
-		Require(owned && auto.IsVisible && old.Equals(Prop(Prop(row,"Bookmark"),"ForeColor")),"color owner and cancel");
+		var current=(D.Color)Prop(Prop(row,"Bookmark"),"ForeColor");
+		Require(owned && auto.IsVisible && (accept?current.ToArgb()==D.Color.FromArgb(25,75,125).ToArgb():old.Equals(current)),"color "+accept+" "+current);
+		if(accept)Console.WriteLine("PASS color owner, cancel and RGB "+current);
 	}
 	[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle,out Bounds rect);
 	static void CheckPlacement(Window tool) {
@@ -815,6 +902,29 @@ partial class SaveDocumentTests {
 		Require(!editor.IsBusy && _Error==null && WF.Clipboard.GetText().Contains("NATIVE"),"cancel close");
 		Console.WriteLine("PASS real RapidOCR page, line, intersection, bookmark, native priority, cache, zoom, switch, close");
 	}
+	static void MetadataSave() {
+		var source=Sample("metadata.pdf","original",3);
+		var hash=Hash(source);
+		Open(source);
+		Input(()=>editor.ExecuteCommand("_Properties"),delegate(Window w) {
+			var fields=(System.Collections.Generic.Dictionary<string,TextBox>)Field(w,"_boxes");
+			Require(fields["作者"].Text=="original","source author");
+			fields["作者"].Text="changed";
+			Press(w,"_OkButton");
+		},"DocumentInfoDialog");
+		var importer=(PDFPatcher.ImporterOptions)typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext").GetProperty("Importer").GetValue(null,null);
+		importer.ImportDocProperties=false;
+		Save(editor,source,true,true,inPlace:true);
+		Require(Hash(source)==hash && Prompt==null && _Error.Contains("文档属性"),"metadata conflict");
+		importer.ImportDocProperties=true;
+		Save(editor,source,true,inPlace:true);
+		using(var pdf=new PdfReader(source))Require(pdf.Info["Author"]=="changed","metadata save");
+		editor.ExecuteCommand("_Undo");
+		Require(editor.IsDirty && document.InfoNode.Author=="original","metadata restore");
+		Save(editor,source,true,inPlace:true);
+		using(var pdf=new PdfReader(source))Require(pdf.Info["Author"]=="original","metadata undo save");
+		Console.WriteLine("PASS metadata conflict, in-place, undo and save again");
+	}
 	protected static void Integration(Window window) {
 		Window=window;
 		Dialogs.Current=new SaveDocumentTests();
@@ -841,6 +951,7 @@ partial class SaveDocumentTests {
 		ResourceTest();
 		FileCommands();
 		Coordinates();
+		MetadataSave();
 		Window.Close();
 	}
 }

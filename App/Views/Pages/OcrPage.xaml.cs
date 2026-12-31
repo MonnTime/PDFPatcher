@@ -109,6 +109,17 @@ public partial class OcrPage : UserControl, IResettableControl, IDocumentSource
 		_Result.Text = text;
 	}
 
+	void Result_Drag(object sender, DragEventArgs e) {
+		if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+		e.Handled = true;
+		e.Effects = DragDropEffects.None;
+		if (AppContext.MainForm.IsTaskBusy || (e.AllowedEffects & DragDropEffects.Copy) == 0
+			|| e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files
+			|| Path.GetExtension(files[0]).ToLowerInvariant() is not (".xml" or ".txt") || !File.Exists(files[0])) return;
+		e.Effects = DragDropEffects.Copy;
+		if (e.RoutedEvent == PreviewDropEvent) _Result.Text = files[0];
+	}
+
 	void Result_Click(object sender, RoutedEventArgs e) {
 		var dialog = new SaveFileDialog {
 			Filter = "识别结果 (*.xml)|*.xml|纯文本 (*.txt)|*.txt",

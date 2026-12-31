@@ -227,7 +227,7 @@ public partial class MergerPage : UserControl
 				case Commands.OpenFile: AddFiles(files); return;
 				case "Folder":
 					using (var folder = new Forms.FolderBrowserDialog { Description = "选择包含 PDF 或图片的文件夹" })
-						if (folder.ShowDialog() == Forms.DialogResult.OK) AddFiles([folder.SelectedPath]);
+						if (folder.ShowDialog(new NativeDialogOwner(owner)) == Forms.DialogResult.OK) AddFiles([folder.SelectedPath]);
 					return;
 				case "Info":
 					var info = new OpenFileDialog { Filter = "信息文件|*.xml;*.txt", Title = "选择 PDF 信息文件" };
@@ -301,7 +301,7 @@ public partial class MergerPage : UserControl
 					if (marks.Length == 0) return;
 					if (command == "_BookmarkColorButton") {
 						using var dialog = new Forms.ColorDialog { FullOpen = true };
-						if (dialog.ShowDialog() == Forms.DialogResult.OK) foreach (var mark in marks) mark.ForeColor = dialog.Color;
+						if (dialog.ShowDialog(new NativeDialogOwner(owner)) == Forms.DialogResult.OK) foreach (var mark in marks) mark.ForeColor = dialog.Color;
 					}
 					else {
 						bool bold = command == "_BoldStyleButton";

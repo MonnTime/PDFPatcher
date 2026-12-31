@@ -71,7 +71,8 @@
 				<DockPanel Margin="0,12,0,6">
 					<Label Width="112" Content="识别结果：" Target="{Binding ElementName=_Result}" />
 					<Button DockPanel.Dock="Right" Content="浏览…" Click="Result_Click" Margin="8,0,0,0" />
-					<ComboBox x:Name="_Result" IsEditable="True" IsTextSearchEnabled="False" DropDownOpened="History_Opened" />
+					<ComboBox x:Name="_Result" IsEditable="True" IsTextSearchEnabled="False" DropDownOpened="History_Opened"
+						AllowDrop="True" PreviewDragOver="Result_Drag" PreviewDrop="Result_Drag" />
 				</DockPanel>
 				<TextBlock TextWrapping="Wrap" Margin="112,0,0,12" Text="留空仅分析。XML 可写回，TXT 仅供阅读。多文件按源文件名保存到指定目录。" />
 				<DockPanel Margin="0,0,0,6">

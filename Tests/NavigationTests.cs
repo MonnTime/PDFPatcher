@@ -28,11 +28,18 @@ partial class SaveDocumentTests {
 	static void Options(EditorControl editor,string value) {
 		using(var t=new WF.Timer {Interval=150}) {
 			t.Tick+=delegate {
-				foreach(WF.Form f in WF.Application.OpenForms) {
-					if(f.GetType().Name!="ReaderOptionForm") continue;
+				foreach(Window f in Window.OwnedWindows) {
+					if(f.GetType().Name!="ReaderOptionsDialog") continue;
 					t.Stop();
-					((WF.Control)Field(f,"_BookmarkFontSizeBox")).Text=value;
-					f.Close();
+					if(value==null) {
+						Click((Button)f.FindName("_Reset"));
+						f.Close();
+						return;
+					}
+					((ComboBox)f.FindName("_BookmarkFontSizeBox")).Text=value;
+					((CheckBox)f.FindName("_FullPageScrollBox")).IsChecked=true;
+					((Button)f.FindName("_OkButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+					if(f.IsVisible) f.Close();
 					return;
 				}
 			};
@@ -41,6 +48,17 @@ partial class SaveDocumentTests {
 		}
 	}
 	static void Click(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+	static void SettingsKey() {
+		bool seen=false;
+		Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+			var w=Window.OwnedWindows.Cast<Window>().SingleOrDefault(x=>x.IsVisible);
+			if(w==null)return;
+			seen=w.GetType().Name=="PatcherOptionsDialog";
+			w.Close();
+		}));
+		var handler=Window.GetType().GetMethod("HandlePageKey",Instance);
+		Require((bool)handler.Invoke(Window,new object[]{Key.G,ModifierKeys.Control}) && seen,"Ctrl+G "+Page().GetType().Name);
+	}
 	static Window Search(EditorControl editor) {
 		editor.ExecuteCommand("_SearchReplace");
 		return Window.OwnedWindows.Cast<Window>().Single(f=>f.GetType().Name=="BookmarkSearchDialog" && f.IsVisible);
@@ -124,6 +142,8 @@ partial class SaveDocumentTests {
 		var second=(EditorControl)Page();
 		Until(()=>!second.IsBusy);
 		Options(second,"15");
+		Options(second,null);
+		Require((bool)Prop(Field(editor,"_ViewerBox"),"FullPageScroll") && (bool)Prop(Field(second,"_ViewerBox"),"FullPageScroll"),"all readers and reset cancellation");
 		Require(second!=editor && list.FontSize==20 && ((TreeView)Field(Field(second,"_BookmarkBox"),"Tree")).FontSize==20,"All editors");
 		var docs=(ComboBox)Window.FindName("_Documents");
 		var changes=new System.Collections.Generic.List<string>();
@@ -159,6 +179,7 @@ partial class SaveDocumentTests {
 		Console.WriteLine("PASS S02 two rounds, document selection and hidden options");
 		nav.SelectedIndex=0;
 		var patch=(FrameworkElement)body.Content;
+		SettingsKey();
 		var patchFiles=(DataGrid)patch.FindName("_Files");
 		Require(patchFiles.Items.Count==0 && ((Button)patch.FindName("_Apply")).IsDefault,"Empty patch list");
 		Choose(b,()=>Click(open));
@@ -217,11 +238,13 @@ partial class SaveDocumentTests {
 		_Error=null;
 		nav.SelectedIndex=9;
 		var exchange=(FrameworkElement)body.Content;
+		SettingsKey();
 		Require(((Button)exchange.FindName("_Apply")).IsDefault && main.AcceptButton==null,"Info default");
 		Choose(a,()=>Click(open));
 		Until(()=>exchange.IsEnabled && ((DataGrid)exchange.FindName("_Files")).Items.Count==1);
 		nav.SelectedIndex=1;
 		var merge=(FrameworkElement)body.Content;
+		SettingsKey();
 		var grid=(DataGrid)merge.FindName("_Files");
 		Require(grid.Items.Count==0 && ((Button)merge.FindName("_Apply")).IsDefault && main.AcceptButton==null,"Merge default");
 		var mergeTarget=(FilePickerBox)merge.FindName("_Target");

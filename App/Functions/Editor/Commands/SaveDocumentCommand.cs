@@ -134,6 +134,7 @@ namespace PDFPatcher.Functions.Editor
 							save.Commit();
 						}
 						if (save.InPlace && (clear || bookmarks.PageLabels.Count > 0)) m.PageLabelRevision++;
+						if (save.InPlace && bookmarks.DocumentElement[Constants.Info.ThisName]?.HasAttributes == true) m.DocumentInfoRevision++;
 						m.Document.PdfDocumentPath = source;
 						m.LastSavedPdfPath = save.Target;
 						m.Undo.MarkClean();
