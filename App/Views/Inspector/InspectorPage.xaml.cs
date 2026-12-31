@@ -45,7 +45,6 @@ public partial class InspectorPage : UserControl, IDocumentEditor, IDisposable
 	void PageKey(object sender, KeyEventArgs e) {
 		if (e.OriginalSource is TextBox && e.Key != Key.S) return;
 		string command = (Keyboard.Modifiers, e.Key) switch {
-			(ModifierKeys.Control, Key.O) => Commands.Open,
 			(ModifierKeys.Control, Key.S) => Commands.Action,
 			(ModifierKeys.Control, Key.C) => Commands.Copy,
 			(ModifierKeys.Control, Key.A) => Commands.SelectAllItems,

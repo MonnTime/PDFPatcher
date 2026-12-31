@@ -157,6 +157,9 @@ partial class SaveDocumentTests {
 			var grid=(DataGrid)((FrameworkElement)content.Content).FindName("_Files");
 			Require(grid.Items.Count==0 && Drag(grid,data,DragDrop.PreviewDropEvent).Handled,"Grid drop "+index);
 			Require(Drag(grid,new DataObject(DataFormats.FileDrop,new[]{A}),DragDrop.PreviewDropEvent).Effects==DragDropEffects.None,"Busy grid drop");
+			var title=(UIElement)Window.FindName("_HeaderTitle");
+			Require(Drag(title,data,DragDrop.DragOverEvent).Effects==DragDropEffects.None
+				&& Drag(title,data,DragDrop.DropEvent).Effects==DragDropEffects.None,"Busy window drop");
 			Until(()=>grid.Items.Count==2 && grid.IsEnabled);
 			Require(nav.SelectedIndex==index && docs.Items.Count==1,"Grid opened editor");
 			if(index==1) {

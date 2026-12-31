@@ -64,7 +64,7 @@
 						</ContextMenu>
 					</Button.ContextMenu>
 				</Button>
-				<Button x:Name="_OpenFileButton" Content="打开文件" Padding="12,4" Margin="0,0,8,0" Click="OpenFileButton_Click" />
+				<Button x:Name="_OpenFileButton" Content="打开文件" ToolTip="打开文件 (Ctrl+O)" Padding="12,4" Margin="0,0,8,0" Click="OpenFileButton_Click" />
 				<Button x:Name="_ResetPageButton" Content="重置本页设置" Padding="12,4" Click="ResetPageButton_Click" />
 			</StackPanel>
 			<TextBlock x:Name="_HeaderTitle" Text="主页" VerticalAlignment="Center" TextWrapping="Wrap"
@@ -104,7 +104,7 @@
 				<Button x:Name="_LogToggleButton" Content="日志" Padding="10,2" Click="LogToggleButton_Click" />
 			</StatusBarItem>
 			<StatusBarItem DockPanel.Dock="Right">
-				<Button x:Name="_CancelButton" Content="取消" Padding="10,2" Visibility="Collapsed" Click="CancelButton_Click" />
+				<Button x:Name="_CancelButton" Content="取消" ToolTip="取消当前任务 (Esc)" Padding="10,2" Visibility="Collapsed" Click="CancelButton_Click" />
 			</StatusBarItem>
 			<StatusBarItem DockPanel.Dock="Right">
 				<StackPanel x:Name="_TotalPanel" Orientation="Horizontal" Visibility="Collapsed" ToolTip="整批进度：成功和跳过的项数 / 计划项数">

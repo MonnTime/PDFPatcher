@@ -48,6 +48,13 @@ partial class SaveDocumentTests {
 		}
 	}
 	static void Click(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+	static void OpenKey(FrameworkElement target,string path) {
+		var key=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(target),0,Key.O) {
+			RoutedEvent=Keyboard.KeyDownEvent
+		};
+		Choose(path,()=>WithModifier(false,()=>target.RaiseEvent(key)));
+		Require(key.Handled,"Ctrl+O "+target.GetType().Name);
+	}
 	static void SettingsKey() {
 		bool seen=false;
 		Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
@@ -168,7 +175,7 @@ partial class SaveDocumentTests {
 		var editor=(EditorControl)Page();
 		var hint=(FrameworkElement)editor.FindName("_EmptyHint");
 		Require(hint.IsVisible && !hint.IsHitTestVisible,"initial editor hint");
-		Choose(a,()=>Click(open));
+		OpenKey(editor,a);
 		Until(()=>!editor.IsBusy);
 		Require(!hint.IsVisible,"opened editor hint");
 		Require(status.Text==a,"Editor status");
@@ -188,7 +195,7 @@ partial class SaveDocumentTests {
 		Require(list.FontSize*72/96==19 && dialog.Filter.Contains("*.pdf") && dialog.DefaultExt.TrimStart('.')=="pdf"
 			&& source.FileFilter.Contains("*.pdf"),"Options/filter");
 		Require(reset.IsEnabled && ((Button)extract.FindName("_Extract")).IsDefault,"Reset/default");
-		Choose(b,()=>Click(open));
+		OpenKey((TextBox)extract.FindName("_Range"),b);
 		var target=(FilePickerBox)extract.FindName("_Target");
 		target.Text="keep.pdf";
 		var model=extract.DataContext;
@@ -225,7 +232,7 @@ partial class SaveDocumentTests {
 		Require(!open.IsEnabled && !reset.IsEnabled,"Placeholder");
 		nav.SelectedIndex=10;
 		var inspector=(InspectorPage)Page();
-		Choose(a,()=>Click(open));
+		OpenKey((TreeView)inspector.FindName("_Tree"),a);
 		Until(()=>!inspector.IsBusy);
 		Require(status.Text==a && ((TreeView)inspector.FindName("_Tree")).Items.Count==3,"Inspector roots");
 		nav.SelectedIndex=4;
@@ -278,9 +285,10 @@ partial class SaveDocumentTests {
 		SettingsKey();
 		var patchFiles=(DataGrid)patch.FindName("_Files");
 		Require(patchFiles.Items.Count==0 && ((Button)patch.FindName("_Apply")).IsDefault,"Empty patch list");
-		Choose(b,()=>Click(open));
+		OpenKey(patchFiles,b);
 		Until(()=>patch.IsEnabled && patchFiles.Items.Count==1);
 		Require((string)Prop(patchFiles.Items[0],"FileName")=="B.pdf","Patch open");
+		Console.WriteLine("PASS Ctrl+O editor, text, inspector and grid");
 		nav.SelectedIndex=7;
 		Require(((DataGrid)((FrameworkElement)body.Content).FindName("_Files")).Items.Count==0,"Rename shared patch list");
 		nav.SelectedIndex=0;

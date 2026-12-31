@@ -975,6 +975,15 @@ partial class SaveDocumentTests {
 		Pump();
 		Require(!editor.IsBusy && WF.Clipboard.GetText().Contains("NATIVE"),"native priority "+_Error);
 		Pin(2,10,10);
+		Window.Activate();
+		((Button)Window.FindName("_OpenFileButton")).Focus();
+		Until(()=>Window.IsActive);
+		editor.ExecuteCommand("_OcrPage");
+		Require(editor.IsBusy,"Esc OCR request");
+		ToolKey(Window,WF.Keys.Escape);
+		Until(()=>!editor.IsBusy);
+		Require(WF.Clipboard.GetText().Contains("NATIVE") && _Error==null,"Esc OCR result");
+		Console.WriteLine("PASS Esc during RapidOCR");
 		editor.ExecuteCommand("_OcrPage");
 		Require(editor.IsBusy,"new request");
 		Set(viewer,"LiteralZoom","120%");

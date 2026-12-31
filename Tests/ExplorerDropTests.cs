@@ -28,6 +28,20 @@ partial class SaveDocumentTests {
 		var r=item.Current.BoundingRectangle;
 		return new Point((int)r.Left+dx,(int)(r.Top+r.Height/2));
 	}
+	static Point FilePoint(AutomationElement item,IntPtr explorer) {
+		// 资源管理器横向滚动后，行的左端可能落到导航树下方。只从实际文件行起拖。
+		var rect=item.Current.BoundingRectangle;
+		for(int dx=36;dx<rect.Width;dx+=20) {
+			var point=Inside(item,dx);
+			if(GetAncestor(WindowFromPoint(point),2)!=explorer) continue;
+			var hit=AutomationElement.FromPoint(new System.Windows.Point(point.X,point.Y));
+			while(hit!=null && hit.Current.ControlType!=ControlType.Window) {
+				if(Automation.Compare(hit,item)) return point;
+				hit=TreeWalker.RawViewWalker.GetParent(hit);
+			}
+		}
+		throw new Exception("No visible file row: "+item.Current.Name);
+	}
 	static void DragMouse(IntPtr source,Point start,IntPtr dest,Point end) {
 		Require(GetAncestor(WindowFromPoint(start),2)==source && GetAncestor(WindowFromPoint(end),2)==dest,"Obscured test window");
 		SetCursorPos(start.X,start.Y);
@@ -80,7 +94,7 @@ partial class SaveDocumentTests {
 				var other=list.Cast<AutomationElement>().Single(x=>x.Current.Name.StartsWith("Second"));
 				var header=ById(root,"_HeaderTitle").Single();
 				var blank=Inside(header,(int)header.Current.BoundingRectangle.Width/2);
-				DragMouse(explorer,Inside(sample,36),app,blank);
+				DragMouse(explorer,FilePoint(sample,explorer),app,blank);
 				var docs=ById(root,"_Documents").Single();
 				var selection=(SelectionPattern)docs.GetCurrentPattern(SelectionPattern.Pattern);
 				Require(selection.Current.GetSelection().Single().Current.Name==file,"Window drop");
@@ -92,7 +106,7 @@ partial class SaveDocumentTests {
 				var source=ById(root,"_PathBox")[0];
 				var picker=(ValuePattern)source.GetCurrentPattern(ValuePattern.Pattern);
 				Require(picker.Current.Value==file,"Transferred source");
-				DragMouse(explorer,Inside(other,36),app,Inside(source,60));
+				DragMouse(explorer,FilePoint(other,explorer),app,Inside(source,60));
 				Require(picker.Current.Value==second,"Source picker");
 				Console.WriteLine("PASS Explorer -> extraction source");
 				((SelectionItemPattern)nav[3].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
@@ -102,7 +116,7 @@ partial class SaveDocumentTests {
 				Require(picker.Current.Value==second,"Bookmark transferred source");
 				((SelectionItemPattern)sample.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 				((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).AddToSelection();
-				DragMouse(explorer,Inside(sample,36),app,Inside(source,60));
+				DragMouse(explorer,FilePoint(sample,explorer),app,Inside(source,60));
 				Require(picker.Current.Value.StartsWith("<选定了 2 个文件>") && ById(root,"_Generate").Length==1,"Bookmark drop");
 				Console.WriteLine("PASS Explorer -> bookmark source (two PDFs)");
 				foreach(var index in new[]{0,1,7,9}) {
@@ -111,7 +125,7 @@ partial class SaveDocumentTests {
 					var grid=ById(root,"_Files").Single();
 					((SelectionItemPattern)sample.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
 					((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).AddToSelection();
-					DragMouse(explorer,Inside(sample,36),app,Inside(grid,100));
+					DragMouse(explorer,FilePoint(sample,explorer),app,Inside(grid,100));
 					var rows=(GridPattern)grid.GetCurrentPattern(GridPattern.Pattern);
 					Require(rows.Current.RowCount==2,"Grid count "+rows.Current.RowCount);
 					var first=rows.GetItem(0,0);
@@ -129,11 +143,29 @@ partial class SaveDocumentTests {
 				Thread.Sleep(400);
 				var tree=ById(root,"_Tree").Single();
 				((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
-				DragMouse(explorer,Inside(other,36),app,Inside(tree,60));
+				DragMouse(explorer,FilePoint(other,explorer),app,Inside(tree,60));
 				WaitRelease(p,()=>ById(root,"_StatusText").Any(x=>x.Current.Name==second),"Inspector path");
 				Require(tree.FindAll(TreeScope.Children,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TreeItem)).Count==3
 					&& ((SelectionItemPattern)nav[10].GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected,"Inspector drop");
 				Console.WriteLine("PASS Explorer -> inspector");
+				WaitRelease(p,()=>tree.Current.IsEnabled,"inspector load complete");
+				((SelectionItemPattern)sample.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+				((SelectionItemPattern)other.GetCurrentPattern(SelectionItemPattern.Pattern)).AddToSelection();
+				WaitRelease(p,()=>new[]{sample,other}.All(x=>((SelectionItemPattern)x.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected),"multi selection");
+				header=ById(root,"_HeaderTitle").Single();
+				var target=Inside(header,(int)header.Current.BoundingRectangle.Width/2);
+				Require(AutomationElement.FromPoint(new System.Windows.Point(target.X,target.Y)).Current.AutomationId=="_HeaderTitle","window drop target");
+				DragMouse(explorer,FilePoint(sample,explorer),app,target);
+				WaitRelease(p,()=>((SelectionItemPattern)nav[8].GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected,"editor after multi drop");
+				var combo=ById(root,"_Documents").Single();
+				var expand=(ExpandCollapsePattern)combo.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+				expand.Expand();
+				try {
+					WaitRelease(p,()=>combo.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ListItem))
+						.Cast<AutomationElement>().Select(x=>x.Current.Name).OrderBy(x=>x).SequenceEqual(new[]{file,second}.OrderBy(x=>x)),"two editor documents");
+				}
+				finally { expand.Collapse(); }
+				Console.WriteLine("PASS Explorer -> window (two PDFs, reused first)");
 				Require(p.CloseMainWindow() && p.WaitForExit(10000) && p.ExitCode==0 && Hash(file)==hash,"Exit");
 			}
 			finally {

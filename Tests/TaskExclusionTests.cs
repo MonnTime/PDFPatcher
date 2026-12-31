@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
@@ -34,6 +35,17 @@ partial class SaveDocumentTests {
 	static bool Locked() {
 		return (bool)Prop(Window,"IsTaskBusy");
 	}
+	static void EscapeTask() {
+		var button=(Button)Window.FindName("_CancelButton");
+		Require(Locked(),"no task to cancel");
+		for(int i=0;i<2;i++) {
+			var key=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(Window),0,Key.Escape) {
+				RoutedEvent=Keyboard.KeyDownEvent
+			};
+			Window.RaiseEvent(key);
+			Require(key.Handled && !button.IsEnabled,"Esc "+i);
+		}
+	}
 	static void Result(string state,int count,int goal) {
 		var status=((TextBlock)Window.FindName("_StatusText")).Text;
 		var total=(ProgressBar)Window.FindName("_TotalProgress");
@@ -46,7 +58,7 @@ partial class SaveDocumentTests {
 		((ComboBox)page.FindName("_Info")).Text=Path.GetFullPath(path);
 		((Button)page.FindName("_Export")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 		Require(Locked(),"Export not started");
-		if(cancel) ((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		if(cancel) EscapeTask();
 		Until(()=>!Locked());
 		Require(page.IsEnabled,"export restored");
 	}
@@ -146,9 +158,10 @@ partial class SaveDocumentTests {
 		var add=page.GetType().GetMethod("AddFiles",Instance);
 		add.Invoke(page,new object[]{files,null});
 		Require(Locked() && !navigation.IsEnabled,"List busy");
+		Require(!(bool)Window.GetType().GetMethod("HandlePageKey",Instance).Invoke(Window,new object[]{Key.O,ModifierKeys.Control}),"busy Ctrl+O");
 		Previous.GetType().GetMethod("AddFiles",Instance).Invoke(Previous,new object[]{new[]{other},null});
 		Require(!(bool)Prop(Previous,"IsAddingFiles"),"Overlap rename");
-		((Button)Window.FindName("_CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+		EscapeTask();
 		Until(()=>!Locked());
 		var list=(DataGrid)page.FindName("_Files");
 		Require(list.Items.Count==0 && page.IsEnabled,"Rename cancellation");

@@ -189,6 +189,11 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable
 	}
 	void FileDrag(object sender, DragEventArgs e) {
 		if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+		if (IsBusy || AppContext.Shell.IsTaskBusy) {
+			e.Handled = true;
+			e.Effects = DragDropEffects.None;
+			return;
+		}
 		var files = paths.Where(path => System.IO.File.Exists(path) &&
 			Constants.FileExtensions.PdfAndAllBookmarkExtension.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)).ToArray();
 		e.Handled = true;
@@ -206,7 +211,7 @@ public sealed partial class EditorPage : UserControl, IEditView, IDisposable
 		}
 		if (Keyboard.Modifiers != ModifierKeys.Control) return;
 		var command = e.Key switch {
-			Key.O => Commands.Open, Key.S => Commands.Action, Key.Q => Commands.SaveBookmark,
+			Key.S => Commands.Action, Key.Q => Commands.SaveBookmark,
 			Key.R => Commands.ImportBookmark, Key.Z => "_Undo", Key.F => "_SearchReplace",
 			Key.B => Commands.EditorBookmarkBold, Key.I => Commands.EditorBookmarkItalic,
 			Key.W => Commands.EditorBookmarkSetCurrentCoordinates, _ => null

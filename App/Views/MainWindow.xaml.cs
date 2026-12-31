@@ -166,7 +166,7 @@ namespace PDFPatcher.Views
 
 		void Window_DragOver(object sender, DragEventArgs e) {
 			if (e.Data.GetDataPresent(DataFormats.FileDrop)) {
-				e.Effects = !_Closing && DroppedPdfs(e).Any() ? DragDropEffects.Copy : DragDropEffects.None;
+				e.Effects = !_Closing && !IsTaskBusy && DroppedPdfs(e).Any() ? DragDropEffects.Copy : DragDropEffects.None;
 				e.Handled = true;
 			}
 		}
@@ -175,9 +175,13 @@ namespace PDFPatcher.Views
 			if (!e.Data.GetDataPresent(DataFormats.FileDrop)) {
 				return;
 			}
-			var files = DroppedPdfs(e).Where(File.Exists).ToArray();
 			e.Handled = true;
-			e.Effects = !_Closing && files.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+			if (_Closing || IsTaskBusy) {
+				e.Effects = DragDropEffects.None;
+				return;
+			}
+			var files = DroppedPdfs(e).Where(File.Exists).ToArray();
+			e.Effects = files.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
 			if (e.Effects == DragDropEffects.Copy) {
 				OpenFiles(files);
 			}
@@ -304,6 +308,14 @@ namespace PDFPatcher.Views
 		}
 
 		bool HandlePageKey(Key key, ModifierKeys modifiers) {
+			// 冒泡到窗口的 Esc 才能取消任务。编辑框、下拉框和独立弹窗先处理。
+			if (key == Key.Escape && modifiers == ModifierKeys.None && HasFileTask) {
+				if (!_Closing) {
+					if (ActivePage is Editor.EditorPage { IsRecognizing: true } editor) editor.CancelOcr();
+					else if (CanCancelTask) CancelButton_Click(this, null);
+				}
+				return true;
+			}
 			if (key == Key.F12 && modifiers == ModifierKeys.None && ActivePage is Editor.EditorPage) {
 				ExecutePageCommand(Functions.Editor.EditorCommands.ShowBookmarks);
 				return true;
@@ -319,7 +331,7 @@ namespace PDFPatcher.Views
 			}
 			if (!_OpenFileButton.IsEnabled) return false;
 			var command = key switch {
-				Key.D => Commands.Open,
+				Key.D or Key.O => Commands.Open,
 				Key.S => Commands.Action,
 				Key.G when ActivePage is Pages.PatcherPage or Pages.InfoExchangePage or Pages.MergerPage => Commands.Options,
 				Key.Q when ActivePage is Pages.InfoExchangePage or Pages.OcrPage => Commands.SaveBookmark,
@@ -481,6 +493,11 @@ namespace PDFPatcher.Views
 				OpenFileInEditor(_PendingOpens.Dequeue());
 			}
 		}
+
+		// 首条进度消息可能尚未显示取消按钮，按任务状态判断，并忽略重复的取消请求。
+		bool CanCancelTask => _CancelFileLoad != null && _CancelButton.IsEnabled
+			|| _Runner.IsBusy && !AppContext.Abort
+			|| IsWorkerBusy && !_SaveWorker.CancellationPending;
 
 		void CancelButton_Click(object sender, RoutedEventArgs e) {
 			if (_CancelFileLoad != null) {
