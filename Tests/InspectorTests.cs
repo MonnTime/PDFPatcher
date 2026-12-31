@@ -81,6 +81,10 @@ partial class SaveDocumentTests {
 		var required=grid.Items.Cast<object>().Single(n=>(string)Prop(n,"Name")=="MediaBox");
 		grid.SelectedItem=required;
 		Require(!((Button)page.FindName("_Delete")).IsEnabled,"required MediaBox");
+		page.ExecuteCommand("_ExpandSelection");
+		Require(first.IsExpanded && !(bool)Prop(required,"Expanded"),"ordinary expand is lazy");
+		WithModifier(true,()=>page.ExecuteCommand("_ExpandSelection"));
+		Require((bool)Prop(required,"Expanded") && ((Array)Field(required,"Loaded")).Length==4,"recursive MediaBox");
 		page.ExecuteCommand("_SelectNone");
 		Until(()=>tree.SelectedItem==null);
 		var trailer=TreeItem(tree,0);

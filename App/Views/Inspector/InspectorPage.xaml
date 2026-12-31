@@ -37,7 +37,7 @@
 					<Button Content="全选" Tag="_SelectAll" ToolTip="勾选所有可见节点"/>
 					<Button Content="取消" Tag="_SelectNone"/>
 					<Button Content="反选" Tag="_InvertSelection"/>
-					<Button Content="展开" Tag="_ExpandSelection"/>
+					<Button Content="展开" Tag="_ExpandSelection" ToolTip="按住 Shift 递归展开所选对象"/>
 					<Button Content="收拢" Tag="_CollapseSelection"/>
 				</WrapPanel>
 				<TextBlock x:Name="_Count" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,6,0,0"/>

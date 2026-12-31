@@ -21,6 +21,21 @@ class ExtractPageTests : IDialogService
 	static ExtractPagesPage _Page;
 	protected static object _Runner;
 	protected static string _Error;
+	[DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
+	[DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
+	protected static void WithModifier(bool shift,Action action) {
+		var original=new byte[256];
+		Require(GetKeyboardState(original),"get keyboard");
+		var keys=(byte[])original.Clone();
+		keys[0x10]=keys[0x11]=keys[0x12]=0;
+		Array.Clear(keys,0xa0,6);
+		keys[shift?0x10:0x11]=keys[shift?0xa0:0xa2]=128;
+		try {
+			Require(SetKeyboardState(keys),"set modifier");
+			action();
+		}
+		finally { Require(SetKeyboardState(original),"restore keyboard"); }
+	}
 	protected static void EditTitle(PDFPatcher.Views.Editor.EditorPage editor,string title) {
 		var view=(FrameworkElement)editor.FindName("_BookmarkBox");
 		if(!view.IsVisible) editor.ExecuteCommand("_ShowBookmarks");

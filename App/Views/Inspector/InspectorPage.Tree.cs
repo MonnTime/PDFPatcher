@@ -122,7 +122,42 @@ public partial class InspectorPage
 		}
 	}
 
-	void ChangeSelection(string command) {
+	void ExpandBranches(Node[] roots) {
+		// PDF 引用可以成环。只检查当前路径，其他分支仍可展开同一对象。
+		var pending = new Queue<(Node Node, int Depth)>();
+		foreach (var root in roots) if (root != null) pending.Enqueue((root, 0));
+		var time = System.Diagnostics.Stopwatch.StartNew();
+		int remaining = 2048;
+		bool limited = false;
+		while (pending.Count > 0) {
+			var (node, depth) = pending.Dequeue();
+			if (--remaining < 0 || time.ElapsedMilliseconds > 200) {
+				limited = true;
+				break;
+			}
+			if (!node.Item.HasChildren || IsCycle(node.Item)) continue;
+			if (depth >= 16) {
+				limited = true;
+				continue;
+			}
+			node.Expanded = true;
+			foreach (var child in node.Load()) {
+				if (pending.Count >= remaining) { limited = true; break; }
+				pending.Enqueue((child, depth + 1));
+			}
+		}
+		if (limited) _Message.Text = "已部分展开。请选择需要查看的子项继续展开。";
+
+		static bool IsCycle(DocumentObject item) {
+			if (item.Value is not PdfReference reference) return false;
+			for (var p = item.Parent; p != null; p = p.Parent)
+				if (p.Value is PdfReference parent && parent.Number == reference.Number
+					&& parent.Generation == reference.Generation) return true;
+			return false;
+		}
+	}
+
+	void ChangeSelection(string command, bool recursive) {
 		switch (command) {
 			case Commands.SelectNone:
 				foreach (var node in _Marked.ToArray()) node.Marked = false;
@@ -137,7 +172,12 @@ public partial class InspectorPage
 				break;
 			case Commands.ExpandSelection:
 			case Commands.CollapseSelection:
-				foreach (var node in _Marked.Count == 0 ? new[] { TreeFocus } : _Marked.ToArray())
+				var selected = _Marked.Count == 0 ? new[] { TreeFocus } : _Marked.ToArray();
+				if (recursive && command == Commands.ExpandSelection) {
+					ExpandBranches(selected);
+					break;
+				}
+				foreach (var node in selected)
 					if (node != null) node.Expanded = command == Commands.ExpandSelection;
 				break;
 		}

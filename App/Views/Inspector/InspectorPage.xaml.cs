@@ -80,7 +80,7 @@ public partial class InspectorPage : UserControl, IDocumentEditor, IDisposable
 				case "View" when _View.IsEnabled: ViewStream(Current); break;
 				case "Stream" when _Stream.IsEnabled: ShowMenu(_Stream); break;
 				case "Xml" when _pdf != null: ExportXml(); break;
-				default: ChangeSelection(command); break;
+				default: ChangeSelection(command, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); break;
 			}
 		}
 		catch (Exception ex) { Dialogs.ShowError("探查器操作失败", ex); }
