@@ -317,6 +317,10 @@ namespace PDFPatcher.Views
 		}
 
 		bool HandlePageKey(Key key, ModifierKeys modifiers) {
+			if (key == Key.F12 && modifiers == ModifierKeys.None && ActivePage is Editor.EditorPage) {
+				ExecutePageCommand(Functions.Editor.EditorCommands.ShowBookmarks);
+				return true;
+			}
 			if (modifiers == ModifierKeys.None && (key == Key.F11 || key == Key.Escape && _beforeFullScreen != null)) {
 				ToggleFullScreen();
 				return true;

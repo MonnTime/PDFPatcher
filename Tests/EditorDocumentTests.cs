@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using PDFPatcher.Common;
 using PDFPatcher.Functions;
@@ -122,7 +123,9 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 		first.ExecuteCommand("_BookmarkBoldButton");
 		Require(first.IsDirty && ((MenuItem)Field(first,"_UndoButton")).IsEnabled,"style undo enabled");
 		var panel=Tree(first);
-		first.ExecuteCommand("_ShowBookmarks");
+		var key=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(panel),0,Key.F12){RoutedEvent=Keyboard.KeyDownEvent};
+		panel.RaiseEvent(key);
+		Require(key.Handled,"F12 routed from bookmark tree");
 		Require(panel.Visibility==Visibility.Collapsed,"collapse A");
 		var other=Check(1,b,2,0);
 		var otherPanel=Tree(other);
