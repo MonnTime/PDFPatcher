@@ -38,6 +38,10 @@ namespace PDFPatcher.Processor
 			if (action == null) {
 				return;
 			}
+			// 撤销越过保存点后另作编辑，原保存点已无法经撤销到达。
+			if (_undoActions.Count < _CleanLevel) {
+				_CleanLevel = -1;
+			}
 			_names.Add(name);
 			_undoActions.Push(action);
 			OnAddUndo?.Invoke(this, action);
