@@ -223,7 +223,7 @@ sealed class Controller
 		var path = args[0] as string;
 		bool importMode = (bool)args[1];
 		Tracker.DebugMessage("open file");
-		using (var d = MuPDF.Document.Open(path)) {
+		using (var d = MuPdfHelper.OpenMuDocument(path)) {
 			e.Result = new object[] {
 				OutlineManager.GetBookmark(d, new UnitConverter { Unit = Constants.Units.Point }),
 				importMode,
