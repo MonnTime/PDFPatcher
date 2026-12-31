@@ -85,6 +85,21 @@ partial class SaveDocumentTests {
 			Require(saved.Count==oldKeys && (int)saved["识别语言"]==1033 && (bool)saved["识别前保留图像颜色"]
 				&& (bool)saved["导出原始识别结果"] && !saved.ContainsKey("PageRanges"),"OCR options");
 		}
+		foreach(int state in new[]{0,1,2}) {
+			var bounds=(Map)settings["窗口设置"];
+			bounds["状态"]=state;
+			File.WriteAllText(Config,Json.Serialize(settings));
+			StartConfig("geometry"+state);
+			CheckBounds(Settings(),state==2);
+		}
+		foreach(int left in new[]{3000,-50000,2147483647}) {
+			var bounds=(Map)settings["窗口设置"];
+			bounds["左"]=left;
+			bounds["状态"]=0;
+			File.WriteAllText(Config,Json.Serialize(settings));
+			StartConfig("visible");
+			StartConfig("visible");
+		}
 		var before = Hash(Config);
 		File.SetAttributes(Config, FileAttributes.ReadOnly);
 		try { StartConfig("readonly"); Require(Hash(Config)==before,"Read only"); }
@@ -105,6 +120,11 @@ partial class SaveDocumentTests {
 			Require((bool)Settings()["保存程序设置"], "Recovery");
 		}
 		Console.WriteLine("PASS configuration");
+	}
+	static void CheckBounds(Map data,bool max) {
+		var b=(Map)data["窗口设置"];
+		Require((string)b["状态"]==(max?"Maximized":"Normal") && (int)b["左"]==64 && (int)b["上"]==48
+			&& (int)b["宽"]==1100 && (int)b["高"]==720,Json.Serialize(b));
 	}
 	static void SettingsCommand(string command) {
 		Window.GetType().GetMethod("ExecutePageCommand",Instance).Invoke(Window,new object[]{command});
@@ -276,6 +296,22 @@ partial class SaveDocumentTests {
 			try {
 				Window=app.MainWindow;
 				switch(mode) {
+					case "visible":
+						var area=SystemParameters.WorkArea;
+						Require(area.Contains(new Rect(Window.Left,Window.Top,Window.Width,Window.Height)),"Off screen "+Window.RestoreBounds);
+						break;
+					case "geometry0": case "geometry1": case "geometry2":
+						bool max=mode=="geometry2";
+						Require(Window.WindowState==(max?WindowState.Maximized:WindowState.Normal),"startup "+mode);
+						foreach(string phase in new[]{"start","full"}) {
+							if(phase=="full") Window.GetType().GetMethod("ToggleFullScreen",Instance).Invoke(Window,null);
+							var file=Path.GetFullPath(mode+phase+".json");
+							Choose(file,()=>SettingsCommand("_SaveOptions"));
+							var data=Json.Deserialize<Map>(File.ReadAllText(file));
+							CheckBounds(data,max);
+							Require(!data.ContainsKey("最近使用的文档") || data["最近使用的文档"]==null,"export history");
+						}
+						break;
 					case "toolbar": case "toolbarRestart": Toolbar(mode=="toolbarRestart"); break;
 					case "broken": Require(_Error!=null && _Error.Contains(".bak"),"Missing warning"); break;
 					case "locked": Require(_Error!=null && _Error.Contains("不会覆盖"),"Missing lock warning"); break;

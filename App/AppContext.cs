@@ -274,19 +274,19 @@ namespace PDFPatcher
 		/// <param name="path">保存路径。路径为空时，保存到默认位置。</param>
 		/// <param name="saveHistoryFileList">是否保存历史文件列表。</param>
 		/// <param name="skipReadonly">是否跳过只读文件。</param>
-		internal static void Save(string path, bool saveHistoryFileList, bool skipReadonly) {
+		internal static void Save(string path, bool saveHistoryFileList, bool skipReadonly, WindowStatus window = null) {
 			if (path == null && (_DefaultSaveBlocked || (_LoadedWithSavingDisabled && !SaveAppSettings))) {
 				return;
 			}
 			try {
-				SaveJson(path ?? AppConfigFilePath, saveHistoryFileList, skipReadonly);
+				SaveJson(path ?? AppConfigFilePath, saveHistoryFileList, skipReadonly, window);
 			}
 			catch (Exception ex) {
 				Dialogs.ShowError("保存程序设置时出错", ex);
 			}
 		}
 
-		static void SaveJson(FilePath path, bool saveHistoryFileList, bool skipReadonly) {
+		static void SaveJson(FilePath path, bool saveHistoryFileList, bool skipReadonly, WindowStatus window) {
 			if (skipReadonly && path.ExistsFile && (path.ToFileInfo().Attributes & FileAttributes.ReadOnly) > 0) {
 				return;
 			}
@@ -309,7 +309,7 @@ namespace PDFPatcher
 					ExtractPageOptions = ExtractPage,
 					OcrOptions = Ocr,
 					ToolbarOptions = Toolbar,
-					WindowStatus = new WindowStatus(MainForm),
+					WindowStatus = window ?? new WindowStatus(MainForm),
 					Recent = saveHistoryFileList ? Recent : null
 				}
 				: new ConfigurationSerialization { SaveAppSettings = false };

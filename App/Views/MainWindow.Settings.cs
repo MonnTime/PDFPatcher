@@ -14,14 +14,29 @@ namespace PDFPatcher.Views;
 public partial class MainWindow
 {
 	WindowState? _beforeFullScreen;
+	WindowStatus _fullScreenRestore;
+
+	WindowStatus CaptureWindow() {
+		if (_fullScreenRestore != null) return _fullScreenRestore;
+		var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+		return new WindowStatus {
+			Left = (int)Math.Round(bounds.Left), Top = (int)Math.Round(bounds.Top),
+			Width = (int)Math.Round(bounds.Width), Height = (int)Math.Round(bounds.Height),
+			State = WindowState == WindowState.Maximized
+				? System.Windows.Forms.FormWindowState.Maximized : System.Windows.Forms.FormWindowState.Normal
+		};
+	}
+
 	void ToggleFullScreen() {
 		if (_beforeFullScreen is WindowState previous) {
 			_beforeFullScreen = null;
+			_fullScreenRestore = null;
 			WindowState = WindowState.Normal;
 			WindowStyle = WindowStyle.SingleBorderWindow;
 			WindowState = previous;
 		}
 		else {
+			_fullScreenRestore = CaptureWindow();
 			_beforeFullScreen = WindowState;
 			WindowState = WindowState.Normal;
 			WindowStyle = WindowStyle.None;
@@ -100,7 +115,7 @@ public partial class MainWindow
 					if (!save.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
 						throw new ArgumentException("程序配置须保存为 JSON 文件。");
 					using (var output = DocumentSave.Confirm(null, typeof(MainWindow).Assembly.Location, save.FileName, false)) {
-						output?.SaveVerified(path => AppContext.Save(path, false, false), path => {
+						output?.SaveVerified(path => AppContext.Save(path, false, false, CaptureWindow()), path => {
 							if (PowerJson.Json.Parse(File.ReadAllText(path)) is not System.Collections.Generic.IDictionary<string, object> data
 								|| !data.ContainsKey("保存程序设置")) throw new IOException("无法复读导出的程序配置。");
 						});

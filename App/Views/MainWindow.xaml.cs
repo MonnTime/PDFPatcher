@@ -103,15 +103,22 @@ namespace PDFPatcher.Views
 			if (ws == null || ws.Width <= 0 || ws.Height <= 0) {
 				return;
 			}
-			var rect = new System.Drawing.Rectangle(ws.Left, ws.Top, ws.Width, ws.Height);
-			if (!System.Windows.Forms.Screen.FromRectangle(rect).WorkingArea.IntersectsWith(rect)) {
-				return;
+			// 过渡版写 DIP，旧版写设备像素。优先保留能显示标题栏的 DIP 坐标。
+			var area = SystemParameters.WorkArea;
+			var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+			var rect = new Rect(ws.Left, ws.Top, ws.Width, ws.Height);
+			bool Fits(Rect r) => r.Left >= area.Left && r.Left + 80 <= area.Right
+				&& r.Top >= area.Top && r.Top + 32 <= area.Bottom;
+			if (!Fits(rect) || rect.Width > area.Width || rect.Height > area.Height) {
+				var pixels = new Rect(ws.Left / dpi.DpiScaleX, ws.Top / dpi.DpiScaleY,
+					ws.Width / dpi.DpiScaleX, ws.Height / dpi.DpiScaleY);
+				if (Fits(pixels)) rect = pixels;
 			}
 			WindowStartupLocation = WindowStartupLocation.Manual;
-			Left = ws.Left;
-			Top = ws.Top;
-			Width = ws.Width;
-			Height = ws.Height;
+			Width = Math.Min(area.Width, Math.Max(MinWidth, rect.Width));
+			Height = Math.Min(area.Height, Math.Max(MinHeight, rect.Height));
+			Left = Math.Max(area.Left, Math.Min(area.Right - Width, rect.Left));
+			Top = Math.Max(area.Top, Math.Min(area.Bottom - Height, rect.Top));
 			WindowState = ws.State == System.Windows.Forms.FormWindowState.Maximized
 				? WindowState.Maximized
 				: WindowState.Normal;
@@ -125,28 +132,10 @@ namespace PDFPatcher.Views
 			}
 			ActiveFunction?.OnDeselected();
 			(ActivePage as Inspector.InspectorPage)?.OnDeselected();
+			var snapshot = CaptureWindow();
 			if (_beforeFullScreen != null) ToggleFullScreen();
 			_ProgressPanel.Visibility = _TotalPanel.Visibility = Visibility.Collapsed;
-			var ws = AppContext.WindowStatus;
-			if (ws != null) {
-				var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-				ws.Left = (int)bounds.Left;
-				ws.Top = (int)bounds.Top;
-				ws.Width = (int)bounds.Width;
-				ws.Height = (int)bounds.Height;
-				ws.State = WindowState == WindowState.Maximized
-					? System.Windows.Forms.FormWindowState.Maximized
-					: System.Windows.Forms.FormWindowState.Normal;
-				// 旧 MainForm 从不显示，AppContext.Save 中的 new WindowStatus(MainForm) 会读取它，因此先同步几何信息
-				_LegacyMainForm.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
-				_LegacyMainForm.WindowState = System.Windows.Forms.FormWindowState.Normal;
-				_LegacyMainForm.Left = ws.Left;
-				_LegacyMainForm.Top = ws.Top;
-				_LegacyMainForm.Width = ws.Width;
-				_LegacyMainForm.Height = ws.Height;
-				_LegacyMainForm.WindowState = ws.State;
-			}
-			AppContext.Save(null, true, true);
+			AppContext.Save(null, true, true, snapshot);
 		}
 
 		void MainWindow_SourceInitialized(object sender, EventArgs e) {
