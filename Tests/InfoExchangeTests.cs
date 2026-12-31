@@ -168,6 +168,52 @@ class InfoExchangeTests : ExtractPageTests, IDialogService {
 		}
 		Console.WriteLine("PASS 7 invalid page settings rejected");
 	}
+	static void CheckTextOperators() {
+		var source=Path.GetFullPath("operators.pdf");
+		const string commands="16 TL\n(AAA) Tj\n(BBB) '\n1 2 (CCC) \"\n[(DDD)] TJ\n(EEE) Tj\n";
+		using(var doc=new iTextSharp.text.Document()) {
+			var writer=PdfWriter.GetInstance(doc,File.Open(source,FileMode.CreateNew));
+			doc.Open();
+			var content=writer.DirectContent;
+			content.BeginText();
+			content.SetFontAndSize(BaseFont.CreateFont(BaseFont.HELVETICA,BaseFont.WINANSI,false),12);
+			content.SetTextMatrix(60,720);
+			content.SetLiteral(commands);
+			content.EndText();
+		}
+		var hash=Hash(source);
+		using(var pdf=new PdfReader(source))
+		using(var w=XmlWriter.Create("selected.xml",new XmlWriterSettings { Encoding=new System.Text.UTF8Encoding(false) })) {
+			Require(System.Text.Encoding.ASCII.GetString(pdf.GetPageContent(1)).Contains(commands),"source text operators");
+			var type=typeof(App).Assembly.GetType("PDFPatcher.Processor.PdfContentExport");
+			var export=Activator.CreateInstance(type,new ExporterOptions { ExtractPageDictionary=true,ExportContentOperators=true });
+			w.WriteStartElement("PDF信息");
+			w.WriteAttributeString("xmlns","pdf",null,"pdf:ContentXml");
+			type.GetMethod("ExportPage",Instance,null,new[]{typeof(PdfReader),typeof(XmlWriter),typeof(int[])},null)
+				.Invoke(export,new object[]{pdf,w,new[]{1}});
+			w.WriteEndElement();
+		}
+		Add(source);
+		Run("text operators","operators.xml");
+		Require(hash==Hash(source),"operator sample changed");
+		var failures=new System.Collections.Generic.List<string>();
+		foreach(var path in new[]{"selected.xml","operators.xml"}) {
+			var xml=new XmlDocument();
+			xml.Load(path);
+			var nodes=xml.SelectNodes("//页面/命令//*[@文本]").Cast<XmlElement>().ToArray();
+			var sequence=String.Join(",",nodes.Select(n=>n.GetAttribute("name")+":"+n.GetAttribute("文本")));
+			Console.WriteLine(path+" "+sequence);
+			if(sequence!="Tj:AAA,':BBB,\":CCC,TJ:DDD,Tj:EEE") {
+				failures.Add(path);
+				continue;
+			}
+			var args=nodes[2].SelectNodes("参数/*").Cast<XmlElement>().ToArray();
+			Require(args.Length==3 && args[0].GetAttribute("值")=="1" && args[1].GetAttribute("值")=="2"
+				&& args[2].GetAttribute("值").Replace(" ","")=="434343",path+" spacing and bytes");
+		}
+		Require(failures.Count==0,"text operator order: "+String.Join(", ",failures));
+		Console.WriteLine("PASS selected page and information exchange text operators, spacing, bytes and source hash");
+	}
 	static void Test() {
 		string a=Path.GetFullPath("A.pdf"),b=Sample("B.pdf","B",2);
 		string ha=Hash(a),hb=Hash(b);
@@ -272,11 +318,12 @@ class InfoExchangeTests : ExtractPageTests, IDialogService {
 		Add(a,a);
 		Run("duplicate export","dup/info.xml",null,"失败",0);
 		Run("duplicate import","","dup/<源文件名>.pdf","失败",0);
-		Add(b);
 		Exporter.ExtractPageContent=true;
 		Exporter.ExtractPageDictionary=true;
 		Exporter.ExportContentOperators=true;
 		Exporter.ExportDecodedText=true;
+		CheckTextOperators();
+		Add(b);
 		Exporter.ExtractImages=true;
 		Exporter.ExportBinaryStream=true;
 		Exporter.ExtractPageRange="1-3";

@@ -652,7 +652,7 @@ namespace PDFPatcher.Processor
 					case "Tj":
 					case "'":
 					case "\"":
-						t = CurrentGraphicState.Font.DecodeText(operands[0] as PdfString);
+						t = CurrentGraphicState.Font.DecodeText(operands[o == "\"" ? 2 : 0] as PdfString);
 						AddTextInfo(t);
 						_operands.Add(new NameValuePair(Constants.Content.OperandNames.Text, t));
 						goto default;
