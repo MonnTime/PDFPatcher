@@ -189,6 +189,12 @@ powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File Tests/BuildI
 
 第二轮目录 `%TEMP%\opencode\PDFPatcher-Internal-5c5a97a4-a6e869c0f3c749348587c6b5e17989c7`。用解压副本运行 [27 套常规测试](Tests/RunPageTests.ps1)，26 套通过，含受控更新、配置、写回模拟、锁定重试、保存及退出。合并首次缺旧版对照，核验 T6.1 旧 EXE 后另放测试目录复跑通过。`OcrWorkspaceTests` 首次深层临时路径触发 `PathTooLongException`，缩短 TEMP 后通过，长路径风险保留；MuPDF 有 KaiTi 回退提示。`EditorPageTests` 检测到无法安全恢复的剪贴板格式，写入前停止，待独立剪贴板环境重测。未改测试保护，未运行真实盘满、双系统及带真实组件的额外回归。
 
+#### OCR 深层临时目录复验（2027-01-01）
+
+旧包 `C3A24BC0` 在原测试路径复现 `PathTooLongException`，新增的 [160 字符 TEMP 用例](Tests/OcrWorkspaceTests.cs)也能检出。仅调整 [OcrWorkspace](App/Services/Ocr/OcrWorkspace.cs) 的 TIFF 命名：保留随机工作目录及随机清理前缀，改用工作区内原子编号，区分提图器的数字文件名。首个 TIFF 全路径从 278 缩至 248 字符。两轮通过同目录多文件、两个工作区隔离、外来文件保留及清理。更长路径仍受运行时及原生库限制。
+
+独立副本 `%TEMP%\opencode\ocr-9d8e0e9`，Debug/Release x86 各 0 错误、4 个既有警告，Release EXE `08CDE5EFD4FEEB0E80E8DC6CAEED4CE22C046A5F50D3BB232F24F23B13C609AC`。协议、写回、无组件识别、启动和保存测试通过。研发组件实测首次外层命令状态异常，复跑直接记录子进程退出 0，识别、关窗取消与等待通过，仍有字体回退。未验证合法 MODI 正向识别。
+
 <a id="build-gate"></a>
 
 ### T6.10 授权环境建包

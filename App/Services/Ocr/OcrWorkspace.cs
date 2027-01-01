@@ -10,7 +10,10 @@ internal sealed class OcrWorkspace : IDisposable
 {
 	internal string Folder { get; }
 	internal string Prefix { get; } = "ocr-" + Guid.NewGuid().ToString("N") + "-";
-	internal string NewTiff() => Path.Combine(Folder, Prefix + Guid.NewGuid().ToString("N") + ".tif");
+	int _tiffNumber;
+
+	// 目录和前缀已随机隔离；用 t 区分提图器的数字文件名，给深层 TEMP 留出空间。
+	internal string NewTiff() => Path.Combine(Folder, $"{Prefix}t{System.Threading.Interlocked.Increment(ref _tiffNumber):X}.tif");
 
 	internal ImageExtractor Extract(PdfReader reader, int page, bool checkSize = true) {
 		if (checkSize) CheckImages(reader.GetPageN(page).GetAsDict(PdfName.RESOURCES), 0);

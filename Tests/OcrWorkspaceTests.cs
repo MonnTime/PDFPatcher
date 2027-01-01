@@ -52,7 +52,9 @@ class OcrWorkspaceTests {
 	[STAThread]
 	static int Main() {
 		try {
-			var temp = Directory.CreateDirectory(Path.GetFullPath("测试 临时")).FullName;
+			var path = Path.GetFullPath("测试 临时");
+			if (path.Length < 160) path = path.PadRight(160, 'x');
+			var temp = Directory.CreateDirectory(path).FullName;
 			Environment.SetEnvironmentVariable("TEMP", temp);
 			Environment.SetEnvironmentVariable("TMP", temp);
 			Require(Path.GetTempPath().TrimEnd('\\') == temp, "temporary directory");
@@ -65,14 +67,19 @@ class OcrWorkspaceTests {
 			var second = (IDisposable)Activator.CreateInstance(type, true);
 			var create = type.GetMethod("NewTiff", Hidden);
 			var a = (string)create.Invoke(first, null);
+			var other = (string)create.Invoke(first, null);
 			var b = (string)create.Invoke(second, null);
+			Require(a.Length < 260 && other.Length < 260 && a != other, "deep TEMP and unique TIFF names");
 			Require(Path.GetDirectoryName(a) != Path.GetDirectoryName(b), "separate folders");
 			File.WriteAllText(a, "a");
+			File.WriteAllText(other, "other");
+			Require(File.ReadAllText(a) == "a" && File.ReadAllText(other) == "other", "multiple TIFFs");
 			File.WriteAllText(b, "b");
 			var foreign = Path.Combine(Path.GetDirectoryName(a), "ocr-foreign.tif");
 			File.WriteAllText(foreign, "foreign");
 			first.Dispose();
-			Require(!File.Exists(a) && File.ReadAllText(b) == "b" && File.ReadAllText(foreign) == "foreign", "ownership");
+			Require(!File.Exists(a) && !File.Exists(other) && File.ReadAllText(b) == "b" && File.ReadAllText(foreign) == "foreign", "ownership");
+			Console.WriteLine("PASS TEMP length "+temp.Length+", TIFF length "+a.Length+", ownership and cleanup");
 			File.Delete(foreign);
 			Directory.Delete(Path.GetDirectoryName(a));
 			second.Dispose();
