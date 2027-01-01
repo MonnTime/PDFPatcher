@@ -1,5 +1,8 @@
-param([ValidateSet('PasswordTests','InspectorTests','EditorPageTests','BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives)
+param([ValidateSet('PasswordTests','InspectorTests','EditorPageTests','BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives, [switch]$PartialEditor)
 $ErrorActionPreference = 'Stop'
+if ($PartialEditor -and ($Suite -ne 'EditorPageTests' -or $OcrArchives)) {
+    throw '-PartialEditor requires EditorPageTests without OCR archives'
+}
 if (Get-Process PDFPatcher -ErrorAction SilentlyContinue) { throw 'PDFPatcher is already running' }
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
 $fx = "$env:windir\Microsoft.NET\Framework\v4.0.30319"
@@ -51,7 +54,11 @@ try {
             & "$old\$comparison.exe"
             if ($LASTEXITCODE) { throw "$comparison failed" }
         }
-        if ($Suite -eq 'PasswordTests') {
+        if ($partialEditor) {
+            & "$work\$Suite.exe" '--partial-editor'
+            if ($LASTEXITCODE) { throw 'Partial editor checks failed' }
+        }
+        elseif ($Suite -eq 'PasswordTests') {
             $locked = @()
             foreach ($mode in 'editor','extract','render','inspect') {
                 $sample = New-Item -ItemType Directory -Path "$work\$mode"

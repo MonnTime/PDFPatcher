@@ -195,6 +195,12 @@ powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File Tests/BuildI
 
 独立副本 `%TEMP%\opencode\ocr-9d8e0e9`，Debug/Release x86 各 0 错误、4 个既有警告，Release EXE `08CDE5EFD4FEEB0E80E8DC6CAEED4CE22C046A5F50D3BB232F24F23B13C609AC`。协议、写回、无组件识别、启动和保存测试通过。研发组件实测首次外层命令状态异常，复跑直接记录子进程退出 0，识别、关窗取消与等待通过，仍有字体回退。未验证合法 MODI 正向识别。
 
+#### 修复后内部包与编辑器专项（2027-01-01）
+
+`6b0ca8d` 干净构建 `PDFPatcher-Internal-x86-6b0ca8d0-797AE7BD.zip`，10,983,022 字节，SHA-256 `CCC784ED025785FF0A6E1192F0747D1CB96ADE6BD72A7F2C551EC0991A7A9D8B`，目录 `0485F235A765AFCEE53A188CBCD530238EA7DC543D991DF6F55E54D1368A8347`。`%TEMP%\opencode\PDFPatcher-Internal-6b0ca8d0-224477ddfcc6469192d100e5acdfb683` 中的 `local-launch.json` 记录导航 13/13、退出 0、故障事件 0，核验后另在 `PDFPatcher-797AE7BD` 本机副本配置禁用自动更新。解压实物的工作目录、启动、配置、保存、写回及关窗六套通过。
+
+独立测试副本中用 `Tests/RunPageTests.ps1 EditorPageTests -PartialEditor` 复验。当前桌面有遮挡，剪贴板含无法安全恢复的格式。显式部分模式跳过 `MouseTest`、剪贴板及关联切换和识别，拒绝与真实 OCR 参数混用。`editor4.log` 记录修复备份、书签命令、查找替换、资源提取、导入撤销、四种旋转坐标、保存重开和元数据冲突通过，前后系统剪贴板序号一致。默认完整模式仍检查遮挡和剪贴板。新包未完成全部 27 套，不沿用前包通过数。
+
 <a id="build-gate"></a>
 
 ### T6.10 授权环境建包
@@ -253,4 +259,4 @@ powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File Tests/BuildI
 | 候选主包 / 组件包 / 回退包 | 均待确认；正式包名、SHA-256、清单与证据位置待填 |
 | 系统及延期项 | 双系统同包未测，V01～V06 开放，Windows 11 图标待补验 |
 | 主程序发行 / RapidOCR 分发 D | 稳定版暂缓 / D 未批准。评审人、日期、允许渠道、批准依据及适用包摘要待填 |
-| 下一项 | 复测编辑器剪贴板与 OCR 深路径。双系统和真实盘满下版验证。正式候选包、上一发行包、渠道、许可与交付批准、签名复制环境和归档位置仍待确认。转公开发行前重新评审 T6.1，T6.16 暂缓 |
+| 下一项 | 在无遮挡、剪贴板可隔离的桌面复测完整编辑器。双系统和真实盘满下版验证。正式候选包、上一发行包、渠道、许可与交付批准、签名复制环境和归档位置仍待确认。转公开发行前重新评审 T6.1，T6.16 暂缓 |

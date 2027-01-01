@@ -17,11 +17,13 @@ using WF=System.Windows.Forms;
 
 class EditorPageTests : SaveDocumentTests {
 	[STAThread]
-	static int Main() {
+	static int Main(string[] args) {
+		bool partialRun=args.Length==1 && args[0]=="--partial-editor";
+		if(args.Length!=0 && !partialRun) return 2;
 		var app=new PDFPatcher.App();
 		app.InitializeComponent();
 		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
-			try { Integration(app.MainWindow); }
+			try { Integration(app.MainWindow,partialRun); }
 			catch(Exception ex) {
 				Console.Error.WriteLine(ex);
 				try { ReleaseEditor(); }
@@ -679,7 +681,7 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS independent bitmap and occupied clipboard");
 	}
-	static void SearchAndCopy() {
+	static void SearchAndCopy(bool partialRun) {
 		editor.ExecuteCommand("_SearchReplace");
 		var search=(Window)Field(editor,"_searchForm");
 		editor.ExecuteCommand("_SearchReplace");
@@ -735,6 +737,7 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_ViewerScrollToBookmark");
 		Pump();
 		Require((int)Prop(viewer,"CurrentPageNumber")==5 && ((TextBox)Field(editor,"_CurrentPageBox")).Text=="5","bookmark to page");
+		if(partialRun) return;
 		CheckClipboard();
 		editor.ExecuteCommand("_Copy");
 		Pump();
@@ -1047,16 +1050,7 @@ partial class SaveDocumentTests {
 		using(var pdf=new PdfReader(source))Require(pdf.Info["Author"]=="original","metadata undo save");
 		Console.WriteLine("PASS metadata conflict, in-place, undo and save again");
 	}
-	protected static void Integration(Window window) {
-		Window=window;
-		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
-		Dialogs.Current=new SaveDocumentTests();
-		Repair();
-		Open(Sample("book.pdf","book",12));
-		BookmarkTheme();
-		// 交互桌面拖放与带离线组件的异步识别分轮执行。
-		if(!Directory.Exists("OCR")) MouseTest();
-		CommandsTest();
+	static void WithClipboard() {
 		var original=WF.Clipboard.GetDataObject();
 		var backup=new WF.DataObject();
 		if(original!=null) foreach(var format in original.GetFormats(false)) {
@@ -1065,7 +1059,7 @@ partial class SaveDocumentTests {
 			if(value!=null) backup.SetData(format,false,value);
 		}
 		try {
-			SearchAndCopy();
+			SearchAndCopy(false);
 			Recognize();
 		}
 		finally {
@@ -1073,6 +1067,23 @@ partial class SaveDocumentTests {
 			if(original==null) WF.Clipboard.Clear();
 			else WF.Clipboard.SetDataObject(backup,true,50,100);
 		}
+	}
+	protected static void Integration(Window window,bool partialRun) {
+		Window=window;
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
+		Dialogs.Current=new SaveDocumentTests();
+		Repair();
+		Open(Sample("book.pdf","book",12));
+		BookmarkTheme();
+		// 交互桌面拖放与带离线组件的异步识别分轮执行。
+		if(partialRun) Console.WriteLine("PARTIAL: skipping desktop mouse input");
+		else if(!Directory.Exists("OCR")) MouseTest();
+		CommandsTest();
+		if(partialRun) {
+			Console.WriteLine("PARTIAL: skipping clipboard, dependent document switches and OCR selection");
+			SearchAndCopy(true);
+		}
+		else WithClipboard();
 		ResourceTest();
 		FileCommands();
 		Coordinates();
