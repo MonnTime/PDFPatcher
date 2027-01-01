@@ -1,10 +1,10 @@
 # PDF 补丁丁 UI 重构执行方案（WPF + ModernWpf）
 
-> 文档版本：1.4　　更新日期：2027-01-01　　分支：`feature/wpf-ui`　　原始审查快照：`d8bb3d4`
+> 文档版本：1.5　　更新日期：2027-01-01　　分支：`feature/wpf-ui`　　原始审查快照：`d8bb3d4`
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T5.7 [主页、关于与更新开发验收通过](#home-update)。** 见[迁移后功能与发行复核](T5.7-迁移后功能与发行复核.md)。Windows 11 图标须在正式发行前补验，稳定版发行继续暂缓。
+**T5.7 [主页、关于与更新开发验收通过](#home-update)。** 见[迁移后功能与发行复核](T5.7-迁移后功能与发行复核.md)。后续按[正式发行准备与验收方案（T6）](PDF补丁丁正式发行准备与验收方案.md)单独跟踪。Windows 11 图标须在正式发行前补验，稳定版发行继续暂缓。
 
 | 进度快照（产品和测试 `9faea8b`） | 结论与证据 |
 |---|---|
@@ -1383,7 +1383,7 @@ WPF 没有内置的"树形表格"控件。按以下方案实现，**不要引入
 
 #### 页面、命令与文档生命周期
 
-旧入口：[DocumentInspectorControl](App/Functions/DocumentInspector/DocumentInspectorControl.cs) 及同目录 Designer、`AddPdfObjectForm`、`TextViewerForm`、`ImageViewerForm`，另见 [PdfContentBox](App/Functions/PdfContentBox.cs)。目标：`App/Views/Inspector/InspectorPage.xaml(.cs)` 和配套 WPF 对话框。旧文件留至 T4.6。
+旧入口在 T4.6 清理前的 `c08ca6c`：用 `git show c08ca6c:App/Functions/DocumentInspector/DocumentInspectorControl.cs` 查看主控件，同目录含 Designer、`AddPdfObjectForm`、`TextViewerForm`、`ImageViewerForm`；另见 `git show c08ca6c:App/Functions/PdfContentBox.cs`。现入口见 [InspectorPage](App/Views/Inspector/InspectorPage.xaml.cs) 和配套 WPF 对话框。
 
 | 部分 | 行为与约束 |
 |---|---|
@@ -1532,6 +1532,8 @@ T4.6 后通过 `git show 05a05fa:App/MainForm.cs` 等命令核对旧版，或查
 
 ### 8.1 正式发行验收
 
+执行清单、候选包实测矩阵和决定模板见 [T6.1～T6.16](PDF补丁丁正式发行准备与验收方案.md#tasks)。T6 独立计数，沿用本节验收条件及[第 11.5 节](#release-gaps)延期记录。
+
 **普通 Release 构建不能证明发行流程完成。** [项目文件](App/PDFPatcher.csproj) 在 Release 且有 `App/wmjordan.snk` 时指定强名称密钥；[ILRepack.targets](App/ILRepack.targets) 的 `ILRepacker` 在同样条件下合并程序集，并用 `cscript.exe` 执行仓库根目录的 `CopyReleasedFiles.js`。本次核查仍缺这两个文件，签名、合并、复制和最终包运行均未验证。
 
 1. **生成并确认发行包。** 在具备授权密钥和发布脚本的发行环境，从记录的提交干净还原、构建 Release x86。查日志确认 `ILRepacker` 及复制脚本实际执行并成功，核对最终 EXE 的强名称、位数和版本。记录包名、SHA-256、文件清单和生成条件。不得把私钥、开发配置、用户历史或测试材料放入仓库或发行包。
@@ -1594,7 +1596,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[迁移后复核](T5.7-迁移后功能与发行复核.md)和[发行缺口](#release-gaps)为准。下一步在具备条件时按第 8.1 节补验。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 原 52 项见第 11.1、11.3、11.4 节和[迁移后复核](T5.7-迁移后功能与发行复核.md)。2027-01-01 建立独立 T6 清单，下一项为 [T6.1 发行定位与版本决策](PDF补丁丁正式发行准备与验收方案.md#identity)。按第 8.1 节补验并在[第 11.5 节](#release-gaps)登记发行缺口。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
