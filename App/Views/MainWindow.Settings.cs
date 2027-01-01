@@ -136,6 +136,7 @@ public partial class MainWindow
 						return;
 					}
 					ModernWpf.ThemeManager.Current.ApplicationTheme = AppContext.Theme;
+					(ActivePage as Pages.HomePage)?.Refresh();
 					RefreshToolbar();
 					foreach (var page in _Pages.Values.OfType<IResettableControl>()) page.Reload();
 					ExecutePageCommand(Functions.Editor.EditorCommands.ApplyOptions);

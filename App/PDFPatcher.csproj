@@ -91,6 +91,7 @@
 
     <!-- 作为嵌入资源的 XML（其余 *.resx 由 SDK 隐式包含，无需逐项列出） -->
     <EmbeddedResource Include="Model\PDFStructInfo.xml" />
+    <Resource Include="donation.png" />
   </ItemGroup>
 
   <!-- 与原项目一致：构建前复制原生 DLL（FreeImage.dll / MuPDFLib.dll 为非托管依赖） -->

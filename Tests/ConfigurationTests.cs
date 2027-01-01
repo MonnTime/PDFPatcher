@@ -452,9 +452,9 @@ partial class SaveDocumentTests {
 				var nav=Icons(navigation).ToArray();
 				var tools=Icons(bar).ToArray();
 				var page=Icons((FrameworkElement)Page()).ToArray();
-				Require(nav.Length==12 && tools.Length==12 && page.Length==2,"icon count "+nav.Length+"/"+tools.Length+"/"+page.Length);
+				Require(nav.Length==13 && tools.Length==12 && page.Length==2,"icon count "+nav.Length+"/"+tools.Length+"/"+page.Length);
 				var icons=nav.Concat(tools).Concat(page).ToArray();
-				Require(icons.Select(i=>i.Glyph).Distinct().Count()==15,"distinct symbols");
+				Require(icons.Select(i=>i.Glyph).Distinct().Count()==16,"distinct symbols");
 				var proof=new DrawingVisual();
 				using(var dc=proof.RenderOpen()) {
 					dc.DrawRectangle(Window.Background,null,new Rect(0,0,768,192));
@@ -486,7 +486,7 @@ partial class SaveDocumentTests {
 					png.Frames.Add(BitmapFrame.Create(sheet));
 					using(var file=File.Open(Path.Combine(folder,theme+".png"),FileMode.CreateNew)) png.Save(file);
 				}
-				Console.WriteLine("PASS icons "+theme+" "+nav[0].FontFamily+" 12+12+2");
+				Console.WriteLine("PASS icons "+theme+" "+nav[0].FontFamily+" 13+12+2");
 			}
 		}
 		finally { manager.ApplicationTheme=original; }
@@ -602,6 +602,7 @@ partial class SaveDocumentTests {
 		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
 			try {
 				Window=app.MainWindow;
+				((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
 				switch(mode) {
 					case "empty": case "invalid": case "all": AllButtons(mode); break;
 					case "visible":

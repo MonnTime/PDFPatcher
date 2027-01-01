@@ -198,6 +198,7 @@ class EditorDocumentTests : ExtractPageTests, IDialogService
 			try {
 				Dialogs.Current = new EditorDocumentTests();
 				Window = app.MainWindow;
+				((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
 				Documents = (ComboBox)Window.FindName("_Documents");
 				Test();
 				Window.Close();

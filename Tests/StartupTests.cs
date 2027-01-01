@@ -29,6 +29,7 @@ partial class SaveDocumentTests {
 			string.Join(" ",paths.Select(s=>"\""+s+"\""))) {WorkingDirectory=folder,UseShellExecute=false});
 	}
 	static string CurrentPath(AutomationElement root) {
+		if(ById(root,"_HomeOpen").Any(x=>!x.Current.IsOffscreen))return "主页";
 		var docs=ById(root,"_Documents").Single();
 		var selected=((SelectionPattern)docs.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection();
 		return selected.Length==1?selected[0].Current.Name:"";
@@ -138,7 +139,7 @@ partial class SaveDocumentTests {
 		var nav=(ListBox)Window.FindName("_Navigation");
 		var docs=(ComboBox)Window.FindName("_Documents");
 		var content=(ContentControl)Window.FindName("_ContentHost");
-		Require(nav.SelectedIndex==8 && Page() is EditorControl,"Default editor");
+		Require(nav.SelectedIndex==12 && Page().GetType().Name=="HomePage" && docs.Items.Count==0,"Default home");
 		Choose(A,()=>((Button)Window.FindName("_OpenFileButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
 		Until(()=>!((EditorControl)Page()).IsBusy);
 		Require(((EditorControl)Page()).DocumentPath==A,"Default open");
@@ -215,16 +216,147 @@ partial class SaveDocumentTests {
 		Require(_Error==null && docs.Items.Count==4 && ((EditorControl)Page()).DocumentPath==broken,"Retry");
 		Console.WriteLine("PASS window and page drops");
 	}
+	static void HomeClick(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+	static void TestHome() {
+		var nav=(ListBox)Window.FindName("_Navigation");
+		var context=typeof(PDFPatcher.App).Assembly.GetType("PDFPatcher.AppContext");
+		var recent=context.GetProperty("Recent").GetValue(null,null);
+		var pdf=(System.Collections.Generic.List<string>)Prop(recent,"SourcePdfFiles");
+		var info=(System.Collections.Generic.List<string>)Prop(recent,"InfoDocuments");
+		var folders=(System.Collections.Generic.List<string>)Prop(recent,"Folders");
+		pdf.Add("missing.pdf");
+		info.Add("missing.xml");
+		folders.Add("missing-folder");
+		folders.Add(Path.GetDirectoryName(A));
+		nav.SelectedIndex=12;
+		Until(()=>true);
+		var home=(FrameworkElement)Page();
+		var shortcuts=((WrapPanel)home.FindName("_Shortcuts")).Children.Cast<Button>().ToArray();
+		Require(shortcuts.Length==13 && shortcuts.Select(x=>x.Tag).Distinct().Count()==13,"home shortcuts");
+		var list=(StackPanel)home.FindName("_Recent");
+		HomeClick(list.Children.Cast<Button>().Single(x=>x.ToolTip.Equals("missing.pdf")));
+		Require(Page()==home && ((TextBlock)home.FindName("_Message")).Text.Contains("missing.pdf"),"missing feedback");
+		foreach(bool yes in new[]{false,true}) {
+			Reply=yes; Prompt=null;
+			HomeClick((Button)home.FindName("_Clean"));
+			Require(Prompt!=null && pdf.Contains("missing.pdf")!=yes && info.Contains("missing.xml")!=yes
+				&& folders.Contains("missing-folder")!=yes && folders.Contains(Path.GetDirectoryName(A)) && pdf.Contains(A),"cleanup");
+		}
+		Prompt=null;
+		var docs=(ComboBox)Window.FindName("_Documents");
+		int count=docs.Items.Count;
+		HomeClick(list.Children.Cast<Button>().Single(x=>x.ToolTip.Equals(A)));
+		Require(((EditorControl)Page()).DocumentPath==A && docs.Items.Count==count,"recent reuse");
+		nav.SelectedIndex=12;
+		Until(()=>true);
+		HomeClick(shortcuts.Single(x=>x.Tag.ToString()=="About"));
+		Until(()=>true);
+		var about=(FrameworkElement)Page();
+		Require(((TextBlock)about.FindName("_Product")).Text.Contains(FileVersionInfo.GetVersionInfo(typeof(PDFPatcher.App).Assembly.Location).ProductVersion)
+			&& ((TextBlock)about.FindName("_Author")).Text.Contains("WMJordan")
+			&& ((TextBlock)about.FindName("_License")).Text.Contains("千分之一")
+			&& ((TextBlock)about.FindName("_Links")).Inlines.OfType<System.Windows.Documents.Hyperlink>().Count()==3
+			&& ((TextBlock)about.FindName("_Credits")).Inlines.OfType<System.Windows.Documents.Hyperlink>().Count()>=11
+			&& ((Image)about.FindName("_Donation")).Source.Width>0,"about");
+		Console.WriteLine("PASS home, recent reuse, cleanup cancel/confirm and about resources");
+		TestUpdates(context,(Button)about.FindName("_CheckUpdate"));
+	}
+	static void TestUpdates(Type context,Button check) {
+		var date=context.GetProperty("CheckUpdateDate");
+		var days=context.GetProperty("CheckUpdateInterval");
+		var checker=Field(Window,"_checker");
+		int calls=0;
+		string response=null;
+		bool cancelled=false;
+		Func<CancellationToken,byte[]> fetch=delegate(CancellationToken token) {
+			Interlocked.Increment(ref calls);
+			if(response==null)throw new System.Net.WebException("offline");
+			if(response=="wait") {
+				cancelled=token.WaitHandle.WaitOne(4000);
+				token.ThrowIfCancellationRequested();
+			}
+			return System.Text.Encoding.UTF8.GetBytes(response);
+		};
+		checker.GetType().GetProperty("Fetch",Instance).SetValue(checker,fetch,null);
+		Action auto=()=>Window.GetType().GetMethod("CheckAutomatically",Instance).Invoke(Window,null);
+		var past=DateTime.Today.AddDays(-2);
+		date.SetValue(null,past,null);
+		days.SetValue(null,int.MaxValue,null);
+		auto();
+		Require(Field(Window,"_checking")==null && calls==0 && (DateTime)date.GetValue(null,null)==past,"disabled overdue");
+		string newer="<PDFPatcher version='99.0' date='2030' url='https://example.invalid/'><content>notes</content></PDFPatcher>";
+		Action<string,string,bool> manual=(xml,expected,download)=>{
+			response=xml;
+			int before=calls;
+			string actual=null;
+			bool enabled=false;
+			Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+				var w=Window.OwnedWindows.Cast<Window>().Single(x=>x.IsVisible && x.GetType().Name=="UpdateDialog");
+				try {
+					Until(()=>calls>before && (xml=="wait" || Field(Window,"_checking")==null));
+					actual=((TextBox)w.FindName("_InfoBox")).Text;
+					enabled=((Button)w.FindName("_DownloadButton")).IsEnabled;
+				} finally { w.Close(); }
+			}));
+			HomeClick(check);
+			Until(()=>Field(Window,"_checking")==null);
+			Require(calls==before+1 && actual.Contains(expected) && enabled==download,"manual "+actual);
+		};
+		manual(null,"offline",false);
+		manual("<invalid","格式错误",false);
+		manual("<PDFPatcher version='bad'/>","格式错误",false);
+		manual("<PDFPatcher version='1.0'/>","未发现新版本",false);
+		manual(newer,"notes",true);
+		manual("wait","正在检查",false);
+		Require(cancelled && (int)days.GetValue(null,null)==int.MaxValue,"manual cancel");
+		response=null;
+		foreach(int interval in new[]{7,14,30}) {
+			int before=calls;
+			days.SetValue(null,interval,null);
+			date.SetValue(null,past,null);
+			auto();
+			Until(()=>Field(Window,"_checking")==null);
+			auto();
+			Require(calls==before+1 && (DateTime)date.GetValue(null,null)==DateTime.Today.AddDays(interval),"automatic "+interval);
+		}
+		response=newer;
+		date.SetValue(null,past,null);
+		bool notified=false;
+		var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(50)};
+		timer.Tick+=delegate {
+			var notice=Window.OwnedWindows.Cast<Window>().FirstOrDefault(w=>w.IsVisible && w.GetType().Name=="UpdateDialog");
+			if(notice==null)return;
+			notified=((TextBox)notice.FindName("_InfoBox")).Text.Contains("99.0");
+			notice.Close();
+		};
+		timer.Start();
+		try { auto(); Until(()=>Field(Window,"_checking")==null); }
+		finally { timer.Stop(); }
+		Require(notified,"automatic newer notice");
+		response="wait";
+		int previous=calls;
+		date.SetValue(null,past,null);
+		auto();
+		Until(()=>calls>previous);
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=12;
+		Until(()=>true);
+		var target=(UIElement)((FrameworkElement)Page()).FindName("_HomeOpen");
+		Drag(target,new DataObject(DataFormats.FileDrop,new[]{B}),DragDrop.DropEvent);
+		Require(((EditorControl)Page()).DocumentPath==B,"home drop during update");
+		var pending=(CancellationTokenSource)Field(Window,"_checking");
+		Window.Closed+=delegate { Require(pending.IsCancellationRequested,"shutdown cancellation"); };
+		Console.WriteLine("PASS controlled automatic schedule, disabled overdue, manual offline, malformed, current, newer and cancel");
+	}
 	protected static int TestStartup() {
 		Directory.CreateDirectory("临时 测试");
 		A=Sample("临时 测试/样本 A.pdf","A",12);
 		B=Sample("临时 测试/B.PDF","B",2);
 		C=Sample("临时 测试/C.pdf","C",5);
 		File.WriteAllText("临时 测试/bad.png","invalid");
-		Independent("未打开文档");
+		Independent("主页");
 		Independent(A,"临时 测试\\样本 A.pdf");
 		Independent(B,A,"missing.pdf",C,B);
-		Independent("未打开文档","临时 测试","临时 测试\\bad.png","bad|path","missing.pdf");
+		Independent("主页","临时 测试","临时 测试\\bad.png","bad|path","missing.pdf");
 		ConcurrentLaunch();
 		var app=new PDFPatcher.App();
 		app.InitializeComponent();
@@ -233,6 +365,7 @@ partial class SaveDocumentTests {
 				Dialogs.Current=new SaveDocumentTests();
 				Window=app.MainWindow;
 				TestDrops();
+				TestHome();
 				Window.Close();
 			}
 			catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }

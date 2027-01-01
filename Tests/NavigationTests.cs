@@ -98,17 +98,15 @@ partial class SaveDocumentTests {
 		foreach(bool max in new[]{false,true}) {
 			if(max) Window.WindowState=WindowState.Maximized;
 			layout();
-			for(int i=0;i<12;i++) {
+			for(int i=0;i<13;i++) {
 				nav.SelectedIndex=i;
 				layout();
 				var page=(FrameworkElement)body.Content;
 				string label=page.GetType().Name+" "+max+" "+page.RenderSize+" viewport="+outer.ViewportWidth+","+outer.ViewportHeight;
 				Require(outer.ViewportHeight>40 && outer.ViewportWidth>400 && page.ActualWidth>=page.MinWidth-1 && page.ActualHeight>=page.MinHeight-1,label);
-				if(i!=11) {
-					Require(((Control)page).FontSize==14 && Math.Abs(page.ActualHeight-Math.Max(outer.ViewportHeight,page.MinHeight))<2,label);
-					var grid=page.FindName("_Files") as DataGrid;
-					if(grid!=null) Require(grid.ActualHeight>=60,label+" list "+grid.ActualHeight);
-				}
+				Require(((Control)page).FontSize==14 && Math.Abs(page.ActualHeight-Math.Max(outer.ViewportHeight,page.MinHeight))<2,label);
+				var grid=page.FindName("_Files") as DataGrid;
+				if(grid!=null) Require(grid.ActualHeight>=60,label+" list "+grid.ActualHeight);
 				if(max) Require(outer.ScrollableHeight<1 && outer.ScrollableWidth<1,label+" extra scroll");
 				else {
 					outer.ScrollToBottom();
@@ -138,7 +136,7 @@ partial class SaveDocumentTests {
 					}
 				}
 			}
-			Console.WriteLine("PASS layout 12/12 "+Window.WindowState+" "+Window.RenderSize+" DPI="+System.Windows.Media.VisualTreeHelper.GetDpi(Window).PixelsPerInchX);
+			Console.WriteLine("PASS layout 13/13 "+Window.WindowState+" "+Window.RenderSize+" DPI="+System.Windows.Media.VisualTreeHelper.GetDpi(Window).PixelsPerInchX);
 		}
 		for(int i=2;i<=6;i++) {
 			nav.SelectedIndex=i;
@@ -166,6 +164,9 @@ partial class SaveDocumentTests {
 		var a=Sample("A.pdf","A",12);
 		var b=Sample("B.pdf","B",2);
 		var nav=(ListBox)Window.FindName("_Navigation");
+		Require(nav.Items.Count==13 && Prop(nav.SelectedItem,"Function").ToString()=="FrontPage","default home");
+		nav.SelectedIndex=8;
+		Until(()=>true);
 		var body=(ContentControl)Window.FindName("_ContentHost");
 		var status=(TextBlock)Window.FindName("_StatusText");
 		var open=(Button)Window.FindName("_OpenFileButton");
@@ -229,7 +230,7 @@ partial class SaveDocumentTests {
 		nav.SelectedIndex=3;
 		Require(box.Text==a,"Preserve bookmark input");
 		nav.SelectedIndex=11;
-		Require(!open.IsEnabled && !reset.IsEnabled,"Placeholder");
+		Require(!open.IsEnabled && !reset.IsEnabled && Page().GetType().Name=="AboutPage","About");
 		nav.SelectedIndex=10;
 		var inspector=(InspectorPage)Page();
 		OpenKey((TreeView)inspector.FindName("_Tree"),a);
@@ -263,8 +264,11 @@ partial class SaveDocumentTests {
 		docs.SelectedIndex=0;
 		Require(!search.IsVisible && status.Text==a && changes.SequenceEqual(new[]{"left","selected"}),"Document notifications");
 		second.Deselected-=leave;
+		var expected=new[]{"Patcher:PatcherPage","Merger:MergerPage","Ocr:OcrPage","BookmarkGenerator:AutoBookmarkPage",
+			"ExtractPages:ExtractPagesPage","ExtractImages:ExtractImagePage","RenderPages:RenderImagePage","Rename:RenamePage",
+			"Editor:EditorPage","InfoExchanger:InfoExchangePage","Inspector:InspectorPage","About:AboutPage","FrontPage:HomePage"};
 		for(int round=0;round<2;round++) {
-			for(int i=0;i<12;i++) {
+			for(int i=0;i<expected.Length;i++) {
 				changes.Clear();
 				var previous=body.Content;
 				var old=previous as InspectorPage;
@@ -274,6 +278,7 @@ partial class SaveDocumentTests {
 				nav.SelectedIndex=i;
 				Until(()=>true);
 				Require(body.Content!=previous && changes.SequenceEqual(old==null && previousEditor==null?new[]{"selected"}:new[]{"left","selected"}),"S02 "+i);
+				Require(Prop(nav.SelectedItem,"Function")+":"+body.Content.GetType().Name==expected[i],"content "+expected[i]);
 				if(previousEditor!=null) previousEditor.Deselected-=leave;
 				if(old!=null) old.Deselected-=leave;
 				Require(open.IsEnabled==(i!=11) && reset.IsEnabled==(i==0 || i>=2 && i<=6),"Actions "+i);

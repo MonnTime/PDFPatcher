@@ -71,6 +71,7 @@ namespace PDFPatcher.Views
 				new NavigationItem("高级工具", "导出/导入信息文件", Function.InfoExchanger, "\uE8AB"),
 				new NavigationItem("高级工具", "文档结构探查器", Function.Inspector, "\uE721"),
 				new NavigationItem("其他", "关于", Function.About, "\uE946"),
+				new NavigationItem("其他", "主页", Function.FrontPage, "\uE80F"),
 			};
 			_Navigation.ItemsSource = items;
 			var view = (CollectionView)CollectionViewSource.GetDefaultView(items);
@@ -140,10 +141,11 @@ namespace PDFPatcher.Views
 		}
 
 		internal void OpenStartupFiles(string[] files) {
-			if (_Navigation.SelectedItem == null) {
-				SelectFunction(Function.Editor);
-			}
 			OpenFiles(files);
+			if (_Navigation.SelectedItem == null) {
+				SelectFunction(Function.FrontPage);
+			}
+			CheckAutomatically();
 		}
 
 		void OpenFiles(IEnumerable<string> files) {
@@ -155,10 +157,14 @@ namespace PDFPatcher.Views
 			}
 		}
 
-		// 只处理冒泡到窗口的 PDF；页面的路径框、文件列表和行移动优先。
-		static IEnumerable<string> DroppedPdfs(DragEventArgs e) {
+		// 页面自己的路径框、文件列表和行移动优先。主页还接收可编辑的书签文件。
+		IEnumerable<string> DroppedFiles(DragEventArgs e) {
 			if ((e.AllowedEffects & DragDropEffects.Copy) != 0 &&
 				e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files) {
+				if (ActivePage is Pages.HomePage) {
+					return files.Where(f => Constants.FileExtensions.PdfAndAllBookmarkExtension.Any(
+						ext => f?.EndsWith(ext, StringComparison.OrdinalIgnoreCase) == true));
+				}
 				return files.Where(f => f?.EndsWith(Constants.FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase) == true);
 			}
 			return Array.Empty<string>();
@@ -166,7 +172,7 @@ namespace PDFPatcher.Views
 
 		void Window_DragOver(object sender, DragEventArgs e) {
 			if (e.Data.GetDataPresent(DataFormats.FileDrop)) {
-				e.Effects = !_Closing && !IsTaskBusy && DroppedPdfs(e).Any() ? DragDropEffects.Copy : DragDropEffects.None;
+				e.Effects = !_Closing && !IsTaskBusy && DroppedFiles(e).Any() ? DragDropEffects.Copy : DragDropEffects.None;
 				e.Handled = true;
 			}
 		}
@@ -180,7 +186,7 @@ namespace PDFPatcher.Views
 				e.Effects = DragDropEffects.None;
 				return;
 			}
-			var files = DroppedPdfs(e).Where(File.Exists).ToArray();
+			var files = DroppedFiles(e).Where(File.Exists).ToArray();
 			e.Effects = files.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
 			if (e.Effects == DragDropEffects.Copy) {
 				OpenFiles(files);
@@ -218,6 +224,11 @@ namespace PDFPatcher.Views
 			}
 			if (!_Pages.TryGetValue(item.Function, out var page)) {
 				switch (item.Function) {
+					case Function.FrontPage:
+						page = new Pages.HomePage(_Navigation.Items.Cast<NavigationItem>(), SelectFunction,
+							() => ExecutePageCommand(Commands.Open), path => OpenFiles(new[] { path }));
+						break;
+					case Function.About: page = new Pages.AboutPage(() => ExecutePageCommand(Commands.CheckUpdate)); break;
 					case Function.Patcher: page = new Pages.PatcherPage(_Runner); break;
 					case Function.Merger: page = new Pages.MergerPage(_Runner); break;
 					case Function.InfoExchanger: page = new Pages.InfoExchangePage(_Runner); break;
@@ -232,19 +243,8 @@ namespace PDFPatcher.Views
 						inspector.DocumentChanged += DocumentChanged;
 						page = inspector;
 						break;
+					default: throw new InvalidOperationException($"未注册的页面：{item.Function}");
 				}
-				if (page != null) {
-					_Pages[item.Function] = page;
-				}
-			}
-			if (page == null) {
-				// 关于页内容在 T5.7 接入。
-				page = new TextBlock {
-					Text = item.Title + "：该页面将在后续任务中迁移为 WPF 页面。",
-					HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-					VerticalAlignment = System.Windows.VerticalAlignment.Center,
-					TextWrapping = TextWrapping.Wrap
-				};
 				_Pages[item.Function] = page;
 			}
 			_HeaderTitle.Text = item.Title;
@@ -293,7 +293,7 @@ namespace PDFPatcher.Views
 				else if (page is Inspector.InspectorPage inspector) inspector.ExecuteCommand(Commands.OpenFile, path);
 			}
 			_StatusText.Text = PageStatus;
-			_OpenFileButton.IsEnabled = ActivePage is Editor.EditorPage or Inspector.InspectorPage or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
+			_OpenFileButton.IsEnabled = ActivePage is Pages.HomePage or Editor.EditorPage or Inspector.InspectorPage or Pages.MergerPage or Pages.OcrPage or Pages.AutoBookmarkPage or Pages.ExtractPagesPage or Pages.ExtractImagePage or Pages.RenderImagePage or Pages.PdfListPage;
 			_ResetPageButton.IsEnabled = ActivePage is IResettableControl;
 			ActivePageChanged?.Invoke(this, new EventArgs<object>(page));
 		}
@@ -357,6 +357,14 @@ namespace PDFPatcher.Views
 				return;
 			}
 			switch (command) {
+				case Commands.Open when ActivePage is Pages.HomePage:
+					var dialog = Editor.EditorPage.DocumentDialog(false);
+					dialog.Multiselect = true;
+					if (dialog.ShowDialog(this) == true) OpenFiles(dialog.FileNames);
+					break;
+				case Commands.CheckUpdate:
+					ShowUpdate();
+					break;
 				case Commands.FullScreenDisplay:
 					ToggleFullScreen();
 					break;

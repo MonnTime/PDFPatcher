@@ -121,6 +121,7 @@ partial class SaveDocumentTests {
 		return Enumerable.Range(0,count).Select(i=>(string)Prop(tree.GetType().GetMethod("GetBookmark").Invoke(tree,new object[]{i}),"Title")).ToArray();
 	}
 	static Editor OpenEditor(string file) {
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
 		((Editor)Page()).ExecuteCommand("OpenFile",file);
 		var page=(Editor)Page();
 		Until(()=>!page.IsBusy);

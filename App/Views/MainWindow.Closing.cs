@@ -108,7 +108,7 @@ public partial class MainWindow
 			}
 			if (single != null) {
 				if (ActivePage != single || _Navigation.SelectedItem is not NavigationItem item) return;
-				if (single is not IDocumentEditor && item.Function != Function.About
+				if (single is not IDocumentEditor && item.Function is not (Function.About or Function.FrontPage)
 					&& !Common.Dialogs.ConfirmYesNo($"关闭“{item.Title}”并放弃本页尚未提交的输入和列表？")) return;
 				_Navigation.SelectedItem = _Navigation.Items.Cast<NavigationItem>().Single(n => n.Function == Function.Editor);
 				_Pages.Remove(item.Function);

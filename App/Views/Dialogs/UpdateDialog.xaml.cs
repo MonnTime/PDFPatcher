@@ -35,7 +35,7 @@ public partial class UpdateDialog : Window
 	void Download(object sender, RoutedEventArgs e) {
 		if (_DownloadButton.IsEnabled) Open(_download.AbsoluteUri);
 	}
-	static void Open(string url) {
+	internal static void Open(string url) {
 		try { Process.Start(url); }
 		catch (Exception ex) { Common.Dialogs.ShowError("无法打开网页", ex); }
 	}

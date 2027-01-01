@@ -1049,6 +1049,7 @@ partial class SaveDocumentTests {
 	}
 	protected static void Integration(Window window) {
 		Window=window;
+		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
 		Dialogs.Current=new SaveDocumentTests();
 		Repair();
 		Open(Sample("book.pdf","book",12));
