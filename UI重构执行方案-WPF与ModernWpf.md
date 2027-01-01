@@ -4,13 +4,13 @@
 >
 > 适用对象：接手 PDF 补丁丁界面重构的开发者或 AI 模型。背景见[《PDFPatcher项目分析与Rust重构评估报告》](PDFPatcher项目分析与Rust重构评估报告.md)。
 
-**T5.6 [全屏开发验收通过](#fullscreen-check)。** 下一项 T5.7。Windows 11 图标须在正式发行前补验，稳定版发行继续暂缓。
+**T5.7 [主页、关于与更新开发验收通过](#home-update)。** 下一步单独复核功能、延期项和发行条件。Windows 11 图标须在正式发行前补验，稳定版发行继续暂缓。
 
-| 进度快照（产品和测试 `ba51e9f`） | 结论与证据 |
+| 进度快照（产品和测试 `9faea8b`） | 结论与证据 |
 |---|---|
-| 51/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 共 6 项，T5 已完成 6 项。剩 T5.7。按编号计数，不能推算剩余工时或发行进度。见[进度表](#task-status)。 |
-| 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器均已接入。第 12 个导航项“关于”暂为占位。已移除隐藏主窗体和产品 WinForms 直接依赖，见[当前调用关系](#shell-state)。 |
-| T4.6 已完成 A、B 及清理 | [独立构建、清理前后对照及回退](T4.6-清理与回归.md)。更新检查接入留 T5.7。 |
+| 52/52 项已提交并达到当时的推进条件 | T0、T1 各 4 项，F01～F16 共 16 项，T2 共 10 项，T3 共 5 项，T4 共 6 项，T5 共 7 项。按编号计数，不能推算发行进度。见[进度表](#task-status)。 |
+| 11/11 个业务主页面已切换 WPF | 9 个普通页面、逐文档编辑器和结构探查器，加上关于及默认主页共 13 项。已移除隐藏主窗体和产品 WinForms 直接依赖，见[当前调用关系](#shell-state)。 |
+| T4.6 已完成 A、B 及清理 | [独立构建、清理前后对照及回退](T4.6-清理与回归.md)。更新检查见 [T5.7](#home-update)。 |
 | 稳定版发布暂缓 | T2.6 仅开发验收通过，[V01～V06](#release-gaps) 全部开放。RapidOCR 公开分发 D 另审。最终包、签名与合并、双系统、DPI、许可和回退见[发行验收](#release-checks)。 |
 
 **阅读顺序：** [接手与验证](#start) → [阶段复核](#gates) → [范围](#scope)与[红线](#limits) → [探查器回归](#inspector-scope) → [T4 对话框与清理](#dialogs) → [T5 与发行](#finish)。查问题时按 [S01～S14](#smoke)、[F01～F16](#fix-results) 和第 10 节定位。第 3、4 节折叠的原始示例仅供追溯，不得据此重建分支或覆盖现有实现。
@@ -58,7 +58,7 @@ $dotnet = if (Test-Path "$HOME\.dotnet\dotnet.exe") { "$HOME\.dotnet\dotnet.exe"
 | 入口 | 用途、前提与证据边界 |
 |---|---|
 | `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/RunPageTests.ps1 StartupTests` | S01、启动及转发。将末尾套件名换成 `NavigationTests` 验 S02 的切换通知、命令、输入和状态；按第 1.4 节补齐实际操作。 |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/ReleaseNavigation.ps1` | 独立 Release 导航和退出。当前脚本断言 12 项、默认选中序号 8；T5 调整导航时同步改实际预期，保留逐项选择和正常退出断言。此脚本不能证明所有页面内容与通知正确。 |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/ReleaseNavigation.ps1` | 独立 Release 导航和退出。当前脚本断言 13 项、默认选中序号 12（主页）。页面类型与通知另用 NavigationTests 核对。 |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File Tests/BatchPathPreflight.ps1` | F01 共用预检。脚本单独编译服务及用例，另验实际页面、写入、复读与失败恢复。 |
 | [RunPageTests.ps1](Tests/RunPageTests.ps1) 的 `ValidateSet` 和 `$sources` | 从 `bin/Release/` 复制并编译 x86 测试宿主。自动书签、信息交换、合并需要 `baseline/`；修改 PDF 缺基线时可能仅警告，跳过对照不可记为已测。变更接口时检查共享测试源码及全部实现者。 |
 | `OcrPageTests`、`EditorPageTests` | 普通轮排除 OCR 组件。真实组件轮在套件名后追加 `-OcrArchives <本机锁定归档目录>`，按[组件说明](Components/RapidOCR/README.md)在临时目录离线构建。无包、模拟、真实引擎分别登记，不自动下载或安装。 |
@@ -123,7 +123,7 @@ $dotnet = if (Test-Path "$HOME\.dotnet\dotnet.exe") { "$HOME\.dotnet\dotnet.exe"
 ### 1.3 最终验收标准
 
 - 所有功能页和应用自有对话框均为 WPF 实现；项目源码、资源、配置及项目引用不再依赖 `System.Windows.Forms`（排除 `Lib/` 和生成目录）。先完成 T4.5 依赖评审，再执行 T4.6。
-- 在 100%、150%、200% 缩放的显示器上，以及跨不同缩放比例的显示器拖动窗口时，文字和图标清晰。
+- 在 100%、150%、200% 缩放的显示器上文字和图标清晰。按第 0.4 节，跨屏 DPI 及全屏切换显示器可选。
 - 浅色与深色主题可切换。
 - 用旧版本生成的 `AppConfig.json` 可以被新版本直接读取，所有设置值保持不变。
 - S01～S14、第 2 节的文件保护、文档隔离、任务与退出回归测试全部通过，无未解决的数据损失或崩溃问题。
@@ -559,15 +559,15 @@ namespace PDFPatcher.Common
 
 <a id="shell-state"></a>
 
-### 4.1 当前调用关系（`ee895fd`，下列路径相对 `App/`）
+### 4.1 当前调用关系（`9faea8b`，下列路径相对 `App/`）
 
 | 入口 | 现有实现与后续检查 |
 |---|---|
-| 启动和转发 | `App.xaml.cs` 的 `OnStartup` 解析参数并区分首实例与转发。`Views/MainWindow.xaml.cs` 的 `OpenStartupFiles` 默认选编辑器；`OpenFiles`、`WndProc`、窗口拖放复用文档打开路径。保留 `Mutex`、标题前缀、`WM_COPYDATA`、最小化恢复与激活。 |
+| 启动和转发 | `App.xaml.cs` 的 `OnStartup` 解析参数并区分首实例与转发。`Views/MainWindow.xaml.cs` 的 `OpenStartupFiles` 无有效输入时选主页，有效输入进入编辑器；`OpenFiles`、`WndProc`、窗口拖放复用文档打开路径。保留 `Mutex`、标题前缀、`WM_COPYDATA`、最小化恢复与激活。 |
 | 页面与文档 | `Navigation_SelectionChanged` 通过 `_Pages` 缓存普通页和 `InspectorPage`，编辑器按文档创建，`_Documents` 的条目持有 `EditorPage`。`ActivatePage` 仅向空源框或空探查器传递有效单份 PDF，不向批量列表追加，不覆盖已有输入。`ActivePageChanged` 通知实际选中页面。 |
 | 命令与路径 | `ExecutePageCommand`、`SelectFunction` 和 `Services/ShellBridge.cs` 连接页面、设置、任务与可见外壳。`OtherDocumentPaths` 同时收集其他编辑器的 `DocumentPath`、`PdfPath` 和探查器的 `DocumentPath`、`PendingPath`；恢复副本 `RecoveryPath` 对探查器自身也保护。隐藏文档与当前文档同等保护。 |
 | 忙碌与退出 | `Services/ShellServices.cs` 的 `OperationRunner` 与 `MainWindow.PrepareSaveWorker` 创建的保存线程共用 `Tracker` 和取消状态。`Views/MainWindow.Closing.cs` 还核对文件添加、文档加载、编辑器识别和保存；关窗等回调结束再处理修改、停止渲染、释放。单看后台线程的 `IsBusy` 不足以判断可退出。 |
-| 设置与工具栏 | `Views/MainWindow.Settings.cs` 构建 WPF 工具栏、打开配置及自定义窗口、导入导出配置并切换可见主窗全屏。`Function.Options` 复用程序配置窗口，保留 12 项导航。 |
+| 设置与工具栏 | `Views/MainWindow.Settings.cs` 构建 WPF 工具栏、打开配置及自定义窗口、导入导出配置并切换可见主窗全屏。`Function.Options` 复用程序配置窗口。`Views/MainWindow.Update.cs` 和 `Services/UpdateChecker.cs` 处理自动、手动检查及取消。 |
 | 配置及系统交互 | `CaptureWindow` 向导出和退出提供可见窗口快照。`AppContext.Shell` 指向 WPF 主窗，`EditorPage.Dialogs` 使用 Microsoft.Win32 文件框和 WPF 剪贴板。`Views/Dialogs/NativeDialogs.cs` 提供系统目录和颜色选择。 |
 
 <details>
@@ -1594,7 +1594,7 @@ App/
 
 ## 11. 进度记录与交接
 
-**当前交接：** 以[后续迁移任务表](#later-tasks)、[全屏实测](#fullscreen-check)和[发行缺口](#release-gaps)为准。下一项 T5.7。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
+**当前交接：** 以[后续迁移任务表](#later-tasks)、[主页、关于与更新](#home-update)和[发行缺口](#release-gaps)为准。下一步按第 8 节单独复核。历史证据按被测提交保留，若出现失败和后续复验，以相应场景最后一次有效结论为准。
 
 **维护规则：** 每项按第 0.3 节更新文首、对应任务行和本节交接。状态区分待做、暂不实施、进行中、待验证、受阻、开发验收通过、开发验收通过（存在延期项）、完整验收通过。历史“☑”“通过”沿用当时口径。未实施的范围批准和前置验证不计入完成数。代码任务填代码提交号，纯验证填被测提交号，授权或复验另列，避免混淆。
 
@@ -1846,7 +1846,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | T5.4 | 空状态 | 开发验收通过 | 2027-01-01 / `39e33e2` | [四列表、五源文件框、编辑器及探查器](#empty-hints) |
 | T5.5 | 拖放完善与快捷键 | 开发验收通过 | 2027-01-01 / `8124db1` | [S11、S13、Ctrl+O、Esc 与忙时保护](#drop-keys) |
 | T5.6 | 全屏 | 开发验收通过 | 2027-01-01 / `09d83c3` | [边界、恢复、焦点、转发、重启；显示器切换可选未测](#fullscreen-check) |
-| T5.7 | 主页、关于与更新 | 待做 | — | — |
+| T5.7 | 主页、关于与更新 | 开发验收通过 | 2027-01-01 / `9faea8b` | [默认主页、导航、最近记录、关于资源及离线受控更新](#home-update) |
 
 <details>
 <summary>展开 T2.4～T2.10 各页实施、故障及复验记录（T2.6 专项详见 11.5 节）</summary>
@@ -2237,6 +2237,15 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 - Debug、Release x86 各 0 错误、4 个既有警告，独立 Release 默认编辑器、导航 12/12、退出 0。Configuration、Startup、Navigation、TaskExclusion、EditorDocument、SaveDocument、Close、RecentExit 通过。EditorPage 一轮在外部粘贴 `GetData` 失败，原样复跑通过。`ba51e9f` 独立将已有 `0x800401D0` 重试扩展到同一数据对象的格式和文本读取；未确定原故障 HRESULT。加 250 ms 短时占用后连续两轮通过，另验持续占用复制失败不改文档与快照。该用例覆盖粘贴时占用，未强制定位到具体 OLE 调用。复跑双构建、Startup、Navigation、独立导航通过。
 - **可选未测：** 仅检测到一台活动显示器。按第 0.4 节，若有第二台显示器可补查全屏切换、屏幕边界、退出可用性与恢复位置。
 
+<a id="home-update"></a>
+
+**T5.7 主页、关于与更新（2027-01-01，`9faea8b`，开发验收通过）**
+
+- 对照 `c08ca6c` 的 `FrontPageControl`、`AboutControl`、两份 HTML、`MainForm.CheckUpdate` 和 `UpdateForm`。原导航索引 0～11 不变，末尾追加 `FrontPage`。主页提供 11 个业务入口、配置和关于，复用编辑器文件框，支持 PDF、XML、TXT 拖入。显示 PDF 和信息文件历史；确认后按原方法清理源文件、信息文件与文件夹记录，离线路径也可能被清理。关于页使用产品版本、著作权及电邮，保留主页、两个仓库、原授权说明、致谢和 `App/donation.png`。
+- 复用原日期、周期及 XML 协议。7、14、30 天且日期早于今天才自动检查；缺日期只排期，禁用值和未知周期不请求。检查器沿用旧地址的主机和路径，改用 HTTPS，后台请求，限制 1 MiB、禁止 DTD，15 秒请求取消。手动窗口可关闭，自动检查失败不打断操作。下载仅由用户点击网页链接触发。未访问服务器、链接或下载，实际 HTTPS 可用性、网络超时及服务端响应未验证。
+- StartupTests：独立无参、无效参数、中文空格、多文件、第二实例普通/最大化/最小化和全屏转发；宿主真实打开框、主页拖入、重复历史复用、失效清理取消和确认、授权与捐赠资源通过。替换读取函数，禁用过期零请求，三种周期各请求一次、自动新版提醒、手动旧版/新版、离线、损坏 XML、错误版本、关闭取消和检查中打开文档后退出通过。Configuration 另验周期确认与取消、拒绝本地下载地址、旧配置、两主题 13+12+2 个图标（16 字码）。Windows 11 补验须包含新增主页图标。
+- Debug、Release x86 各 0 错误、4 个既有警告。独立 Release 13/13，退出 0。Navigation 两轮按功能、类型、操作与通知核对；820×480 和最大化均 13/13。RecentExit、ExplorerDrop、Password、EditorDocument 通过。EditorPage 首次实拖被 RuneWindow 遮挡，原样重跑通过；未放宽窗口命中断言。路径预检 29/29。回退本项可对照 `fb65595` 的整套外壳、资源和测试，保留用户配置和文档。
+
 <a id="release-gaps"></a>
 
 ### 11.5 尚待验证与发行决定
@@ -2296,7 +2305,7 @@ T2.1、T2.2、T2.3 对应的进度提交分别为 `5d69fbe`、`47f4ecc`、`d8bb3
 | 实际鼠标操作 | F11、F16 已实测部分窗口与页面拖入；T3.4 补测资源管理器、列表调序、书签拖动、双击及滚轮。曾遇剪贴板占用，见 11.4 节 | T5.5 覆盖剩余页面并按最终交互复测 |
 | DPI 与窗口恢复 | 已配置 `PerMonitorV2`，T3.2、T4.3 有 150% 阅读器及浮窗证据。[T4.5](#cleanup-review) 单屏 150% 主窗屏外恢复已修复。100%、200% 及最终包全界面未完成 | 按系统记录 100%、150%、200% 和窗口还原结果；跨屏 DPI 可选 |
 | OCR | WPF 批量识别、独立 XML 写回、RapidOCR 编辑器联动已有本机证据；MODI 正向与共存、真实断网、空间耗尽等仍缺 | 逐项关闭 V01～V06，保留同包标识、环境与实际结果 |
-| 旧依赖与功能等效 | T4.6 已移除旧界面和产品 WinForms 直接引用。关于、更新及首页仍按阶段 5 承接 | T5.7 后全量复核 |
+| 旧依赖与功能等效 | T4.6 已移除旧界面和产品 WinForms 直接引用。关于、更新及主页已接入 | T5.7 后全量复核 |
 | 正式发行包 | 缺 `App/wmjordan.snk`、`CopyReleasedFiles.js`；签名、合并和复制未验证 | 8.1 节的提交号、文件清单、包哈希与构建记录 |
 | Windows 10 22H2 x64 | 已有开发机验证和 F16 历史复验；干净普通用户和最终包未测 | 系统版本、依赖、包哈希、逐项结果和遗留问题 |
 | Windows 11 x64 | 仅确认框架兼容依据，未实测 | 系统版本、依赖、包哈希、逐项结果和遗留问题 |
