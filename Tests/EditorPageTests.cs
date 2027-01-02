@@ -19,11 +19,12 @@ class EditorPageTests : SaveDocumentTests {
 	[STAThread]
 	static int Main(string[] args) {
 		bool partialRun=args.Length==1 && args[0]=="--partial-editor";
-		if(args.Length!=0 && !partialRun) return 2;
+		bool ocrBookmarks=args.Length==1 && args[0]=="--ocr-bookmarks";
+		if(args.Length!=0 && !partialRun && !ocrBookmarks) return 2;
 		var app=new PDFPatcher.App();
 		app.InitializeComponent();
 		app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate {
-			try { Integration(app.MainWindow,partialRun); }
+			try { Integration(app.MainWindow,partialRun,ocrBookmarks); }
 			catch(Exception ex) {
 				Console.Error.WriteLine(ex);
 				try { ReleaseEditor(); }
@@ -741,11 +742,12 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_ViewerScrollToBookmark");
 		Pump();
 		Require((int)Prop(viewer,"CurrentPageNumber")==5 && ((TextBox)Field(editor,"_CurrentPageBox")).Text=="5","bookmark to page");
-		if(partialRun) return;
-		CheckClipboard();
-		editor.ExecuteCommand("_Copy");
-		Pump();
-		Require(WF.Clipboard.GetText().Contains("Chapter5"),"system copy "+_Error);
+		if(!partialRun) {
+			CheckClipboard();
+			editor.ExecuteCommand("_Copy");
+			Pump();
+			Require(WF.Clipboard.GetText().Contains("Chapter5"),"system copy "+_Error);
+		}
 		Edit(editor,"After copy");
 		var first=editor;
 		editor.ExecuteCommand("_SearchReplace");
@@ -765,6 +767,13 @@ partial class SaveDocumentTests {
 		Press(insert,"_OkButton");
 		Press(search,"_Replace");
 		Require(document.OuterXml==current && ((PdfInfoXmlDocument)Prop(Prop(Field(first,"_controller"),"Model"),"Document")).OuterXml==old,"no stale replacement");
+		if(partialRun) {
+			Require(!editor.IsDirty && first.IsDirty,"separate dirty state");
+			first.ExecuteCommand("_Undo");
+			Require(!first.IsDirty && document.OuterXml==current,"undo in inactive document");
+			Console.WriteLine("PASS switch, stale tools rejected and independent undo");
+			return;
+		}
 		editor.ExecuteCommand("_Paste");
 		Require(document.Bookmarks.Count==1 && ((BookmarkElement)document.Bookmarks[0]).Title=="Chapter5","snapshot "+_Error);
 		editor.ExecuteCommand("_Undo");
@@ -948,21 +957,64 @@ partial class SaveDocumentTests {
 		doc.Close();
 		return path;
 	}
-	static void Recognize() {
+	static void OcrBookmarks() {
+		var source=Scanned();
+		var hash=Hash(source);
+		Open(source);
+		var rapid=(MenuItem)((MenuItem)Field(editor,"OcrMenu")).Items[1];
+		Require(rapid.IsEnabled,"RapidOCR required");
+		rapid.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+		editor.ExecuteCommand("_InsertWithOcrOnly");
+		var b=(D.Bitmap)Call(viewer,"GetPageImage",1);
+		int x=b.Width/6,y=b.Height/8,second=(int)(b.Height*0.4);
+		var before=Directory.GetDirectories(Path.GetTempPath(),"PDFPatcher-*");
+		Pin(1,x,y);
+		editor.ExecuteCommand("_BookmarkHere");
+		Require(editor.IsBusy && (bool)Prop(Window,"IsTaskBusy"),"async OCR bookmark");
+		Until(()=>!editor.IsBusy);
+		var form=(Window)Field(editor,"_insertForm");
+		Require(form!=null && form.IsVisible && _Error==null,"OCR title "+_Error);
+		var box=(TextBox)form.FindName("_TitleBox");
+		Require(box.Text.Contains("2026") && !box.Text.Contains("789"),"first line");
+		var lines=Field(editor,"_lines");
+		form.Hide();
+		var origin=(D.Point)Call(viewer,"GetVirtualImageOffset",1);
+		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X+x,origin.Y+second,20,15));
+		Pin(1,x,second);
+		editor.ExecuteCommand("_BookmarkHere");
+		Require(!editor.IsBusy && lines!=null && Field(editor,"_lines")==lines && form.IsVisible &&
+			box.Text.Contains("789") && !box.Text.Contains("2026"),"cached second line");
+		Press(form,"_OkButton");
+		Require(editor.IsDirty && document.Bookmarks.Count==1 && ((BookmarkElement)document.Bookmarks[0]).Title.Contains("789"),"insert OCR title");
+		editor.ExecuteCommand("_Undo");
+		Require(!editor.IsDirty && document.Bookmarks.Count==0,"undo OCR bookmark");
+		Set(viewer,"SelectionRegion",D.RectangleF.Empty);
+		Set(viewer,"CurrentPageNumber",2);
+		Pump();
+		Pin(2,10,10);
+		editor.ExecuteCommand("_BookmarkHere");
+		Require(editor.IsBusy,"new page OCR request");
+		Call(editor,"CancelOcr");
+		Until(()=>!editor.IsBusy);
+		Require(!form.IsVisible && Field(editor,"_lines")==null && !editor.IsDirty && document.Bookmarks.Count==0 && _Error==null,"cancelled result");
+		Require(Hash(source)==hash && !Directory.GetDirectories(Path.GetTempPath(),"PDFPatcher-*").Except(before).Any(),"source and cleanup");
+		Console.WriteLine("PASS RapidOCR bookmark, undo, cached selection, cancellation, original and cleanup");
+	}
+	static void Recognize(bool partialRun=false) {
 		Open(Scanned());
 		var menu=(MenuItem)Field(editor,"OcrMenu");
 		var rapid=(MenuItem)menu.Items[1];
 		Require(!(bool)Prop(viewer,"CanOcr") && !((MenuItem)menu.Items[3]).IsEnabled,"no MODI");
-		if(!Directory.Exists("OCR")) {
+		if(partialRun || !Directory.Exists("OCR")) {
 			Require(!rapid.IsEnabled,"absent component disabled");
 			Console.WriteLine("PASS missing engines disabled");
 			return;
 		}
 		Require(rapid.IsEnabled,"component");
 		rapid.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-		var b=(D.Bitmap)Call(viewer,"GetPageImage",1);
+		var size=((D.Bitmap)Call(viewer,"GetPageImage",1)).Size;
 		var before=Directory.GetDirectories(Path.GetTempPath(),"PDFPatcher-*");
-		int x=b.Width/6,y=b.Height/8;
+		int x=size.Width/6,y=size.Height/8;
 		Pin(1,x,y);
 		WF.Clipboard.SetText("before");
 		editor.ExecuteCommand("_OcrPage");
@@ -978,7 +1030,7 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_CopyLine");
 		Require(!editor.IsBusy && Field(editor,"_lines")==lines && WF.Clipboard.GetText().Contains("2026") && !WF.Clipboard.GetText().Contains("789"),"line cache");
 		var origin=(D.Point)Call(viewer,"GetVirtualImageOffset",1);
-		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X+x,origin.Y+b.Height*0.4f,20,15));
+		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X+x,origin.Y+size.Height*0.4f,20,15));
 		editor.ExecuteCommand("_CopySelection");
 		Pump();
 		var selectionText=WF.Clipboard.GetText();
@@ -993,7 +1045,7 @@ partial class SaveDocumentTests {
 		Set(viewer,"CurrentPageNumber",2);
 		Pump();
 		origin=(D.Point)Call(viewer,"GetVirtualImageOffset",2);
-		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X,origin.Y,b.Width,b.Height/2));
+		Set(viewer,"SelectionRegion",new D.RectangleF(origin.X,origin.Y,size.Width,size.Height/2));
 		editor.ExecuteCommand("_CopySelection");
 		Pump();
 		Require(!editor.IsBusy && WF.Clipboard.GetText().Contains("NATIVE"),"native priority "+_Error);
@@ -1072,10 +1124,16 @@ partial class SaveDocumentTests {
 			else WF.Clipboard.SetDataObject(backup,true,50,100);
 		}
 	}
-	protected static void Integration(Window window,bool partialRun) {
+	protected static void Integration(Window window,bool partialRun,bool ocrBookmarks) {
 		Window=window;
 		((ListBox)Window.FindName("_Navigation")).SelectedIndex=8;
 		Dialogs.Current=new SaveDocumentTests();
+		if(ocrBookmarks) {
+			Console.WriteLine("PARTIAL: OCR bookmarks only, no clipboard or mouse input");
+			OcrBookmarks();
+			Window.Close();
+			return;
+		}
 		Repair();
 		Open(Sample("book.pdf","book",12));
 		BookmarkTheme();
@@ -1084,8 +1142,9 @@ partial class SaveDocumentTests {
 		else if(!Directory.Exists("OCR")) MouseTest();
 		CommandsTest(partialRun);
 		if(partialRun) {
-			Console.WriteLine("PARTIAL: skipping clipboard, dependent document switches and OCR selection");
+			Console.WriteLine("PARTIAL: skipping clipboard and OCR selection");
 			SearchAndCopy(true);
+			Recognize(true);
 		}
 		else WithClipboard();
 		ResourceTest();

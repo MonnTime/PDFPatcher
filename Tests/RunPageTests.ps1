@@ -1,5 +1,8 @@
-param([ValidateSet('PasswordTests','InspectorTests','EditorPageTests','BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives, [switch]$PartialEditor)
+param([ValidateSet('PasswordTests','InspectorTests','EditorPageTests','BookmarkTreeTests','UndoBranchTests','ReaderTests','InfoExchangeTests','AutoBookmarkPageTests','PatcherPageTests','OcrPageTests','OcrProtocolTests','OcrWritebackTests','OcrWorkspaceTests','RenamePageTests','ExtractPageTests','RenderImageTests','ExtractImageTests','MergeDocumentTests','EditorDocumentTests','SaveDocumentTests','CloseTests','RecentExitTests','TaskExclusionTests','StartupTests','ExplorerDropTests','NavigationTests','ConfigurationTests')][string]$Suite = 'RenamePageTests', [string]$OcrArchives, [switch]$PartialEditor, [switch]$EditorOcrBookmarks)
 $ErrorActionPreference = 'Stop'
+if ($EditorOcrBookmarks -and ($Suite -ne 'EditorPageTests' -or !$OcrArchives -or $PartialEditor)) {
+    throw '-EditorOcrBookmarks requires EditorPageTests with OCR archives and without -PartialEditor'
+}
 if ($PartialEditor -and ($Suite -ne 'EditorPageTests' -or $OcrArchives)) {
     throw '-PartialEditor requires EditorPageTests without OCR archives'
 }
@@ -54,7 +57,11 @@ try {
             & "$old\$comparison.exe"
             if ($LASTEXITCODE) { throw "$comparison failed" }
         }
-        if ($partialEditor) {
+        if ($EditorOcrBookmarks) {
+            & "$work\$Suite.exe" '--ocr-bookmarks'
+            if ($LASTEXITCODE) { throw 'OCR bookmark checks failed' }
+        }
+        elseif ($partialEditor) {
             & "$work\$Suite.exe" '--partial-editor'
             if ($LASTEXITCODE) { throw 'Partial editor checks failed' }
         }

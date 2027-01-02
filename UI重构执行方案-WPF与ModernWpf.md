@@ -1540,6 +1540,8 @@ T4.6 后通过 `git show 05a05fa:App/MainForm.cs` 等命令核对旧版，或查
 
 2027-01-02 [T6.2 更新核查方法更正](PDF补丁丁正式发行准备与验收方案.md#updates)：旧临时宿主会受 WPF 启动队列影响。隔离产品启动逻辑后，`797AE7BD` 两轮离线用例通过，四次禁用设置往返零请求。实际渠道仍待确认。
 
+2027-01-02 [编辑器专项补测](PDF补丁丁正式发行准备与验收方案.md#internal-build)：跨文档旧窗口操作、独立撤销及无组件禁用通过；`-EditorOcrBookmarks` 两轮真实识别、选区缓存、插入撤销、取消和清理通过。完整交互仍待独立剪贴板及无遮挡桌面。
+
 **普通 Release 构建不能证明发行流程完成。** [项目文件](App/PDFPatcher.csproj) 在 Release 且有 `App/wmjordan.snk` 时指定强名称密钥；[ILRepack.targets](App/ILRepack.targets) 的 `ILRepacker` 在同样条件下合并程序集，并用 `cscript.exe` 执行仓库根目录的 `CopyReleasedFiles.js`。本次核查仍缺这两个文件，签名、合并、复制和最终包运行均未验证。
 
 1. **生成并确认发行包。** 在具备授权密钥和发布脚本的发行环境，从记录的提交干净还原、构建 Release x86。查日志确认 `ILRepacker` 及复制脚本实际执行并成功，核对最终 EXE 的强名称、位数和版本。记录包名、SHA-256、文件清单和生成条件。不得把私钥、开发配置、用户历史或测试材料放入仓库或发行包。

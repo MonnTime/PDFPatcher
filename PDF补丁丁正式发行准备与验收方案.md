@@ -211,6 +211,15 @@ powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File Tests/BuildI
 
 另用 `OcrPageTests -OcrArchives` 验证研发组件，清单 `DB3976A9E55D5DCB6B190A108841F71023A3D3B7797710995C49912F973F44CA`，真实识别、部分失败处理、关窗取消和等待通过，退出 0，临时组件已清理。仍有 STSong-Light 缺失及 KaiTi 回退提示。主包未加入 OCR。
 
+#### 编辑器跨文档与真实识别专项（2027-01-02）
+
+`797AE7BD` 隔离副本，证据 `%TEMP%\opencode\ed-9dd9da2`。已有实例时常规脚本拒绝启动，实例退出后串行复验：
+
+- `Tests/RunPageTests.ps1 EditorPageTests -PartialEditor` 增测切换文档时关闭工具窗口、触发旧窗口按钮后两份 XML 均不变、非活动文档独立撤销，以及无识别组件时菜单禁用。`partial4.log` 通过。中间一次外层脚本展开单个参数错误，改用显式开关重跑。
+- `Tests/RunPageTests.ps1 EditorPageTests -EditorOcrBookmarks -OcrArchives <研发归档目录>` 专测合成扫描件。首测发现测试跨撤销读取了已释放的阅读器位图，改为预取尺寸；插入及撤销后不能假定页面缓存仍有效，改在同页未编辑时核对缓存。`ocr3.log`、`ocr4.log` 两轮真实 RapidOCR 首行识别、第二行选区命中缓存、插入撤销、换页立即取消、原件摘要和清理均通过。缺归档、错误套件、混用部分模式三种调用均拒绝。
+
+两类专项均未改变系统剪贴板序号。未测默认完整编辑器交互、整页复制及剪贴板竞争，常规计数仍为 26/27。完整识别测试也改为预取尺寸，已编译，尚未运行。
+
 <a id="build-gate"></a>
 
 ### T6.10 授权环境建包
