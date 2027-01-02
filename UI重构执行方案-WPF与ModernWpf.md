@@ -1534,6 +1534,8 @@ T4.6 后通过 `git show 05a05fa:App/MainForm.cs` 等命令核对旧版，或查
 
 执行清单、候选包实测矩阵和决定模板见 [T6.1～T6.16](PDF补丁丁正式发行准备与验收方案.md#tasks)。T6 独立计数，沿用本节验收条件及[第 11.5 节](#release-gaps)延期记录。
 
+2027-01-02 [内部包 `797AE7BD` 补测](PDF补丁丁正式发行准备与验收方案.md#internal-build)：同包常规回归 26/27，另通过真实 RapidOCR 页面加测。`df3220f` 的编辑器部分模式不计完整通过，剪贴板及编辑器真实交互仍待测。
+
 **普通 Release 构建不能证明发行流程完成。** [项目文件](App/PDFPatcher.csproj) 在 Release 且有 `App/wmjordan.snk` 时指定强名称密钥；[ILRepack.targets](App/ILRepack.targets) 的 `ILRepacker` 在同样条件下合并程序集，并用 `cscript.exe` 执行仓库根目录的 `CopyReleasedFiles.js`。本次核查仍缺这两个文件，签名、合并、复制和最终包运行均未验证。
 
 1. **生成并确认发行包。** 在具备授权密钥和发布脚本的发行环境，从记录的提交干净还原、构建 Release x86。查日志确认 `ILRepacker` 及复制脚本实际执行并成功，核对最终 EXE 的强名称、位数和版本。记录包名、SHA-256、文件清单和生成条件。不得把私钥、开发配置、用户历史或测试材料放入仓库或发行包。
