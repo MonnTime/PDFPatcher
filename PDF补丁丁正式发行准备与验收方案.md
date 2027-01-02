@@ -84,6 +84,8 @@ P0 为发行前必须有结论的项目；P1 为交付维护工作，其中必�
 
 ### T6.2 更新渠道核查（2027-01-01）
 
+**2027-01-02 复验及方法更正：** 旧临时宿主虽未显式调用 `Run()`，但消息循环可能执行排队的 `App.OnStartup`。本机已有实例时旧宿主触发关闭，可能向已有实例转发空参数；本次旧宿主结果作废，勿复用。下文原方法中“不进入应用启动流程”未经证明。复验改用 `%TEMP%\opencode\ed-9dd9da2\Isolated.cs`，派生 `App` 并覆盖 `OnStartup` 为空，仅加载 ModernWpf 资源，不显示窗口；检查产品互斥体字段为空、只剩一个隐藏主窗。对 `797AE7BD` 的隔离副本实测两轮各 25 例、18 次本地委托调用，均退出 0。禁用自动更新的缺日期、过期日期合成配置各读写两次，四次请求数均为 0。仅验证更新逻辑与设置往返，不替代实际启动、渠道确认或网络验收。
+
 **内部验证不使用外站。** [地址常量](App/Constants.cs)经 [UpdateChecker](App/Services/UpdateChecker.cs) 转换后的请求地址为 `https://files.cnblogs.com/pdfpatcher/pdfpatcher.update.xml`。本次仅离线构造 URI。下载目标由服务端 XML 的 `url` 字段提供；[更新窗口](App/Views/Dialogs/UpdateDialog.xaml.cs)允许打开绝对 HTTP 或 HTTPS 链接，点击时交给系统处理。仓库中的主页、作者或源码地址不能证明对更新服务的管理权。未核实服务维护方、下载目标或线上版本。
 
 **启动前检查：**
