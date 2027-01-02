@@ -201,6 +201,8 @@ powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File Tests/BuildI
 
 独立测试副本中用 `Tests/RunPageTests.ps1 EditorPageTests -PartialEditor` 复验。当前桌面有遮挡，剪贴板含无法安全恢复的格式。显式部分模式跳过 `MouseTest`、剪贴板及关联切换和识别，拒绝与真实 OCR 参数混用。`editor4.log` 记录修复备份、书签命令、查找替换、资源提取、导入撤销、四种旋转坐标、保存重开和元数据冲突通过，前后系统剪贴板序号一致。默认完整模式仍检查遮挡和剪贴板。新包未完成全部 27 套，不沿用前包通过数。
 
+**2027-01-02 更正：** `editor4.log` 中四个工具窗口仍实际拖动过。现已让 `-PartialEditor` 在页面属性、页码标签、自动书签及插入书签窗口仅计算模拟位置，在读取或移动鼠标前返回。用 `797AE7BD` 重新编译 x86 测试宿主并通过专项，`%TEMP%\opencode\rb-8c4bea0\editor.log` 有四条跳过拖动记录，前后鼠标位置、剪贴板序号相同。默认完整模式保留真实拖动和遮挡检查。
+
 <a id="build-gate"></a>
 
 ### T6.10 授权环境建包

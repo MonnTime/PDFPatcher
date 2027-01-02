@@ -219,7 +219,7 @@ partial class SaveDocumentTests {
 		}
 		Console.WriteLine("PASS input boundaries, cancellation and undo");
 	}
-	static void CommandsTest() {
+	static void CommandsTest(bool partialRun) {
 		Call(tree,"SelectObject",document.Bookmarks[1]);
 		var item=(BookmarkElement)document.Bookmarks[1];
 		var previous=item.ForeColor;
@@ -238,7 +238,7 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_PageProperties");
 		var properties=(Window)Field(editor,"_pageForm");
 		Require(properties.IsVisible && properties.Owner==Window && (int)Prop(properties,"PageNumber")==1,"page properties");
-		DragTool(properties);
+		DragTool(properties,partialRun);
 		Require(((TextBox)properties.FindName("_Dimensions")).Text.Contains("595"),"page width");
 		var tabs=(TabControl)properties.FindName("_MainTab");
 		tabs.SelectedIndex=1;
@@ -252,7 +252,7 @@ partial class SaveDocumentTests {
 		Require(!properties.IsVisible && Field(editor,"_pageForm")==null,"page deactivate");
 		editor.GetType().GetInterface("IEditView").GetMethod("ShowPageLabel").Invoke(editor,new object[]{1});
 		var label=(Window)Field(editor,"_labelForm");
-		DragTool(label);
+		DragTool(label,partialRun);
 		Set(label.FindName("_StartAtBox"),"Value",1.5);
 		Press(label,"_OkButton");
 		Require(label.IsVisible && !editor.IsDirty && ((TextBlock)label.FindName("_Error")).Text.Length>0,"fractional label");
@@ -340,7 +340,7 @@ partial class SaveDocumentTests {
 		editor.ExecuteCommand("_AutoBookmark");
 		var auto=(Window)Field(editor,"_autoBookmarkForm");
 		Require(auto.IsVisible && auto.Owner==Window,"auto form");
-		DragTool(auto);
+		DragTool(auto,partialRun);
 		auto.Close();
 		var bitmap=(D.Bitmap)Call(viewer,"GetPageImage",1);
 		Pin(1,(int)(bitmap.Width*48.0/595),(int)(bitmap.Height*50.0/842));
@@ -405,7 +405,7 @@ partial class SaveDocumentTests {
 		var title=(TextBox)insert.FindName("_TitleBox");
 		Pump();
 		CheckPlacement(insert);
-		DragTool(insert);
+		DragTool(insert,partialRun);
 		Require(insert.IsVisible && title.Text.Contains("PAGE") && title.IsKeyboardFocused && title.SelectedText==title.Text,"native title");
 		title.Clear();
 		Press(insert,"_OkButton");
@@ -511,7 +511,7 @@ partial class SaveDocumentTests {
 		PostMessage(handle,0x101,(IntPtr)key,IntPtr.Zero);
 		Pump();
 	}
-	static void DragTool(Window tool) {
+	static void DragTool(Window tool,bool partialRun) {
 		if(Directory.Exists("OCR"))return;
 		var place=tool.GetType().BaseType.GetMethod("Place",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
 		foreach(int scale in new[]{100,125,150,200}) {
@@ -519,6 +519,10 @@ partial class SaveDocumentTests {
 			var size=new D.Size(5*scale,3*scale);
 			var point=(D.Point)place.Invoke(null,new object[]{area,new D.Point(-1,979),size,true});
 			Require(point.X==-size.Width && point.Y==979-size.Height,"negative screen "+scale);
+		}
+		if(partialRun) {
+			Console.WriteLine("PARTIAL: {0} simulated placement only, skipping drag",tool.GetType().Name);
+			return;
 		}
 		bool topmost=tool.Topmost;
 		var original=WF.Cursor.Position;
@@ -1078,7 +1082,7 @@ partial class SaveDocumentTests {
 		// 交互桌面拖放与带离线组件的异步识别分轮执行。
 		if(partialRun) Console.WriteLine("PARTIAL: skipping desktop mouse input");
 		else if(!Directory.Exists("OCR")) MouseTest();
-		CommandsTest();
+		CommandsTest(partialRun);
 		if(partialRun) {
 			Console.WriteLine("PARTIAL: skipping clipboard, dependent document switches and OCR selection");
 			SearchAndCopy(true);
